@@ -9,7 +9,7 @@ examples and code contributions are all welcome.
   Statistical discrepancies are especially valuable; include the data (anonymised or simulated), the settings, PsyStat's
   output and the reference output.
 * **Suggest a feature**, a method or a reference that should be added.
-* **Improve the documentation** (`docs/USER_MANUAL.md`, `examples/EXAMPLES_GUIDE.md`).
+* **Improve the documentation** (`docs/USER_MANUAL.md` and its Indonesian translation `docs/USER_MANUAL.id.md`, `examples/EXAMPLES_GUIDE.md`).
 * **Contribute code** through a pull request.
 
 **Never post real participant data.** Use the simulated example datasets or fully anonymised data.
@@ -48,7 +48,7 @@ Python 3.11 or 3.12 is recommended. Tests run headless (`QT_QPA_PLATFORM=offscre
 3. **Statistical changes need a reference:** cite the method (paper or textbook) in the code comment and in the manual,
    and add a test that compares the result with a known value or an independent implementation.
 4. Run `pytest` and `python psystat.py --selftest` before submitting.
-5. If you change something that users see, update `docs/USER_MANUAL.md` and `CHANGELOG.md`
+5. If you change something that users see, update `docs/USER_MANUAL.md` (and, if you can, `docs/USER_MANUAL.id.md`) and `CHANGELOG.md`
    (and rebuild the HTML/PDF with `python tools/build_docs.py`).
 6. Be careful with lazily imported libraries: every package the app imports on demand must be listed in `psystat.spec`
    (`hiddenimports`) and in `requirements.txt`.

@@ -1,0 +1,644 @@
+module,stat,app,R,absdiff,status,src
+Descriptives/Ozone,n,116.0,116.0,0.0,OK,allres_b1.csv
+Descriptives/Ozone,mean,42.129,42.1293103448276,0.0003103448276036,OK,allres_b1.csv
+Descriptives/Ozone,sd,32.988,32.987884514434,0.000115485565999,OK,allres_b1.csv
+Descriptives/Ozone,skew(type2),1.242,1.24179640441021,0.0002035955897898,OK,allres_b1.csv
+Descriptives/Ozone,kurt(type2),1.29,1.29030267849855,0.00030267849855,OK,allres_b1.csv
+Descriptives/Ozone,Shapiro W,0.879,0.878665999172352,0.000334000827648,OK,allres_b1.csv
+Descriptives/Ozone,Shapiro p,<.001,2.78960157023717e-08,,OK,allres_b1.csv
+Descriptives/Ozone,Lilliefors D,0.148,0.147989667027218,1.033297278199563e-05,OK,allres_b1.csv
+Descriptives/Ozone,Lilliefors p,<.001,1.46961475223336e-06,,OK,allres_b1.csv
+Descriptives/Solar.R,n,146.0,146.0,0.0,OK,allres_b1.csv
+Descriptives/Solar.R,mean,185.932,185.931506849315,0.0004931506849743,OK,allres_b1.csv
+Descriptives/Solar.R,sd,90.058,90.0584222283817,0.0004222283816943,OK,allres_b1.csv
+Descriptives/Solar.R,skew(type2),-0.428,-0.428044525641775,4.452564177498397e-05,OK,allres_b1.csv
+Descriptives/Solar.R,kurt(type2),-0.968,-0.968466751548977,0.000466751548977,OK,allres_b1.csv
+Descriptives/Solar.R,Shapiro W,0.942,0.941834035159604,0.0001659648403959,OK,allres_b1.csv
+Descriptives/Solar.R,Shapiro p,<.001,9.49195595921245e-06,,OK,allres_b1.csv
+Descriptives/Solar.R,Lilliefors D,0.12,0.119996359761397,3.6402386029976697e-06,OK,allres_b1.csv
+Descriptives/Solar.R,Lilliefors p,<.001,2.3496138980773e-05,,OK,allres_b1.csv
+Descriptives/Wind,n,153.0,153.0,0.0,OK,allres_b1.csv
+Descriptives/Wind,mean,9.958,9.95751633986928,0.0004836601307207,OK,allres_b1.csv
+Descriptives/Wind,sd,3.523,3.5230013522126,1.3522125996701106e-06,OK,allres_b1.csv
+Descriptives/Wind,skew(type2),0.348,0.347817774716812,0.0001822252831879,OK,allres_b1.csv
+Descriptives/Wind,kurt(type2),0.111,0.111418252042717,0.000418252042717,OK,allres_b1.csv
+Descriptives/Wind,Shapiro W,0.986,0.985749799955718,0.000250200044282,OK,allres_b1.csv
+Descriptives/Wind,Shapiro p,0.118,0.117792769761666,0.0002072302383339,OK,allres_b1.csv
+Descriptives/Wind,Lilliefors D,0.082,0.0823879270806238,0.0003879270806237,OK,allres_b1.csv
+Descriptives/Wind,Lilliefors p,0.013,0.0129374025073513,6.259749264869892e-05,OK,allres_b1.csv
+Descriptives/Temp,n,153.0,153.0,0.0,OK,allres_b1.csv
+Descriptives/Temp,mean,77.882,77.8823529411765,0.0003529411765015,OK,allres_b1.csv
+Descriptives/Temp,sd,9.465,9.46526974097146,0.0002697409714595,OK,allres_b1.csv
+Descriptives/Temp,skew(type2),-0.378,-0.377884464276894,0.000115535723106,OK,allres_b1.csv
+Descriptives/Temp,kurt(type2),-0.404,-0.403505380395749,0.000494619604251,OK,allres_b1.csv
+Descriptives/Temp,Shapiro W,0.976,0.976172963864306,0.0001729638643059,OK,allres_b1.csv
+Descriptives/Temp,Shapiro p,0.009,0.0093193559907752,0.0003193559907752,OK,allres_b1.csv
+Descriptives/Temp,Lilliefors D,0.081,0.081313154637,0.000313154637,OK,allres_b1.csv
+Descriptives/Temp,Lilliefors p,0.015,0.0150637724907128,6.377249071280039e-05,OK,allres_b1.csv
+Correlation/pearson,r drat-qsec,0.091,0.091204759651183,0.000204759651183,OK,allres_b1.csv
+Correlation/pearson,p drat-qsec,0.62,0.61958258455509,0.00041741544491,OK,allres_b1.csv
+Correlation/pearson,r drat-wt,-0.712,-0.712440646697372,0.0004406466973719,OK,allres_b1.csv
+Correlation/pearson,p drat-wt,<.001,4.78426006613252e-06,,OK,allres_b1.csv
+Correlation/pearson,r drat-hp,-0.449,-0.44875911687292,0.0002408831270799,OK,allres_b1.csv
+Correlation/pearson,p drat-hp,0.01,0.0099887718935262,1.1228106473779724e-05,OK,allres_b1.csv
+Correlation/pearson,r qsec-wt,-0.175,-0.174715878713405,0.0002841212865949,OK,allres_b1.csv
+Correlation/pearson,p qsec-wt,0.339,0.338868284134916,0.000131715865084,OK,allres_b1.csv
+Correlation/pearson,r qsec-hp,-0.708,-0.708223388861953,0.000223388861953,OK,allres_b1.csv
+Correlation/pearson,p qsec-hp,<.001,5.76625345581476e-06,,OK,allres_b1.csv
+Correlation/pearson,r wt-hp,0.659,0.658747887344759,0.000252112655241,OK,allres_b1.csv
+Correlation/pearson,p wt-hp,<.001,4.14582744107534e-05,,OK,allres_b1.csv
+Correlation/spearman,r drat-qsec,0.092,0.0918686313382548,0.0001313686617451,OK,allres_b1.csv
+Correlation/spearman,p drat-qsec,0.617,0.617025138806393,2.5138806392988045e-05,OK,allres_b1.csv
+Correlation/spearman,r drat-wt,-0.75,-0.750390414939875,0.000390414939875,OK,allres_b1.csv
+Correlation/spearman,p drat-wt,<.001,7.59319416157334e-07,,OK,allres_b1.csv
+Correlation/spearman,r drat-hp,-0.52,-0.520124985810847,0.0001249858108469,OK,allres_b1.csv
+Correlation/spearman,p drat-hp,0.002,0.0022779876996084,0.0002779876996084,OK,allres_b1.csv
+Correlation/spearman,r qsec-wt,-0.225,-0.225401200643088,0.0004012006430879,OK,allres_b1.csv
+Correlation/spearman,p qsec-wt,0.215,0.214838837955169,0.0001611620448309,OK,allres_b1.csv
+Correlation/spearman,r qsec-hp,-0.667,-0.66660602135505,0.00039397864495,OK,allres_b1.csv
+Correlation/spearman,p qsec-hp,<.001,3.10534425313097e-05,,OK,allres_b1.csv
+Correlation/spearman,r wt-hp,0.775,0.774676733391384,0.000323266608616,OK,allres_b1.csv
+Correlation/spearman,p wt-hp,<.001,1.95379549457803e-07,,OK,allres_b1.csv
+ttest ToothGrowth (Levene ok -> Student),|t|,1.915,1.91526826869527,0.0002682686952699,OK,allres_b1_all.csv
+ttest ToothGrowth (Levene ok -> Student),p,0.06,0.0603933712241287,0.0003933712241287,OK,allres_b1_all.csv
+ttest ToothGrowth (Levene ok -> Student),Levene W (median),1.214,1.2135720656945,0.0004279343055,OK,allres_b1_all.csv
+Mann-Whitney mtcars,U (app: group 1; R: group 0 -> n1*n2-W),205.0,205.0,0.0,OK,allres_b1_all.csv
+Mann-Whitney mtcars,p,0.002,0.0018713913331785,0.0001286086668214,OK,allres_b1_all.csv
+paired t sleep,|t|,4.062,4.06212768338204,0.0001276833820398,OK,allres_b1_all.csv
+paired t sleep,p,0.003,0.0028328901973842,0.0001671098026157,OK,allres_b1_all.csv
+paired t sleep,|dz|,1.285,1.28455756259105,0.00044243740895,OK,allres_b1_all.csv
+Wilcoxon sleep,V/W,0.0,0.0,0.0,OK,allres_b1_all.csv
+Wilcoxon sleep,p,0.009,0.009090698015925,9.069801592506004e-05,OK,allres_b1_all.csv
+ANOVA one-way PlantGrowth,F,4.846,4.84608786238014,8.786238014035774e-05,OK,allres_b1_all.csv
+ANOVA one-way PlantGrowth,p,0.016,0.0159099583256229,9.004167437710181e-05,OK,allres_b1_all.csv
+ANOVA one-way PlantGrowth,partial eta2,0.264,0.26414829683212,0.0001482968321199,OK,allres_b1_all.csv
+ANOVA one-way PlantGrowth,Levene W,1.119,1.11918569487039,0.0001856948703899,OK,allres_b1_all.csv
+ANOVA one-way PlantGrowth,Welch F,5.181,5.18097240811319,2.7591886810007796e-05,OK,allres_b1_all.csv
+ANOVA one-way PlantGrowth,Welch df2,17.13,17.1284186166441,0.0015813833558979,OK,allres_b1_all.csv
+ANOVA one-way PlantGrowth,Kruskal H,7.988,7.98822874944372,0.0002287494437194,OK,allres_b1_all.csv
+ANOVA one-way PlantGrowth,Tukey p ctrl-trt1,0.391,0.390871144202125,0.000128855797875,OK,allres_b1_all.csv
+ANOVA one-way PlantGrowth,Tukey p ctrl-trt2,0.198,0.197995991299709,4.008700291019407e-06,OK,allres_b1_all.csv
+ANOVA one-way PlantGrowth,Tukey p trt1-trt2,0.012,0.0120064239794528,6.423979452800308e-06,OK,allres_b1_all.csv
+ANOVA two-way ToothGrowth (Type III),F supp,15.572,15.5719794524973,2.054750269842032e-05,OK,allres_b1_all.csv
+ANOVA two-way ToothGrowth (Type III),F dosef,92.0,91.999964892867,3.510713300158841e-05,OK,allres_b1_all.csv
+ANOVA two-way ToothGrowth (Type III),F supp × dosef,4.107,4.10699109402252,8.905977479933824e-06,OK,allres_b1_all.csv
+ANOVA two-way ToothGrowth (Type III),p supp × dosef,0.022,0.021860268964791,0.0001397310352089,OK,allres_b1_all.csv
+ANOVA two-way ToothGrowth (Type III),pes supp,0.224,0.223825447759893,0.000174552240107,OK,allres_b1_all.csv
+ANOVA two-way ToothGrowth (Type III),pes dosef,0.773,0.773109176760619,0.0001091767606189,OK,allres_b1_all.csv
+ANOVA two-way ToothGrowth (Type III),pes supp × dosef,0.132,0.132027912362495,2.791236249499729e-05,OK,allres_b1_all.csv
+ANCOVA mtcars (mpg~cyl+wt),F cyl,7.286,7.28556708594055,0.0004329140594494,OK,allres_b1_all.csv
+ANCOVA mtcars (mpg~cyl+wt),p cyl,0.003,0.0028353021597624,0.0001646978402375,OK,allres_b1_all.csv
+ANCOVA mtcars (mpg~cyl+wt),F wt,18.08,18.0800559531823,5.5953182300783055e-05,OK,allres_b1_all.csv
+ANCOVA mtcars (mpg~cyl+wt),Tukey-adj p 4-6,0.013,0.0126969566481677,0.0003030433518322,OK,allres_b1_all.csv
+ANCOVA mtcars (mpg~cyl+wt),Tukey-adj p 4-8,0.003,0.0027853713197783,0.0002146286802217,OK,allres_b1_all.csv
+ANCOVA mtcars (mpg~cyl+wt),Tukey-adj p 6-8,0.387,0.387082329150295,8.232915029499077e-05,OK,allres_b1_all.csv
+RM-ANOVA sleepstudy,F,5.931,5.93119669206279,0.00019669206279,OK,allres_b1_all.csv
+RM-ANOVA sleepstudy,p,0.001,0.0014990189767113,0.0004990189767113,OK,allres_b1_all.csv
+RM-ANOVA sleepstudy,partial eta2,0.259,0.258651860681818,0.000348139318182,OK,allres_b1_all.csv
+RM-ANOVA sleepstudy,generalised eta2,0.08,0.0798644461690415,0.0001355538309585,OK,allres_b1_all.csv
+RM-ANOVA sleepstudy,Mauchly W,0.445,0.445207651618296,0.000207651618296,OK,allres_b1_all.csv
+RM-ANOVA sleepstudy,Mauchly p,0.026,0.0264057614920308,0.0004057614920308,OK,allres_b1_all.csv
+RM-ANOVA sleepstudy,GG p,0.007,0.0070347502583692,3.4750258369209766e-05,OK,allres_b1_all.csv
+RM-ANOVA sleepstudy Friedman,chi2,12.2,12.2,0.0,OK,allres_b1_all.csv
+RM-ANOVA sleepstudy Friedman,p,0.007,0.0067285229304613,0.0002714770695386,OK,allres_b1_all.csv
+Crosstab Hair x Eye,X2,138.29,138.289841626008,0.0001583739919794,OK,allres_b1_all.csv
+Crosstab Hair x Eye,df,9.0,9.0,0.0,OK,allres_b1_all.csv
+Crosstab Hair x Eye,p,<.001,2.3252867870988103e-25,,OK,allres_b1_all.csv
+Crosstab Hair x Eye,Cramer V,0.279,0.279044623342658,4.462334265797896e-05,OK,allres_b1_all.csv
+Crosstab am x vs (2x2),X2 Pearson,0.907,0.906882591093117,0.000117408906883,OK,allres_b1_all.csv
+Crosstab am x vs (2x2),p,0.341,0.340942914274381,5.708572561902159e-05,OK,allres_b1_all.csv
+Crosstab am x vs (2x2),phi,0.168,0.168345124585359,0.0003451245853589,OK,allres_b1_all.csv
+Crosstab am x vs (2x2),X2 Yates,0.348,0.347535505430242,0.000464494569758,OK,allres_b1_all.csv
+Crosstab am x vs (2x2),p Yates,0.556,0.55551154701315,0.00048845298685,OK,allres_b1_all.csv
+Crosstab am x vs (2x2),Fisher p,0.473,0.47269744160178,0.0003025583982199,OK,allres_b1_all.csv
+Linear reg Boston (hier.),B const,-2.562,-2.56225101192843,0.0002510119284302,OK,allres_b2_all.csv
+Linear reg Boston (hier.),SE const,3.166,3.16602279284688,2.279284688011529e-05,OK,allres_b2_all.csv
+Linear reg Boston (hier.),t const,-0.809,-0.809296451597701,0.0002964515977009,OK,allres_b2_all.csv
+Linear reg Boston (hier.),p const,0.419,0.418728058075825,0.0002719419241749,OK,allres_b2_all.csv
+Linear reg Boston (hier.),B lstat,-0.578,-0.578485819633493,0.000485819633493,OK,allres_b2_all.csv
+Linear reg Boston (hier.),SE lstat,0.048,0.0476694714068003,0.0003305285931997,OK,allres_b2_all.csv
+Linear reg Boston (hier.),t lstat,-12.135,-12.1353520935197,0.0003520935196998,OK,allres_b2_all.csv
+Linear reg Boston (hier.),p lstat,<.001,6.746172583423819e-30,,OK,allres_b2_all.csv
+Linear reg Boston (hier.),std beta lstat,-0.449,-0.44916343037959,0.0001634303795899,OK,allres_b2_all.csv
+Linear reg Boston (hier.),B rm,5.217,5.21695492439417,4.507560582922565e-05,OK,allres_b2_all.csv
+Linear reg Boston (hier.),SE rm,0.442,0.442034715134888,3.471513488800815e-05,OK,allres_b2_all.csv
+Linear reg Boston (hier.),t rm,11.802,11.8021384877027,0.000138487702701,OK,allres_b2_all.csv
+Linear reg Boston (hier.),p rm,<.001,1.5337963543180499e-28,,OK,allres_b2_all.csv
+Linear reg Boston (hier.),std beta rm,0.399,0.39855175406073,0.00044824593927,OK,allres_b2_all.csv
+Linear reg Boston (hier.),B crim,-0.103,-0.102940886718154,5.911328184599052e-05,OK,allres_b2_all.csv
+Linear reg Boston (hier.),SE crim,0.032,0.0320222160265432,2.221602654319671e-05,OK,allres_b2_all.csv
+Linear reg Boston (hier.),t crim,-3.215,-3.21467092198823,0.0003290780117697,OK,allres_b2_all.csv
+Linear reg Boston (hier.),p crim,0.001,0.0013900026454837,0.0003900026454837,OK,allres_b2_all.csv
+Linear reg Boston (hier.),std beta crim,-0.096,-0.0962749439254613,0.0002749439254613,OK,allres_b2_all.csv
+Linear reg Boston (hier.),R2 model1,0.639,0.63856160626034,0.00043839373966,OK,allres_b2_all.csv
+Linear reg Boston (hier.),R2 model2,0.646,0.645852051578113,0.000147948421887,OK,allres_b2_all.csv
+Linear reg Boston (hier.),adj R2,0.644,0.643735629575592,0.0002643704244079,OK,allres_b2_all.csv
+Linear reg Boston (hier.),F change,10.334,10.3341091366767,0.0001091366767003,OK,allres_b2_all.csv
+Linear reg Boston (hier.),F change p,0.001,0.0013900026454837,0.0003900026454837,OK,allres_b2_all.csv
+Linear reg Boston (hier.),overall F,305.162,305.162227008001,0.0002270080010475,OK,allres_b2_all.csv
+Polynomial reg cars,B const,2.47,2.4701377850663,0.0001377850663,OK,allres_b2_all.csv
+Polynomial reg cars,p const,0.868,0.868315075848578,0.000315075848578,OK,allres_b2_all.csv
+Polynomial reg cars,B speed,0.913,0.913287614242585,0.0002876142425849,OK,allres_b2_all.csv
+Polynomial reg cars,p speed,0.656,0.655522449402814,0.000477550597186,OK,allres_b2_all.csv
+Polynomial reg cars,B speed^2,0.1,0.0999593020698439,4.069793015611112e-05,OK,allres_b2_all.csv
+Polynomial reg cars,p speed^2,0.136,0.136402432803738,0.000402432803738,OK,allres_b2_all.csv
+Polynomial reg cars,R2,0.667,0.66733081652621,0.0003308165262099,OK,allres_b2_all.csv
+Polynomial reg cars,F,47.141,47.1407481288433,0.0002518711566992,OK,allres_b2_all.csv
+Logistic reg birthwt,B const,1.368,1.36822526850729,0.0002252685072898,OK,allres_b2_all.csv
+Logistic reg birthwt,SE const,1.014,1.01426161587204,0.0002616158720398,OK,allres_b2_all.csv
+Logistic reg birthwt,p const,0.177,0.177341289271631,0.000341289271631,OK,allres_b2_all.csv
+Logistic reg birthwt,OR const,3.928,3.92837269852336,0.00037269852336,OK,allres_b2_all.csv
+Logistic reg birthwt,B age,-0.039,-0.0389945827434804,5.417256519597846e-06,OK,allres_b2_all.csv
+Logistic reg birthwt,SE age,0.033,0.0327261102161635,0.0002738897838365,OK,allres_b2_all.csv
+Logistic reg birthwt,p age,0.233,0.233440304275078,0.0004403042750779,OK,allres_b2_all.csv
+Logistic reg birthwt,OR age,0.962,0.961755919210778,0.000244080789222,OK,allres_b2_all.csv
+Logistic reg birthwt,B lwt,-0.012,-0.012138542338904,0.000138542338904,OK,allres_b2_all.csv
+Logistic reg birthwt,SE lwt,0.006,0.0061348634289279,0.0001348634289279,OK,allres_b2_all.csv
+Logistic reg birthwt,p lwt,0.048,0.0478591943886663,0.0001408056113336,OK,allres_b2_all.csv
+Logistic reg birthwt,OR lwt,0.988,0.987934832577902,6.51674220979448e-05,OK,allres_b2_all.csv
+Logistic reg birthwt,B smoke,0.671,0.670763740745062,0.000236259254938,OK,allres_b2_all.csv
+Logistic reg birthwt,SE smoke,0.326,0.325877763585659,0.000122236414341,OK,allres_b2_all.csv
+Logistic reg birthwt,p smoke,0.04,0.0395585358365934,0.0004414641634066,OK,allres_b2_all.csv
+Logistic reg birthwt,OR smoke,1.956,1.9557304214016,0.0002695785983999,OK,allres_b2_all.csv
+Logistic reg birthwt,-2LL0,234.672,234.671996193219,3.806780995319059e-06,OK,allres_b2_all.csv
+Logistic reg birthwt,-2LL,222.879,222.879352975495,0.0003529754950193,OK,allres_b2_all.csv
+Logistic reg birthwt,Nagelkerke,0.085,0.085063735572079,6.373557207899061e-05,OK,allres_b2_all.csv
+Logistic reg birthwt,Cox-Snell,0.06,0.060488235066991,0.0004882350669909,OK,allres_b2_all.csv
+Logistic reg birthwt,McFadden,0.05,0.0502515997179923,0.0002515997179922,OK,allres_b2_all.csv
+Logistic reg birthwt,Hosmer-Lemeshow chi2,7.225,7.22544929206197,0.0004492920619707,OK,allres_b2_all.csv
+Logistic reg birthwt,Hosmer-Lemeshow p,0.513,0.512515395932266,0.0004846040677339,OK,allres_b2_all.csv
+Logistic reg birthwt,AUC,0.653,0.653129074315515,0.000129074315515,OK,allres_b2_all.csv
+Multinomial reg birthwt,B const [2 vs 1],2.05,2.05026107866511,0.00026107866511,OK,allres_b2_all.csv
+Multinomial reg birthwt,SE const [2 vs 1],1.616,1.61613944078355,0.0001394407835499,OK,allres_b2_all.csv
+Multinomial reg birthwt,B age [2 vs 1],-0.146,-0.146456890664035,0.000456890664035,OK,allres_b2_all.csv
+Multinomial reg birthwt,SE age [2 vs 1],0.054,0.0537372029758737,0.0002627970241263,OK,allres_b2_all.csv
+Multinomial reg birthwt,B lwt [2 vs 1],0.021,0.0205183765284302,0.0004816234715698,OK,allres_b2_all.csv
+Multinomial reg birthwt,SE lwt [2 vs 1],0.007,0.0070150527224296,1.505272242966968e-05,OK,allres_b2_all.csv
+Multinomial reg birthwt,B bwt [2 vs 1],-0.001,-0.0009939000233266,6.09997667337203e-06,OK,allres_b2_all.csv
+Multinomial reg birthwt,SE bwt [2 vs 1],0.0,0.0003501661982669,0.0003501661982669,OK,allres_b2_all.csv
+Multinomial reg birthwt,B const [3 vs 1],3.955,3.95468417984805,0.0003158201519499,OK,allres_b2_all.csv
+Multinomial reg birthwt,SE const [3 vs 1],1.197,1.19687569661798,0.0001243033820199,OK,allres_b2_all.csv
+Multinomial reg birthwt,B age [3 vs 1],-0.055,-0.0553395593849231,0.000339559384923,OK,allres_b2_all.csv
+Multinomial reg birthwt,SE age [3 vs 1],0.034,0.0339212381309497,7.876186905030058e-05,OK,allres_b2_all.csv
+Multinomial reg birthwt,B lwt [3 vs 1],-0.013,-0.012902194717375,9.78052826249992e-05,OK,allres_b2_all.csv
+Multinomial reg birthwt,SE lwt [3 vs 1],0.007,0.0069114190979489,8.85809020510402e-05,OK,allres_b2_all.csv
+Multinomial reg birthwt,B bwt [3 vs 1],-0.0,-0.0004767775448524,0.0004767775448524,OK,allres_b2_all.csv
+Multinomial reg birthwt,SE bwt [3 vs 1],0.0,0.0002397691327227,0.0002397691327227,OK,allres_b2_all.csv
+Multinomial reg birthwt,-2LL null (deviance),372.176,372.175687955214,0.0003120447859714,OK,allres_b2_all.csv
+Multinomial reg birthwt,-2LL fitted (deviance),337.174,337.174695257991,0.0006952579910262,OK,allres_b2_all.csv
+Ordinal reg housing,B InflN,0.636,0.63613195898095,0.0001319589809499,OK,allres_b2_all.csv
+Ordinal reg housing,SE InflN,0.062,0.0617854575687799,0.00021454243122,OK,allres_b2_all.csv
+Ordinal reg housing,B ContN,0.269,0.268818429736729,0.000181570263271,OK,allres_b2_all.csv
+Ordinal reg housing,SE ContN,0.093,0.0933888958964817,0.0003888958964816,OK,allres_b2_all.csv
+Ordinal reg housing,threshold 1|2,0.623,0.623393679945105,0.0003936799451049,OK,allres_b2_all.csv
+Ordinal reg housing,threshold 2|3,1.778,1.77781052875519,0.00018947124481,OK,allres_b2_all.csv
+Ordinal reg housing,deviance (-2LL),3535.52,3535.52016522641,0.0001652264099902,OK,allres_b2_all.csv
+Mediation mtcars (wt->hp->mpg),B path a,46.16,46.1600502824446,5.028244460447695e-05,OK,allres_b2f.csv
+Mediation mtcars (wt->hp->mpg),SE path a,9.625,9.62530003926982,0.0003000392698204,OK,allres_b2f.csv
+Mediation mtcars (wt->hp->mpg),B path b,-0.032,-0.031772946982161,0.0002270530178389,OK,allres_b2f.csv
+Mediation mtcars (wt->hp->mpg),SE path b,0.009,0.0090297096758557,2.9709675855721374e-05,OK,allres_b2f.csv
+Mediation mtcars (wt->hp->mpg),B path c,-5.344,-5.34447157272268,0.00047157272268,OK,allres_b2f.csv
+Mediation mtcars (wt->hp->mpg),SE path c,0.559,,,,allres_b2f.csv
+Mediation mtcars (wt->hp->mpg),B path c',-3.878,-3.87783074240468,0.0001692575953202,OK,allres_b2f.csv
+Mediation mtcars (wt->hp->mpg),indirect a*b,-1.467,-1.466640830318,0.000359169682,OK,allres_b2f.csv
+Mediation mtcars (wt->hp->mpg),boot CI lo (MC error),-2.439,-2.45090498109327,0.01190498109327,OK,allres_b2f.csv
+Mediation mtcars (wt->hp->mpg),boot CI hi (MC error),-0.861,-0.856819896806543,0.0041801031934569,OK,allres_b2f.csv
+Mediation mtcars (wt->hp->mpg),Sobel z,-2.837,-2.8369805523984,1.944760160021985e-05,OK,allres_b2f.csv
+Mediation mtcars (wt->hp->mpg),Sobel p,0.005,0.0045542385919324,0.0004457614080675,OK,allres_b2f.csv
+Item analysis bfi N1-N5,Cronbach alpha,0.813,0.813303143161439,0.000303143161439,OK,allres_b2f.csv
+Item analysis bfi N1-N5,Feldt CI lo,0.802,0.801919990507684,8.000949231601329e-05,OK,allres_b2f.csv
+Item analysis bfi N1-N5,Feldt CI hi,0.824,0.824222922809719,0.000222922809719,OK,allres_b2f.csv
+Item analysis bfi N1-N5,omega (1-factor),0.818,0.818292793203974,0.000292793203974,OK,allres_b2f.csv
+Item analysis bfi N1-N5,item-rest r N1,0.666,0.666285806231686,0.0002858062316859,OK,allres_b2f.csv
+Item analysis bfi N1-N5,alpha if deleted N1,0.757,0.7573075145153,0.0003075145152999,OK,allres_b2f.csv
+Item analysis bfi N1-N5,item-rest r N2,0.651,0.650902055754828,9.79442451720658e-05,OK,allres_b2f.csv
+Item analysis bfi N1-N5,alpha if deleted N2,0.763,0.762678098025769,0.0003219019742309,OK,allres_b2f.csv
+Item analysis bfi N1-N5,item-rest r N3,0.673,0.672947088258613,5.291174138699617e-05,OK,allres_b2f.csv
+Item analysis bfi N1-N5,alpha if deleted N3,0.755,0.754865352442729,0.0001346475572709,OK,allres_b2f.csv
+Item analysis bfi N1-N5,item-rest r N4,0.542,0.542148997951895,0.0001489979518949,OK,allres_b2f.csv
+Item analysis bfi N1-N5,alpha if deleted N4,0.795,0.794558722107924,0.000441277892076,OK,allres_b2f.csv
+Item analysis bfi N1-N5,item-rest r N5,0.487,0.486729437297526,0.0002705627024739,OK,allres_b2f.csv
+Item analysis bfi N1-N5,alpha if deleted N5,0.812,0.811613634382789,0.000386365617211,OK,allres_b2f.csv
+Bayes paired t (sleep),BF10,17.258,17.2580951146528,9.51146528009872e-05,OK,allres_b2g_cmp.csv
+Bayes independent t (ToothGrowth),BF10,1.199,1.19883932110025,0.0001606788997501,OK,allres_b2g_cmp.csv
+"Bayes correlation (mtcars, kappa=1)",BF10,77200000.0,77198223.0807479,1776.9192520976069,OK,allres_b2g_cmp.csv
+Bayes one-way ANOVA (PlantGrowth),BF10 (JZS),3.897,3.89699468857469,5.311425309795226e-06,OK,allres_b2g_cmp.csv
+Bayes regression (mtcars),overall BF10 (JZS),788547604.32,788547604.291259,0.0287410020828247,OK,allres_b2g_cmp.csv
+Bayes regression (mtcars),BF10 wt | hp,13843.0,13842.9510939133,0.048906086700299,OK,allres_b2g_cmp.csv
+Bayes regression (mtcars),BF10 hp | wt,17.271,17.2707505964103,0.0002494035897022,OK,allres_b2g_cmp.csv
+CATPCA (numeric) USArrests vs prcomp,eigenvalue dim1,2.48,2.48024157914949,0.00024157914949,OK,allres_b2h.csv
+CATPCA (numeric) USArrests vs prcomp,% variance dim1,62.006,62.00603947873725,3.947873724996498e-05,OK,allres_b2h.csv
+CATPCA (numeric) USArrests vs prcomp,eigenvalue dim2,0.99,0.989765152539841,0.000234847460159,OK,allres_b2h.csv
+CATPCA (numeric) USArrests vs prcomp,% variance dim2,24.744,24.744128813496022,0.0001288134960262,OK,allres_b2h.csv
+CATPCA (numeric) USArrests vs prcomp,|loading| Murder dim1,0.844,0.843976440337767,2.3559662232996992e-05,OK,allres_b2h.csv
+CATPCA (numeric) USArrests vs prcomp,|loading| Murder dim2,0.416,0.416035352869331,3.535286933104009e-05,OK,allres_b2h.csv
+CATPCA (numeric) USArrests vs prcomp,|loading| Assault dim1,0.918,0.918443236599746,0.0004432365997459,OK,allres_b2h.csv
+CATPCA (numeric) USArrests vs prcomp,|loading| Assault dim2,0.187,0.187021128076393,2.112807639301217e-05,OK,allres_b2h.csv
+CATPCA (numeric) USArrests vs prcomp,|loading| UrbanPop dim1,0.438,0.438116764572039,0.000116764572039,OK,allres_b2h.csv
+CATPCA (numeric) USArrests vs prcomp,|loading| UrbanPop dim2,0.868,0.868328186539346,0.0003281865393459,OK,allres_b2h.csv
+CATPCA (numeric) USArrests vs prcomp,|loading| Rape dim1,0.856,0.855839394424793,0.000160605575207,OK,allres_b2h.csv
+CATPCA (numeric) USArrests vs prcomp,|loading| Rape dim2,0.166,0.166460192890242,0.0004601928902419,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",alpha,1.0,0.99989,0.00011,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",beta (R ets),1.0,0.99988,0.00012,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",forecast h=1,217.999,217.999319713167,0.0003197131670162,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",PI lo h=1,210.859,210.85874442629,0.0002555737100067,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",PI hi h=1,225.14,225.139895000044,0.0001049999559938,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",forecast h=2,215.999,215.998859472496,0.0001405275039871,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",PI lo h=2,200.034,200.03351666237,0.000483337629987,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",PI hi h=2,231.964,231.964202282622,0.0002022826220127,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",forecast h=3,213.999,213.998399231825,0.0006007681749906,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",PI lo h=3,187.284,187.283694634423,0.0003053655769917,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",PI hi h=3,240.713,240.713103829227,0.0001038292270152,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",forecast h=4,211.998,211.997938991154,6.100884598936318e-05,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",PI lo h=4,172.892,172.891816891864,0.0001831081359853,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",PI hi h=4,251.105,251.104061090444,0.0009389095559981,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",forecast h=5,209.998,209.997478750483,0.0005212495169928,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",PI lo h=5,157.048,157.047659478163,0.0003405218369891,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",PI hi h=5,262.948,262.947298022802,0.0007019771979912,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",forecast h=6,207.997,207.997018509811,1.850981098527882e-05,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",PI lo h=6,139.888,139.888206114653,0.0002061146529968,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",PI hi h=6,276.107,276.10583090497,0.0011690950300362,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",RMSE,3.57,3.56960965828779,0.0003903417122099,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",MAE,2.92,2.92035397237882,0.0003539723788201,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",MASE,0.645,0.645346078717641,0.000346078717641,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) wwwusage vs forecast::ets",Ljung-Box p,<.001,0.0001026337504389,,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",alpha,0.21,0.209714,0.0002859999999999,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",beta (R ets),0.0,0.0001,0.0001,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",forecast h=1,802.782,802.896184233401,0.1141842334009197,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",PI lo h=1,518.402,518.516677411161,0.1146774111609829,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",PI hi h=1,1087.161,1087.27569105564,0.1146910556399234,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",forecast h=2,799.605,799.743411311456,0.138411311456025,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",PI lo h=2,509.034,509.171851893127,0.1378518931269923,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",PI hi h=2,1090.176,1090.31497072978,0.1389707297801123,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",forecast h=3,796.428,796.590638389511,0.1626383895110166,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",PI lo h=3,499.788,499.950531868171,0.1625318681710155,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",PI hi h=3,1093.068,1093.23074491085,0.1627449108500513,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",forecast h=4,793.252,793.437865467566,0.1858654675660318,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",PI lo h=4,490.659,490.845283799621,0.1862837996209805,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",PI hi h=4,1095.844,1096.03044713551,0.1864471355099795,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",forecast h=5,790.075,790.28509254562,0.2100925456200002,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",PI lo h=5,481.639,481.849384803028,0.2103848030279778,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",PI hi h=5,1098.51,1098.72080028821,0.2108002882100663,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",forecast h=6,786.898,787.132319623675,0.2343196236749918,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",PI lo h=6,472.723,472.956731130503,0.2337311305029743,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",PI hi h=6,1101.074,1101.30790811685,0.2339081168499888,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",RMSE,142.163,142.162752073688,0.0002479263119994,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",MAE,112.131,112.121457517816,0.0095424821840026,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",MASE,0.841,0.841420883434182,0.000420883434182,OK,allres_b2h.csv
+"Holt/ETS(A,A,N) nile vs forecast::ets",Ljung-Box p,0.18,0.180182523184938,0.0001825231849379,OK,allres_b2h.csv
+Ridge Regression mtcars vs glmnet (app lambda),intercept [lambda_min],19.599,19.5994,0.000399999999999,OK,allres_b2h.csv
+Ridge Regression mtcars vs glmnet (app lambda),B wt [lambda_min],-2.92,-2.919606,0.000394,OK,allres_b2h.csv
+Ridge Regression mtcars vs glmnet (app lambda),B hp [lambda_min],-0.021,-0.02050183,0.00049817,OK,allres_b2h.csv
+Ridge Regression mtcars vs glmnet (app lambda),B disp [lambda_min],-0.003,-0.003343143,0.0003431429999999,OK,allres_b2h.csv
+Ridge Regression mtcars vs glmnet (app lambda),B qsec [lambda_min],0.39,0.3904718,0.0004717999999999,OK,allres_b2h.csv
+Ridge Regression mtcars vs glmnet (app lambda),B drat [lambda_min],1.861,1.861107,0.000107,OK,allres_b2h.csv
+Ridge Regression mtcars vs glmnet (app lambda),intercept [lambda_1se],18.396,18.39574,0.0002600000000008,OK,allres_b2h.csv
+Ridge Regression mtcars vs glmnet (app lambda),B wt [lambda_1se],-1.609,-1.609103,0.0001029999999999,OK,allres_b2h.csv
+Ridge Regression mtcars vs glmnet (app lambda),B hp [lambda_1se],-0.017,-0.01669565,0.00030435,OK,allres_b2h.csv
+Ridge Regression mtcars vs glmnet (app lambda),B disp [lambda_1se],-0.009,-0.008897853,0.0001021469999999,OK,allres_b2h.csv
+Ridge Regression mtcars vs glmnet (app lambda),B qsec [lambda_1se],0.281,0.2812662,0.0002661999999999,OK,allres_b2h.csv
+Ridge Regression mtcars vs glmnet (app lambda),B drat [lambda_1se],1.767,1.766546,0.0004539999999999,OK,allres_b2h.csv
+Lasso Regression mtcars vs glmnet (app lambda),intercept [lambda_min],20.882,20.88146,0.0005400000000008,OK,allres_b2h.csv
+Lasso Regression mtcars vs glmnet (app lambda),B wt [lambda_min],-3.626,-3.626177,0.0001770000000003,OK,allres_b2h.csv
+Lasso Regression mtcars vs glmnet (app lambda),B hp [lambda_min],-0.019,-0.01895887,4.113000000000033e-05,OK,allres_b2h.csv
+Lasso Regression mtcars vs glmnet (app lambda),B disp [lambda_min],-0.0,0.0,0.0,OK,allres_b2h.csv
+Lasso Regression mtcars vs glmnet (app lambda),B qsec [lambda_min],0.454,0.454394,0.000394,OK,allres_b2h.csv
+Lasso Regression mtcars vs glmnet (app lambda),B drat [lambda_min],1.542,1.542069,6.899999999987472e-05,OK,allres_b2h.csv
+Lasso Regression mtcars vs glmnet (app lambda),intercept [lambda_1se],31.234,31.23447,0.0004699999999999,OK,allres_b2h.csv
+Lasso Regression mtcars vs glmnet (app lambda),B wt [lambda_1se],-3.1,-3.100216,0.0002159999999999,OK,allres_b2h.csv
+Lasso Regression mtcars vs glmnet (app lambda),B hp [lambda_1se],-0.025,-0.02481439,0.00018561,OK,allres_b2h.csv
+Lasso Regression mtcars vs glmnet (app lambda),B disp [lambda_1se],-0.0,0.0,0.0,OK,allres_b2h.csv
+Lasso Regression mtcars vs glmnet (app lambda),B qsec [lambda_1se],0.0,0.0,0.0,OK,allres_b2h.csv
+Lasso Regression mtcars vs glmnet (app lambda),B drat [lambda_1se],0.687,0.6868476,0.0001524,OK,allres_b2h.csv
+Network EBICglasso bfi25 vs qgraph,max |edge weight diff|,0.0002497689792591018,0.0,0.0002497689792591,OK,allres_b2h.csv
+Network EBICglasso bfi25 vs qgraph,edge sets identical (1=yes),1.0,1.0,0.0,OK,allres_b2h.csv
+Network EBICglasso bfi25 vs qgraph,lambda,0.03658914554276561,0.0365891455427656,6.938893903907228e-18,OK,allres_b2h.csv
+Partial correlations bfi25 vs R,max |diff|,2.2620794126737565e-15,0.0,2.2620794126737565e-15,OK,allres_b2h.csv
+LPA iris: BIC cells where app >= mclust (within 0.01),24/24 cells,24,24.0,0.0,OK,allres_b2h.csv
+"LPA iris: best BIC (model,k)","app VVV,k=2",-790.696,-790.695608854269,0.0003911457309868,OK,allres_b2h.csv
+LPA banknote: BIC cells where app >= mclust (within 0.01),18/18 cells,18,18.0,0.0,OK,allres_b2h.csv
+"LPA banknote: best BIC (model,k)","app EEE,k=4",-2651.918,-2658.0993234168,6.181323416799842,OK,allres_b2h.csv
+CFA HolzingerSwineford (MLR + FIML),chisq,85.306,85.3055217699738,0.0004782300262036,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),chisq scaled (Yuan-Bentler),87.132,87.1316074149957,0.000392585004306,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),baseline chisq,918.852,918.851589292385,0.0004107076149466,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),CFI,0.931,0.930559651799335,0.000440348200665,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),CFI scaled,0.925,0.925206759229024,0.0002067592290239,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),CFI robust,0.932,0.931593297088622,0.000406702911378,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),TLI,0.896,0.895839477699002,0.000160522300998,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),TLI robust,0.897,0.897389945632934,0.0003899456329339,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),RMSEA,0.092,0.0921214845101694,0.0001214845101693,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),RMSEA robust,0.091,0.0913704720981337,0.0003704720981337,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),SRMR,0.06,0.0595238011388367,0.0004761988611632,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),logLik H0,-3737.745,-3737.7449266262,7.33737997506978e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),AIC,7535.49,7535.48985325239,0.0001467476095058,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),BIC,7646.703,7646.70316119486,0.0001611948591744,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),GFI,0.996,0.99607450707787,7.450707787004518e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),AGFI,0.991,0.991167640925207,0.000167640925207,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),est visual=~x1,1.0,1.0,0.0,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),Std.all visual=~x1,0.772,0.771880420352354,0.0001195796476459,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),est visual=~x2,0.554,0.553500293763662,0.0004997062363379,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),SE visual=~x2,0.132,0.132077906477926,7.790647792599303e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),Std.all visual=~x2,0.424,0.423600991987846,0.0003990080121539,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),est visual=~x3,0.729,0.729370209767044,0.000370209767044,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),SE visual=~x3,0.141,0.141087031063979,8.703106397900395e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),Std.all visual=~x3,0.581,0.581132323928107,0.000132323928107,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),est textual=~x4,1.0,1.0,0.0,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),Std.all textual=~x4,0.852,0.851582222377847,0.000417777622153,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),est textual=~x5,1.113,1.11307657811851,7.657811850991791e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),SE textual=~x5,0.066,0.0656855915895099,0.0003144084104901,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),Std.all textual=~x5,0.855,0.855065446372579,6.544637257899222e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),est textual=~x6,0.926,0.926146236632328,0.0001462366323279,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),SE textual=~x6,0.061,0.0613780044035273,0.0003780044035273,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),Std.all textual=~x6,0.838,0.838010073941927,1.007394192698019e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),est speed=~x7,1.0,1.0,0.0,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),Std.all speed=~x7,0.57,0.569514683989511,0.0004853160104889,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),est speed=~x8,1.18,1.17995083947085,4.916052914993863e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),SE speed=~x8,0.13,0.130444739965265,0.000444739965265,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),Std.all speed=~x8,0.723,0.723044432769852,4.443276985199862e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),est speed=~x9,1.082,1.08153015685908,0.00046984314092,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),SE speed=~x9,0.266,0.266375896620656,0.000375896620656,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR + FIML),Std.all speed=~x9,0.665,0.665009218815764,9.21881576398942e-06,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),chisq,85.306,85.3055217699727,0.0004782300272978,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),chisq scaled (Yuan-Bentler),87.132,87.131603366625,0.0003966333750042,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),baseline chisq,918.852,918.851589292384,0.0004107076159698,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),CFI,0.931,0.930559651799336,0.000440348200664,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),CFI scaled,0.925,0.925206764028277,0.0002067640282769,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),CFI robust,0.93,0.929863935696168,0.000136064303832,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),TLI,0.896,0.895839477699004,0.000160522300996,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),TLI robust,0.895,0.894795903544252,0.000204096455748,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),RMSEA,0.092,0.0921214845101686,0.0001214845101686,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),RMSEA robust,0.092,0.0924986213715963,0.0004986213715963,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),SRMR,0.065,0.0652050571843865,0.0002050571843865,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),logLik H0,-3737.745,-3737.7449266262,7.33737997506978e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),AIC,7517.49,7517.48985325239,0.0001467476095058,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),BIC,7595.339,7595.33916881212,0.0001688121201368,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),GFI,0.943,0.943332061258475,0.000332061258475,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),AGFI,0.894,0.893747614859641,0.0002523851403589,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),est visual=~x1,1.0,1.0,0.0,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),Std.all visual=~x1,0.772,0.771880420352354,0.0001195796476459,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),est visual=~x2,0.554,0.553500293763662,0.0004997062363379,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),SE visual=~x2,0.132,0.132077906461934,7.790646193400752e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),Std.all visual=~x2,0.424,0.423600991987846,0.0003990080121539,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),est visual=~x3,0.729,0.729370209767044,0.000370209767044,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),SE visual=~x3,0.141,0.141087031061444,8.703106144400397e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),Std.all visual=~x3,0.581,0.581132323928107,0.000132323928107,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),est textual=~x4,1.0,1.0,0.0,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),Std.all textual=~x4,0.852,0.851582222377847,0.000417777622153,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),est textual=~x5,1.113,1.11307657811851,7.657811850991791e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),SE textual=~x5,0.066,0.0656855915790597,0.0003144084209402,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),Std.all textual=~x5,0.855,0.855065446372579,6.544637257899222e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),est textual=~x6,0.926,0.926146236632328,0.0001462366323279,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),SE textual=~x6,0.061,0.0613780043924125,0.0003780043924124,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),Std.all textual=~x6,0.838,0.838010073941927,1.007394192698019e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),est speed=~x7,1.0,1.0,0.0,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),Std.all speed=~x7,0.57,0.569514683989511,0.0004853160104889,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),est speed=~x8,1.18,1.17995083947085,4.916052914993863e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),SE speed=~x8,0.13,0.13044473995,0.0004447399499999,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),Std.all speed=~x8,0.723,0.723044432769852,4.443276985199862e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),est speed=~x9,1.082,1.08153015685908,0.00046984314092,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),SE speed=~x9,0.266,0.266375896669905,0.000375896669905,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (MLR listwise),Std.all speed=~x9,0.665,0.665009218815763,9.218815762990218e-06,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),chisq,85.306,85.3055217699727,0.0004782300272978,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),baseline chisq,918.852,918.851589292384,0.0004107076159698,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),CFI,0.931,0.930559651799336,0.000440348200664,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),TLI,0.896,0.895839477699004,0.000160522300996,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),RMSEA,0.092,0.0921214845101686,0.0001214845101686,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),SRMR,0.065,0.0652050571843865,0.0002050571843865,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),logLik H0,-3737.745,-3737.7449266262,7.33737997506978e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),AIC,7517.49,7517.48985325239,0.0001467476095058,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),BIC,7595.339,7595.33916881212,0.0001688121201368,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),GFI,0.943,0.943332061258475,0.000332061258475,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),AGFI,0.894,0.893747614859641,0.0002523851403589,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),est visual=~x1,1.0,1.0,0.0,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),Std.all visual=~x1,0.772,0.771880420352354,0.0001195796476459,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),est visual=~x2,0.554,0.553500293763662,0.0004997062363379,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),SE visual=~x2,0.1,0.0996651187683112,0.0003348812316888,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),Std.all visual=~x2,0.424,0.423600991987846,0.0003990080121539,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),est visual=~x3,0.729,0.729370209767044,0.000370209767044,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),SE visual=~x3,0.109,0.109109703120018,0.0001097031200179,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),Std.all visual=~x3,0.581,0.581132323928107,0.000132323928107,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),est textual=~x4,1.0,1.0,0.0,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),Std.all textual=~x4,0.852,0.851582222377847,0.000417777622153,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),est textual=~x5,1.113,1.11307657811851,7.657811850991791e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),SE textual=~x5,0.065,0.0654201086095661,0.000420108609566,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),Std.all textual=~x5,0.855,0.855065446372579,6.544637257899222e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),est textual=~x6,0.926,0.926146236632328,0.0001462366323279,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),SE textual=~x6,0.055,0.0554488562419873,0.0004488562419873,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),Std.all textual=~x6,0.838,0.838010073941927,1.007394192698019e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),est speed=~x7,1.0,1.0,0.0,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),Std.all speed=~x7,0.57,0.569514683989511,0.0004853160104889,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),est speed=~x8,1.18,1.17995083947085,4.916052914993863e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),SE speed=~x8,0.165,0.164986572020982,1.3427979018015844e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),Std.all speed=~x8,0.723,0.723044432769852,4.443276985199862e-05,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),est speed=~x9,1.082,1.08153015685908,0.00046984314092,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),SE speed=~x9,0.151,0.151167438085725,0.000167438085725,OK,allres_b3_cfa.csv
+CFA HolzingerSwineford (ML listwise),Std.all speed=~x9,0.665,0.665009218815763,9.218815762990218e-06,OK,allres_b3_cfa.csv
+EFA bfi25 minres+oblimin vs psych::fa,KMO,0.849,0.84864523094684,0.00035476905316,OK,allres_b3_efa.csv
+EFA bfi25 minres+oblimin vs psych::fa,Bartlett chi2,18146.066,18146.065577235,0.0004227649988024,OK,allres_b3_efa.csv
+EFA bfi25 minres+oblimin vs psych::fa,max |loading diff| (125 loadings),0.0004938065489162,0.0,0.0004938065489162,OK,allres_b3_efa.csv
+EFA bfi25 minres+oblimin vs psych::fa,max |communality diff| (25 items),0.000497790803559,0.0,0.000497790803559,OK,allres_b3_efa.csv
+EFA bfi25 minres+oblimin vs psych::fa,max |SS loadings diff| (5 factors),0.00033026231175,0.0,0.00033026231175,OK,allres_b3_efa.csv
+EFA bfi25 ml+promax vs psych::fa,max |loading diff| (125 loadings),0.0004968686358789,0.0,0.0004968686358789,OK,allres_b3_efa.csv
+EFA bfi25 ml+promax vs psych::fa,max |communality diff| (25 items),0.000415944384812,0.0,0.000415944384812,OK,allres_b3_efa.csv
+EFA bfi25 ml+promax vs psych::fa,max |SS loadings diff| (5 factors),0.00048099482578,0.0,0.00048099482578,OK,allres_b3_efa.csv
+EFA bfi25 pa+varimax vs psych::fa,max |loading diff| (125 loadings),0.0004985826617709,0.0,0.0004985826617709,OK,allres_b3_efa.csv
+EFA bfi25 pa+varimax vs psych::fa,max |communality diff| (25 items),0.000476607805779,0.0,0.000476607805779,OK,allres_b3_efa.csv
+EFA bfi25 pa+varimax vs psych::fa,max |SS loadings diff| (5 factors),0.0004976339265598,0.0,0.0004976339265598,OK,allres_b3_efa.csv
+EFA bfi25 minres+varimax vs psych::fa,max |loading diff| (125 loadings),0.0004982716288252,0.0,0.0004982716288252,OK,allres_b3_efa.csv
+EFA bfi25 minres+varimax vs psych::fa,max |communality diff| (25 items),0.000497790803559,0.0,0.000497790803559,OK,allres_b3_efa.csv
+EFA bfi25 minres+varimax vs psych::fa,max |SS loadings diff| (5 factors),0.0004981595122399,0.0,0.0004981595122399,OK,allres_b3_efa.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,chisq,8.069,8.0687336805628,0.0002663194372001,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,chisq scaled,8.118,8.1184264475245,0.0004264475245001,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,CFI robust,0.998,0.998252327215135,0.000252327215135,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,TLI robust,0.998,0.997902792658162,9.720734183804593e-05,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,RMSEA robust,0.039,0.0393708366652623,0.0003708366652623,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,SRMR,0.012,0.0121170474299725,0.0001170474299724,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,logLik,-2755.052,-2755.05205431612,5.431611998574226e-05,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,AIC,5528.104,5528.10410863223,0.000108632229967,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,BIC,5564.027,5564.02728955621,0.0002895562101912,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,free parameters,,9.0,,,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,cov/var i~~i,1.932,1.93198036021653,1.9639783469971302e-05,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,SE i~~i,0.174,0.17413232024175,0.00013232024175,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,cov/var s~~s,0.587,0.586914180291067,8.581970893295487e-05,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,SE s~~s,0.057,0.0569186935624834,8.130643751660255e-05,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,mean i,0.615,0.61469574859779,0.00030425140221,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,SE mean i,0.077,0.0768971967059858,0.0001028032940142,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,mean s,1.006,1.00629434789808,0.0002943478980799,OK,allres_b3_growth.csv
+LGCM Demo.growth (MLR+FIML) vs lavaan::growth,SE mean s,0.042,0.0417314868375557,0.0002685131624443,OK,allres_b3_growth.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,chisq,38.125,38.1252182280585,0.0002182280585003,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,CFI,0.995,0.995374529221942,0.000374529221942,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,TLI,0.993,0.992731403063052,0.000268596936948,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,RMSEA,0.035,0.0345044826794241,0.0004955173205759,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SRMR,0.044,0.0444175458015629,0.0004175458015629,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,logLik,-1547.791,-1547.79094340271,5.659729004037217e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,AIC,3157.582,3157.58188680541,0.0001131945900851,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,BIC,3229.424,3229.42401832504,1.832503994592116e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est ind60=~x1,1.0,1.0,0.0,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all ind60=~x1,0.92,0.919852917677758,0.000147082322242,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est ind60=~x2,2.18,2.18036773093799,0.0003677309379899,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE ind60=~x2,0.139,0.13850927581342,0.0004907241865799,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all ind60=~x2,0.973,0.973032560114697,3.256011469698894e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est ind60=~x3,1.819,1.81851130390037,0.0004886960996299,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE ind60=~x3,0.152,0.151958123393728,4.187660627200107e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all ind60=~x3,0.872,0.872138559381002,0.000138559381002,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est dem60=~y1,1.0,1.0,0.0,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all dem60=~y1,0.85,0.850425857278958,0.000425857278958,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est dem60=~y2,1.257,1.25674649791291,0.0002535020870899,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE dem60=~y2,0.182,0.182439625083041,0.000439625083041,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all dem60=~y2,0.717,0.717122067430804,0.000122067430804,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est dem60=~y3,1.058,1.05771677041185,0.00028322958815,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE dem60=~y3,0.151,0.151383167907233,0.000383167907233,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all dem60=~y3,0.722,0.722349627086295,0.000349627086295,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est dem60=~y4,1.265,1.26478653624678,0.0002134637532198,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE dem60=~y4,0.145,0.145006216512974,6.216512973999944e-06,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all dem60=~y4,0.846,0.845709514434871,0.000290485565129,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est dem65=~y5,1.0,1.0,0.0,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all dem65=~y5,0.808,0.80801751695083,1.7516950829965516e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est dem65=~y6,1.186,1.18569629880997,0.0003037011900299,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE dem65=~y6,0.169,0.168810424671378,0.000189575328622,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all dem65=~y6,0.746,0.746007062493511,7.062493511011958e-06,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est dem65=~y7,1.28,1.27951217694957,0.0004878230504299,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE dem65=~y7,0.16,0.159901625501362,9.837449863800418e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all dem65=~y7,0.824,0.823673431473327,0.000326568526673,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est dem65=~y8,1.266,1.26594698075209,5.301924791001333e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE dem65=~y8,0.158,0.158111128469257,0.000111128469257,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all dem65=~y8,0.828,0.827841272969094,0.0001587270309059,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est dem60~ind60,1.483,1.48300054022542,5.402254199537992e-07,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE dem60~ind60,0.399,0.399148608668019,0.0001486086680189,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all dem60~ind60,0.447,0.44671298077784,0.00028701922216,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est dem65~ind60,0.572,0.57233619475932,0.00033619475932,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE dem65~ind60,0.221,0.221313792034602,0.0003137920346019,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all dem65~ind60,0.182,0.182259326140542,0.0002593261405419,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est dem65~dem60,0.837,0.837344811202947,0.000344811202947,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE dem65~dem60,0.098,0.0983509576681464,0.0003509576681463,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,Std.all dem65~dem60,0.885,0.885228970878764,0.0002289708787639,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y1~~y5,0.624,0.623671074030225,0.0003289259697749,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y1~~y5,0.358,0.35832022743272,0.00032022743272,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y2~~y4,1.313,1.31311257673291,0.0001125767329099,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y2~~y4,0.702,0.701983268421085,1.6731578914908063e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y2~~y6,2.153,2.15286126610351,0.0001387338964899,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y2~~y6,0.734,0.733775932984817,0.0002240670151829,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y3~~y7,0.795,0.794960276374888,3.972362511206473e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y3~~y7,0.608,0.607698047456939,0.0003019525430609,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y4~~y8,0.348,0.348226039083801,0.000226039083801,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y4~~y8,0.442,0.442240063458797,0.000240063458797,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y6~~y8,1.356,1.35616712069039,0.0001671206903899,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y6~~y8,0.568,0.568286088953423,0.000286088953423,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est x1~~x1,0.082,0.0815493454004797,0.0004506545995203,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE x1~~x1,0.019,0.0194897389908495,0.0004897389908494,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est x2~~x2,0.12,0.119806478198423,0.000193521801577,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE x2~~x2,0.07,0.0697206404642653,0.0002793595357347,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est x3~~x3,0.467,0.466702578156235,0.000297421843765,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE x3~~x3,0.09,0.0901564950492953,0.0001564950492952,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y1~~y1,1.891,1.89139551968812,0.00039551968812,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y1~~y1,0.444,0.444423793047537,0.0004237930475369,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y2~~y2,7.373,7.37286854022783,0.0001314597721702,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y2~~y2,1.374,1.37389267218399,0.0001073278160101,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y3~~y3,5.067,5.06746209955855,0.0004620995585495,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y3~~y3,0.952,0.951727082521065,0.0002729174789349,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y4~~y4,3.148,3.1479047972895,9.520271050034168e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y4~~y4,0.739,0.738784120582109,0.000215879417891,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y5~~y5,2.351,2.350970469996,2.953000399985584e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y5~~y5,0.48,0.480238605529475,0.000238605529475,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y6~~y6,4.954,4.95396775008949,3.224991051009596e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y6~~y6,0.914,0.914246760415895,0.0002467604158949,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y7~~y7,3.431,3.43137392075022,0.0003739207502198,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y7~~y7,0.713,0.71284340476721,0.0001565952327899,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est y8~~y8,3.254,3.25408501484355,8.501484354983546e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE y8~~y8,0.695,0.694604197223161,0.0003958027768389,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est ind60~~ind60,0.448,0.448437150951413,0.000437150951413,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE ind60~~ind60,0.087,0.0866917092640795,0.0003082907359204,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est dem60~~dem60,3.956,3.95603310783351,3.310783350984892e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE dem60~~dem60,0.921,0.921184706059898,0.0001847060598979,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,est dem65~~dem65,0.172,0.172481325461862,0.000481325461862,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (ML) vs lavaan::sem,SE dem65~~dem65,0.215,0.214804591985849,0.0001954080141509,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,chisq,38.125,38.1252182280585,0.0002182280585003,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,chisq scaled,41.401,41.4006913955819,0.0003086044181017,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,CFI,0.995,0.995374529221942,0.000374529221942,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,CFI robust,0.991,0.991247976734575,0.0002479767345749,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,TLI,0.993,0.992731403063052,0.000268596936948,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,RMSEA,0.035,0.0345044826794241,0.0004955173205759,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,RMSEA robust,0.047,0.0473861213802958,0.0003861213802957,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SRMR,0.044,0.0444175458015629,0.0004175458015629,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,logLik,-1547.791,-1547.79094340271,5.659729004037217e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,AIC,3157.582,3157.58188680541,0.0001131945900851,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,BIC,3229.424,3229.42401832504,1.832503994592116e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est ind60=~x1,1.0,1.0,0.0,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all ind60=~x1,0.92,0.919852917677758,0.000147082322242,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est ind60=~x2,2.18,2.18036773093799,0.0003677309379899,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE ind60=~x2,0.145,0.144933306637302,6.669336269798931e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all ind60=~x2,0.973,0.973032560114697,3.256011469698894e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est ind60=~x3,1.819,1.81851130390037,0.0004886960996299,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE ind60=~x3,0.14,0.140427308326801,0.0004273083268009,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all ind60=~x3,0.872,0.872138559381002,0.000138559381002,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est dem60=~y1,1.0,1.0,0.0,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all dem60=~y1,0.85,0.850425857278958,0.000425857278958,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est dem60=~y2,1.257,1.25674649791291,0.0002535020870899,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE dem60=~y2,0.15,0.149761888415055,0.0002381115849449,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all dem60=~y2,0.717,0.717122067430804,0.000122067430804,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est dem60=~y3,1.058,1.05771677041185,0.00028322958815,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE dem60=~y3,0.13,0.130470644842648,0.0004706448426479,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all dem60=~y3,0.722,0.722349627086295,0.000349627086295,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est dem60=~y4,1.265,1.26478653624678,0.0002134637532198,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE dem60=~y4,0.146,0.146034292513348,3.429251334802208e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all dem60=~y4,0.846,0.845709514434871,0.000290485565129,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est dem65=~y5,1.0,1.0,0.0,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all dem65=~y5,0.808,0.80801751695083,1.7516950829965516e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est dem65=~y6,1.186,1.18569629880997,0.0003037011900299,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE dem65=~y6,0.181,0.181274634465015,0.0002746344650149,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all dem65=~y6,0.746,0.746007062493511,7.062493511011958e-06,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est dem65=~y7,1.28,1.27951217694957,0.0004878230504299,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE dem65=~y7,0.173,0.172566997296983,0.0004330027030169,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all dem65=~y7,0.824,0.823673431473327,0.000326568526673,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est dem65=~y8,1.266,1.26594698075209,5.301924791001333e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE dem65=~y8,0.189,0.189376574315292,0.000376574315292,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all dem65=~y8,0.828,0.827841272969094,0.0001587270309059,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est dem60~ind60,1.483,1.48300054022542,5.402254199537992e-07,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE dem60~ind60,0.342,0.342334235833668,0.0003342358336679,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all dem60~ind60,0.447,0.44671298077784,0.00028701922216,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est dem65~ind60,0.572,0.57233619475932,0.00033619475932,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE dem65~ind60,0.225,0.224762260304694,0.0002377396953059,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all dem65~ind60,0.182,0.182259326140542,0.0002593261405419,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est dem65~dem60,0.837,0.837344811202947,0.000344811202947,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE dem65~dem60,0.087,0.0872733788071931,0.0002733788071931,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,Std.all dem65~dem60,0.885,0.885228970878764,0.0002289708787639,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y1~~y5,0.624,0.623671074030225,0.0003289259697749,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y1~~y5,0.454,0.454348165712272,0.0003481657122719,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y2~~y4,1.313,1.31311257673291,0.0001125767329099,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y2~~y4,0.727,0.726862362330595,0.0001376376694049,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y2~~y6,2.153,2.15286126610351,0.0001387338964899,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y2~~y6,0.862,0.862241542403201,0.0002415424032009,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y3~~y7,0.795,0.794960276374888,3.972362511206473e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y3~~y7,0.615,0.615086904088157,8.690408815703599e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y4~~y8,0.348,0.348226039083801,0.000226039083801,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y4~~y8,0.434,0.433669400989324,0.000330599010676,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y6~~y8,1.356,1.35616712069039,0.0001671206903899,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y6~~y8,0.738,0.738434836660163,0.0004348366601629,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est x1~~x1,0.082,0.0815493454004797,0.0004506545995203,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE x1~~x1,0.019,0.0185100888985753,0.0004899111014247,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est x2~~x2,0.12,0.119806478198423,0.000193521801577,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE x2~~x2,0.073,0.0725436853142931,0.0004563146857068,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est x3~~x3,0.467,0.466702578156235,0.000297421843765,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE x3~~x3,0.083,0.0828646777894333,0.0001353222105667,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y1~~y1,1.891,1.89139551968812,0.00039551968812,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y1~~y1,0.477,0.477033322409876,3.3322409876024306e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y2~~y2,7.373,7.37286854022783,0.0001314597721702,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y2~~y2,1.297,1.29656018796691,0.0004398120330899,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y3~~y3,5.067,5.06746209955855,0.0004620995585495,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y3~~y3,1.086,1.08637492608661,0.0003749260866099,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y4~~y4,3.148,3.1479047972895,9.520271050034168e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y4~~y4,0.793,0.793265897578185,0.0002658975781849,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y5~~y5,2.351,2.350970469996,2.953000399985584e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y5~~y5,0.605,0.605178969610539,0.0001789696105389,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y6~~y6,4.954,4.95396775008949,3.224991051009596e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y6~~y6,0.902,0.901956662507324,4.333749267604325e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y7~~y7,3.431,3.43137392075022,0.0003739207502198,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y7~~y7,0.622,0.621628870089147,0.0003711299108529,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est y8~~y8,3.254,3.25408501484355,8.501484354983546e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE y8~~y8,0.9,0.90024708702974,0.0002470870297399,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est ind60~~ind60,0.448,0.448437150951413,0.000437150951413,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE ind60~~ind60,0.073,0.0729315598026132,6.844019738679041e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est dem60~~dem60,3.956,3.95603310783351,3.310783350984892e-05,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE dem60~~dem60,0.916,0.915711841189962,0.000288158810038,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,est dem65~~dem65,0.172,0.172481325461862,0.000481325461862,OK,allres_b3_sem.csv
+SEM PoliticalDemocracy (MLR) vs lavaan::sem,SE dem65~~dem65,0.227,0.227144503457226,0.0001445034572259,OK,allres_b3_sem.csv

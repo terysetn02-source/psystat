@@ -64,11 +64,10 @@ def test_cfa_helpers_agree_with_semopy(ps):
     ins = m.inspect()
     obs = list(m.vars["observed"])
     st = semopy.calc_stats(m)
-    res = ps._cfa_robust(ins, obs, df[obs].values, float(st["chi2"].values[0]), float(st["chi2 Baseline"].values[0]))
-    se_sem = pd.to_numeric(ins["Std. Err"], errors="coerce").values
-    ok = np.isfinite(se_sem)
-    assert np.allclose(res["se_ml_check"][ok], se_sem[ok], rtol=1e-3)         # classical SE reproduced
-    assert 0.5 < res["c"] < 1.5 and res["CFI"] <= 1.0
+    res = ps._sem_run(ins, obs, df[obs].values, estimator="MLR", fiml=False)
+    assert abs(res["fit"]["chisq"] - float(st["chi2"].values[0])) < 1e-3 * max(1.0, float(st["chi2"].values[0]))   # same ML minimum as semopy
+    assert 0.5 < res["fit"]["scaling_factor"] < 1.5 and res["fit"]["cfi_robust"] <= 1.0
+    assert np.isfinite(res["se"]).any()
     sa, _ = ps._cfa_standardize(ins, obs, set(m.vars["latent"]))
     assert np.nanmax(sa["Est. Std"].values) <= 1.0 + 1e-9
 

@@ -41,7 +41,7 @@ def _no_tests(name):
 HIDDEN = ["resources", "mistune", "openpyxl", "xlrd", "pyreadstat",
           "matplotlib.backends.backend_qtagg", "matplotlib.backends.backend_agg",
           "scipy.special._cdflib", "scipy.special.cython_special"]
-for pkg in ("statsmodels", "pingouin", "semopy", "factor_analyzer", "prince", "altair", "seaborn",
+for pkg in ("statsmodels", "pingouin", "semopy", "altair", "seaborn",
             "pandas_flavor", "networkx.algorithms.community", "sklearn.covariance", "sklearn.mixture",
             "sklearn.cluster", "sklearn.decomposition", "sklearn.utils", "sklearn.neighbors"):
     try:
@@ -51,7 +51,7 @@ for pkg in ("statsmodels", "pingouin", "semopy", "factor_analyzer", "prince", "a
 
 # ── Data files ───────────────────────────────────────────────────────────────────────────────
 DATAS = []
-for pkg in ("pingouin", "semopy", "factor_analyzer", "prince", "altair", "statsmodels"):
+for pkg in ("pingouin", "semopy", "altair", "statsmodels"):
     try:
         DATAS += collect_data_files(pkg, excludes=["**/tests/**"])
     except Exception as exc:
@@ -61,6 +61,7 @@ for pkg in ("pingouin", "semopy", "factor_analyzer", "prince", "altair", "statsm
 for rel, dest in [("README.md", "."), ("LICENSE", "."), ("NOTICE.md", "."), ("CITATION.cff", "."),
                   ("CHANGELOG.md", "."),
                   ("docs/USER_MANUAL.md", "docs"), ("docs/USER_MANUAL.html", "docs"), ("docs/USER_MANUAL.pdf", "docs"),
+                  ("docs/USER_MANUAL.id.md", "docs"), ("docs/USER_MANUAL.id.html", "docs"), ("docs/USER_MANUAL.id.pdf", "docs"),
                   ("examples/EXAMPLES_GUIDE.md", "examples"), ("examples/experiment_example.csv", "examples"),
                   ("examples/survey_example.csv", "examples"), ("examples/cvi_expert_ratings_example.csv", "examples"),
                   ("examples/timeseries_example.csv", "examples")]:

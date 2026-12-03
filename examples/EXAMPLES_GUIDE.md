@@ -37,7 +37,7 @@ A (fictional) field experiment tests whether a structured, cooperative contact s
 
 ### 1.3 Missing data
 
-About 2% of the post-test values of `contact_quality_post`, `intergroup_anxiety_post`, `cooperation_post` and `life_satisfaction_post` are missing completely at random, and about 8% of `prejudice_followup` (attrition). The demographic variables and the pre-test variables are complete. Practise comparing **listwise deletion** with **FIML** (CFA/SEM) and look at how *N* changes between analyses.
+About 2% of the post-test values of `contact_quality_post`, `intergroup_anxiety_post`, `cooperation_post` and `life_satisfaction_post` are missing completely at random, and about 8% of `prejudice_followup` (attrition). The demographic variables and the pre-test variables are complete. Practise comparing **listwise deletion** with **FIML** (CFA/SEM) and look at how *N* changes between analyses. Since version 2.0 growth models always use FIML, so all 300 participants enter the growth curve, whereas the latent profile analysis uses only the 280 complete cases.
 
 ### 1.4 Built-in effects and answer key
 
@@ -52,10 +52,10 @@ About 2% of the post-test values of `contact_quality_post`, `intergroup_anxiety_
 | A6 | Repeated-measures ANOVA, Contact group only | *F*(2, 286) = 22.2, *p* < .001; Mauchly *W* = .86 (*p* < .001); GG ε = .87; means 3.96 → 3.78 → 4.13 (*N* = 144) |
 | A7 | Hierarchical regression, DV `prejudice_post` | Block 1 (`prejudice_pre`) *R*² = .396; Block 2 adds `contact_quality_post`, `intergroup_anxiety_post`: *R*² = .563, Δ*R*² = .167; max VIF 1.30 |
 | A8 | Mediation: `condition_code` → `contact_quality_post` → `prejudice_post` | *a* = 1.14, *b* = −0.36, *c* = −0.37, *c′* = 0.04 (*p* = .71); indirect ≈ −0.41, CI excludes 0 → full mediation |
-| A9 | Moderation chart: `contact_quality_post` × `group_identification_pre` on `prejudice_post` | interaction ≈ −0.10, *p* = .012; steeper negative slope at high identification (−0.35 vs −0.18) |
+| A9 | Moderation chart: `contact_quality_post` × `group_identification_pre` on `prejudice_post` | interaction *b* = −0.15, *p* = .002; the negative slope is steeper at high identification (simple slopes −0.45 at +1 SD, −0.33 at the mean, −0.21 at −1 SD) |
 | A9b | Correlation, pre-test variables | prejudice–anxiety *r* = .45; prejudice–contact quality *r* = −.31 |
-| A10 | Latent profile analysis (4 post-test variables), *k* = 2 | two classes of about 47% and 53% |
-| A10 | Growth curve: three prejudice waves | prejudice declines then rebounds (no fit indices are reported for growth models) |
+| A10 | Latent profile analysis (`prejudice_post`, `contact_quality_post`, `intergroup_anxiety_post`, `cooperation_post`), *k* = 2, default covariance structure EEI | two classes of about 56% and 44%, entropy ≈ .67; the classes are only moderately separated, and R's mclust also prefers a single class for these four variables |
+| A10 | Growth curve: three prejudice waves (Forecasting → LGCM) | prejudice declines then rebounds; χ²(1) = 9.22, *p* = .002, CFI = .98, SRMR = .04, RMSEA = .17; all 300 participants used (FIML) |
 
 (Values may differ in the last decimal depending on rounding settings and bootstrap randomness.)
 
@@ -136,6 +136,8 @@ The series has an upward trend and a yearly seasonal cycle. In **Forecasting**, 
 5. **Prior sensitivity.** Run the Bayesian *t*-test for A2 with a Cauchy scale of 0.5, 0.707 and 1.0. Does the conclusion change? Does it change for a *null* effect (e.g. `age` by `condition`)?
 6. **Network.** Do the communities in the survey network match the four scales? Define the four scales as subscales and compare.
 7. **Reporting.** Write the Results paragraph for A8 (mediation) in APA style, using the output of PsyStat.
+8. **Covariance structure.** Run the latent profile analysis of A10 with *k* = 2, 3 and 4 and tick *Also compare all six covariance structures*. Which structure has the best BIC? Does a free-covariance structure (VVV) produce a very small class? Why does PsyStat reject such solutions, and what does the *starts reproduced* column tell you?
+9. **Growth model fit.** Fit the growth curve (A10) and read the robust CFI/RMSEA. The linear model fits only three waves with one degree of freedom, so RMSEA is large even though CFI is high. Report both, and explain why a single-df model makes RMSEA unstable.
 
 ---
 

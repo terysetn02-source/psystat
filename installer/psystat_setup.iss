@@ -1,10 +1,10 @@
 ; Inno Setup script for the PsyStat Windows installer.
 ; Build (after `pyinstaller --noconfirm psystat.spec` has created dist\PsyStat):
-;     "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyAppVersion=1.2.0 installer\psystat_setup.iss
+;     "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DMyAppVersion=2.0.0 installer\psystat_setup.iss
 ; Output: installer\Output\PsyStat-Setup-<version>.exe
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.2.0"
+  #define MyAppVersion "2.0.0"
 #endif
 #define MyAppName "PsyStat"
 #define MyAppPublisher "Tery Setiawan"

@@ -41,10 +41,10 @@ Every release lists a **SHA-256 checksum** for each file (`SHA256SUMS.txt`) so y
 | **Data** | Import CSV / Excel / SPSS; spreadsheet-style editing with type-safe data entry; compute, recode, reverse-score, dummy-code; undo/redo; autosave and crash recovery |
 | **Describe** | Data Visualization · Descriptives & Crosstabs · Item Analysis & Content Validity Index (CVI) · Correlation |
 | **Compare & predict** | Compare Means (t-tests) · ANOVA, ANCOVA, MANOVA, repeated measures · Regression (OLS with hierarchical blocks, polynomial, logistic, multinomial, ordinal, ridge/lasso) · Mediation (bootstrap CI, R² for every equation) |
-| **Structure & groups** | Exploratory Factor Analysis · Categorical PCA · Cluster & Profile Analysis (latent profiles, k-means, hierarchical) |
+| **Structure & groups** | Exploratory Factor Analysis (7 extraction methods, 9 rotations) · Categorical PCA (optimal scaling) · Cluster & Profile Analysis (latent profiles with 6 covariance structures, k-means, hierarchical) |
 | **Latent-variable models** | Confirmatory Factor Analysis (ML or **robust MLR**, raw or standardised metric, FIML) · Structural Equation Modeling (graphical builder + syntax) · Latent Growth Curves |
 | **Networks** | Psychometric Network Analysis: **EBICglasso**, significance-tested partial correlations, rank-based correlations, centrality, bridge analysis, bootstrap accuracy & stability (CS-coefficients), publication-ready plots |
-| **Planning & inference** | Power Analysis (a priori, post-hoc, sensitivity; 10 designs) · **Bayesian analysis** (BF₁₀/BF₀₁, credible intervals, stated priors) · Forecasting (exponential smoothing) |
+| **Planning & inference** | Power Analysis (a priori, post-hoc, sensitivity; 10 designs) · **Bayesian analysis** (JZS Bayes factors, credible intervals, stated priors) · Forecasting (ETS with prediction intervals) |
 | **Output** | APA 7-style tables, an **APA mode** for black-and-white journal formatting, 300 DPI figures, export to HTML/Word |
 
 <p align="center">
@@ -52,19 +52,24 @@ Every release lists a **SHA-256 checksum** for each file (`SHA256SUMS.txt`) so y
   <img src="assets/screenshots/03_cfa_results.png" width="48%" alt="Confirmatory factor analysis results">
 </p>
 
-### What is new in 1.2.0
+### What is new in 2.0.0
 
-* **Network analysis:** EBICglasso and other published estimators, rank-based (Spearman / nonparanormal) input, significance-tested edges with multiple-testing correction, bootstrap accuracy and stability analysis, custom node colours for your own subscales, readable labels, scrollable plots, *Open in Window* and *Save 300 DPI*.
-* **CFA:** robust **MLR** estimation (sandwich standard errors and Satorra–Bentler scaled χ² and fit indices); **raw-data metric** with unstandardised estimates in the original scale; model-implied Std.lv and Std.all; FIML that genuinely uses all rows.
-* **Mediation:** R², adjusted R², F and ΔR² for every regression equation.
-* **Bayesian analysis:** APA 7 / van Doorn et al. (2021) reporting: credible intervals (CrI), BF₀₁, stated priors, posterior medians, frequentist statistics kept separate; the prior settings now really affect the result.
-* **Reliability fixes:** type-safe cell editing, safer autosave on shared computers, APA *p*-value formatting, compatibility with current pandas and pingouin releases, and several corrections described in the [changelog](CHANGELOG.md).
+2.0.0 is a **statistical-accuracy release**. Every inferential module was re-checked against R (`lavaan`, `psych`, `mclust`, `emmeans`, `glmnet`, `forecast`, `qgraph`, `BayesFactor`, `pwr` and others) on real datasets (about 650 numerical comparisons, all in agreement) and the defects that this revealed were fixed. **Read the [upgrade notes](docs/UPGRADING.md) if you published or relied on results from 1.2.0**: a few outputs changed because they were wrong.
+
+* **CFA / SEM / growth curves:** a new estimation core reproduces `lavaan` (ML, **MLR** with Yuan–Bentler scaled χ², **FIML**): correct log-likelihood, AIC, BIC and parameter counts, robust CFI / TLI / RMSEA (including the FIML-corrected versions), SRMR, and **global fit under FIML and for growth models**. The SEM tab now offers ML / MLR.
+* **Exploratory factor analysis:** seven extraction methods and nine rotations that follow `psych::fa` (loadings, factor correlations and SS loadings agree with R to display precision); no external factor-analysis library is needed any more.
+* **Cluster & profile analysis:** a new latent-profile engine with **six covariance structures** (EII, VII, EEI, VVI, EEE, VVV, as in `mclust`), safeguards against singular solutions, a BIC comparison across structures and a report of how reproducible the solution is.
+* **Categorical PCA:** real optimal scaling (numeric / ordinal / nominal), replacing a correspondence-analysis approximation.
+* **Corrections:** logistic regression no longer depends on row order for the modelled outcome; ordinal regression works; post-hoc tests in ANCOVA and factorial designs are model-based; Welch's ANOVA is real Welch; exact Mann–Whitney / Wilcoxon *p*-values; exact JZS Bayes factors for regression and ANOVA; ANOVA power is no longer inflated; exact correlation power; honest Lilliefors *p*-values; and more (see the [changelog](CHANGELOG.md)).
+* **Better reporting:** Hedges' *g* and CIs for effect sizes, ridge/lasso with cross-validated penalty, ETS forecasts with prediction intervals, Cronbach's α CI, modified kappa for the CVI.
+* **Robustness:** clear messages instead of meaningless output for constant variables or too few cases; variable names with dots, spaces or hyphens work in ANOVA / MANOVA; CSV files with decimal commas, UTF-8 BOM and upper-case extensions load correctly; fonts adapt to Windows, macOS and Linux.
 
 ---
 
 ## Documentation
 
-* 📖 **[User Manual](docs/USER_MANUAL.md)** ([HTML](docs/USER_MANUAL.html) · [PDF](docs/USER_MANUAL.pdf)): installation, every module step by step, tutorials, troubleshooting, references. Also available inside the app: **Help → User Manual**.
+* 🔬 **[Validation against R](docs/VALIDATION.md)** · ⬆️ **[Upgrading from 1.x](docs/UPGRADING.md)**
+* 📖 **[User Manual](docs/USER_MANUAL.md)** ([HTML](docs/USER_MANUAL.html) · [PDF](docs/USER_MANUAL.pdf)) · 🇮🇩 **[Panduan Pengguna (Bahasa Indonesia)](docs/USER_MANUAL.id.md)** ([HTML](docs/USER_MANUAL.id.html) · [PDF](docs/USER_MANUAL.id.pdf)): installation, every module step by step, tutorials, troubleshooting, references. Also available inside the app: **Help → User Manual**.
 * 🧪 **[Example Datasets Guide](examples/EXAMPLES_GUIDE.md)**: four simulated datasets with variable dictionaries and an answer key. Load them from **File → Load Sample Data**.
 * 🤝 **[Contributing](CONTRIBUTING.md)** · 🔒 **[Security policy](SECURITY.md)** · 📝 **[Changelog](CHANGELOG.md)**
 
@@ -118,13 +123,13 @@ PsyStat is designed for teaching and for routine research analyses. It does not 
 
 If you use PsyStat in published research, please cite it (GitHub's **"Cite this repository"** button uses [`CITATION.cff`](CITATION.cff)):
 
-> Setiawan, T. (2026). *PsyStat: A statistical analysis application for psychology and the social sciences* (Version 1.2.0) [Computer software]. https://github.com/terysetn02-source/psystat
+> Setiawan, T. (2026). *PsyStat: A statistical analysis application for psychology and the social sciences* (Version 2.0.0) [Computer software]. https://github.com/terysetn02-source/psystat
 
 Please also cite the statistical methods you used (the manual lists references for each module).
 
 ## License
 
-PsyStat is released under the [MIT License](LICENSE). It builds on NumPy, pandas, SciPy, statsmodels, scikit-learn, matplotlib, pingouin, semopy, factor_analyzer, prince, networkx and Qt (PyQt6), each distributed under its own licence. Note that PyQt6 is available under the GPL v3 or a commercial licence; see [NOTICE](NOTICE.md) for what this means when redistributing the application.
+PsyStat is released under the [MIT License](LICENSE). It builds on NumPy, pandas, SciPy, statsmodels, scikit-learn, matplotlib, pingouin, semopy, networkx and Qt (PyQt6), each distributed under its own licence. Note that PyQt6 is available under the GPL v3 or a commercial licence; see [NOTICE](NOTICE.md) for what this means when redistributing the application.
 
 ## Author
 

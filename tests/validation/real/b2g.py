@@ -1,0 +1,7 @@
+exec(open('rt.py').read())
+def show(t, a=0, n=900): print(t[a:a+n].replace("\n"," | "))
+load('sleep_wide.csv'); w.bayes_type.setCurrentIndex(1); w.bayes_r.setValue(0.707); sel(w.bayes_dv,['g1']); sel(w.bayes_iv,['g2']); t = run(w.run_bayes, w.bayes_tabs); print("## paired"); show(t, t.find('BF'), 700)
+load('toothgrowth.csv'); w.bayes_type.setCurrentIndex(0); sel(w.bayes_dv,['len']); sel(w.bayes_iv,['suppn']); t = run(w.run_bayes, w.bayes_tabs); print("## indep"); show(t, t.find('BF'), 700)
+load('mtcars.csv'); w.bayes_type.setCurrentIndex(2); w.bayes_kappa.setValue(1.0); sel(w.bayes_dv,['mpg']); sel(w.bayes_iv,['wt']); sel(w.bayes_covs,[]); t = run(w.run_bayes, w.bayes_tabs); print("## corr"); show(t, t.find('BF'), 700)
+load('plantgrowth.csv'); w.bayes_type.setCurrentIndex(4); sel(w.bayes_dv,['weight']); sel(w.bayes_iv,['grp']); t = run(w.run_bayes, w.bayes_tabs); print("## anova"); show(t, t.find('BF'), 900)
+load('mtcars.csv'); w.bayes_type.setCurrentIndex(3); sel(w.bayes_dv,['mpg']); sel(w.bayes_iv,['wt']); sel(w.bayes_covs,['hp']); t = run(w.run_bayes, w.bayes_tabs); print("## reg"); show(t, t.find('BF'), 1500)

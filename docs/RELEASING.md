@@ -26,12 +26,12 @@ This guide is for the maintainer. A release publishes a Windows installer (+ por
    python psystat.py --selftest
    ```
 3. **Rebuild the documentation** if the manual changed: `python tools/build_docs.py` (needs `wkhtmltopdf` for the PDF).
-   Commit the regenerated `docs/USER_MANUAL.html` and `.pdf`.
+   Commit the regenerated `docs/USER_MANUAL.html` and `.pdf` (run `python tools/build_docs.py` and `python tools/build_docs.py --id` for the Indonesian manual).
 4. **Commit and push to `main`.** The *CI* workflow must be green on Windows, macOS and Linux.
 5. **Tag and push:**
    ```bash
-   git tag v1.2.0
-   git push origin v1.2.0
+   git tag v2.0.0
+   git push origin v2.0.0
    ```
    The tag must equal `v` + `APP_VERSION`, otherwise the workflow stops.
 6. Open **Actions → Build release**. It builds the four downloads, runs `PsyStat --selftest` on each built application
@@ -69,3 +69,8 @@ install `requirements.txt` (newest versions), run `pytest` and `python psystat.p
 ## Licensing reminder
 
 The binaries include GPL-licensed components (for example PyQt6). See `NOTICE.md` before changing how the application is distributed.
+
+## Refreshing the manual's figures
+
+The figures in `docs/images/` are produced by the app itself. After any change to a chart, run
+`python tools/make_manual_figures.py` and then `python tools/build_docs.py` (embeds the images in the HTML and PDF), and commit the result.
