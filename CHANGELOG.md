@@ -3,6 +3,100 @@
 All notable changes to PsyStat are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-11-19
+
+A **statistical-accuracy release.** Includes an Indonesian translation of the User Manual (`docs/USER_MANUAL.id.*`, *Panduan Pengguna*). Every inferential module was re-run on real datasets and compared with R
+(`lavaan`, `psych`, `GPArotation`, `mclust`, `emmeans`, `car`, `afex`, `glmnet`, `forecast`, `qgraph`, `BayesFactor`,
+`pwr`, `MASS`, `nnet`, `e1071`, `nortest`); about 650 numerical comparisons now agree (see `docs/VALIDATION.md`).
+The comparison also exposed defects in 1.2.0, listed below. **If you published or relied on results of 1.2.0, read
+`docs/UPGRADING.md` first**: the items marked ⚠ could change a conclusion.
+
+### Fixed — results that were wrong in 1.2.0
+* ⚠ **Logistic regression:** the modelled outcome was "the second value that appears in the data", so the signs of
+  all coefficients and the odds ratios depended on row order. It is now P(Y = higher value), as in R and SPSS, and
+  the output says so.
+* ⚠ **Ordinal logistic regression** crashed (`UnboundLocalError`) and, had it run, would have shown raw log-increments
+  as thresholds. Rewritten; coefficients, thresholds and deviance match `MASS::polr`.
+* ⚠ **Power, one-way ANOVA, a priori:** the required N was multiplied by the number of groups a second time
+  (N = 474 instead of 159 for f = .25, k = 3).
+* ⚠ **ANCOVA and factorial post-hoc tests** compared raw group means and ignored covariates and the other factors.
+  They are now model-based (adjusted marginal means, Tukey), identical to `emmeans`.
+* ⚠ **"Welch's F"** in one-way ANOVA was the ordinary F test; a real Welch ANOVA is now reported. Levene's test is
+  computed across all cells of the design.
+* ⚠ **Crosstabs:** the Yates-corrected χ² was labelled "Pearson" and Cramér's V was computed from it. Pearson, G²,
+  Yates and Fisher's exact test are now reported, V uses the uncorrected χ².
+* ⚠ **CFA / SEM / growth curves:** the "log-likelihood" was the ML discrepancy value, so AIC and BIC were wrong; the
+  parameter count included fixed parameters; the scaled baseline χ², SRMR convention and GFI differed from lavaan;
+  MLR silently fell back to listwise deletion when FIML was selected; the SEM tab fitted z-scored data. A new
+  lavaan-equivalent estimation core replaces them (see *Changed*).
+* ⚠ **Bayesian regression / ANOVA:** the BIC approximation could point in the opposite direction from the exact JZS Bayes
+  factor (BF₁₀ 0.92 vs 4.58 in a test case), and the "per-predictor" factors applied a *t*-test Bayes factor to a
+  regression *t*. Exact JZS factors (as `BayesFactor::lmBF` / `anovaBF`) are now reported.
+* ⚠ **Categorical PCA** was multiple correspondence analysis, not CATPCA, and reported impossible Cronbach's α
+  (> 1). Replaced by optimal scaling.
+* ⚠ **Mediation:** suppression (indirect and direct effects of opposite sign) was described as "partial mediation".
+* **ANOVA / MANOVA with variable names containing dots, spaces or hyphens** (for example `Sepal.Length`, `Self-esteem`,
+  `Age (years)`) failed with a formula error; the ANOVA APA sentence was never produced because its lookup never matched.
+* **Content validity index:** the default threshold (0.5) made every item I-CVI = 1.00 on a 4-point scale; default is
+  now 2.5 (0/1 coding is detected), and the N ≤ 5 rule and modified kappa are applied.
+* **Lilliefors (K-S) *p*-values** were off by up to .05 (statsmodels approximation); now the Dallal–Wilkinson
+  algorithm of `nortest::lillie.test`.
+* **Mann–Whitney / Wilcoxon** *p*-values now follow R (exact for n < 50 without ties; continuity correction), and the
+  paired statistic is R's V (sum of the positive ranks).
+* **Power:** sensitivity mode failed for the independent *t*-test and correlation; correlation power now uses the exact
+  bivariate-normal distribution (G*Power's exact method) instead of the Fisher-*z* approximation.
+* **Latent profile analysis:** the adjusted BIC used the wrong parameter count; EM stopped before convergence and could
+  return a different solution on each run.
+* **Forecasting:** statsmodels' optimiser stopped at non-optimal smoothing parameters on some series; AIC was SSE-based.
+* **Data Management:** a scale *sum* silently skipped missing items; *mean* now needs at least half the items.
+* **Regression:** outlier removal was silent (the notice was lost); skewness / kurtosis used the biased formulas; the
+  generated R / Python syntax was malformed.
+* **Loading data:** `DATA.CSV` / `.XLSX` (upper case) were not recognised; European CSV files (`;` and decimal comma)
+  loaded numbers as text; Excel files stayed open (file lock on Windows).
+* **Cross-platform:** hard-coded Windows fonts (Segoe UI, Consolas) now fall back to native fonts on macOS / Linux.
+
+### Fixed — graphs
+Every graph-producing module was re-run and the numbers *inside* each figure were compared with independent calculations
+(`tests/test_plots_correct.py`, 26 checks). The plotted values were correct; these presentation defects were fixed:
+* **Line Plot** joined points in row order, so a numeric x variable produced a zig-zag; it is now drawn left to right.
+* **Power curve** plotted the target power against a rounded-up N (a staircase at small N); it now plots the achieved power at each integer N.
+* **Moderation chart** title was clipped at both edges; it is now a two-line title.
+* **Latent profile plot** indicator names overlapped and the footnote was cut off.
+* **Examples Guide** (answer key A9): the moderation numbers were wrong in 1.2.0 (interaction b = −0.15, p = .002).
+
+### Documentation — graphs
+* **User manual:** Chapter 6 now explains how to run every chart, how to read it and how to save it (PNG, TIFF, SVG, PDF), with examples
+  of all five charts; every module that draws graphs has a new "Graphs" section (heat-map, raincloud, regression diagnostics and ROC,
+  mediation path diagram, CATPCA biplot, profile plot, forecast and growth plots, scree plot, network plots, power curve). The 28 figures
+  are real output of the app (`docs/images/`) and are embedded in the HTML and PDF. Regenerate them with `python tools/make_manual_figures.py`.
+* The manual and the Examples Guide wrongly described the **Bar Chart** as a chart of group means; it plots category counts.
+
+### Changed
+* **New estimation core for CFA, SEM and growth curves** (ML / **MLR** / **FIML**, observed information, sandwich
+  standard errors, Yuan–Bentler scaled test, scaled and robust CFI / TLI / RMSEA with the FIML correction of Zhang &
+  Savalei, Bentler SRMR with mean residuals, log-likelihood, AIC, BIC, aBIC, GFI/AGFI/NFI as lavaan). **Global fit is now
+  reported under FIML and for growth models.** The SEM tab gains an ML / MLR choice and uses raw data; observed
+  exogenous predictors are treated as random (`fixed.x = FALSE`, stated in the output).
+* **Exploratory factor analysis** re-implements `psych::fa`: minres, ml, pa, uls, wls, gls, principal; promax, oblimin,
+  quartimin, geominQ, bentlerQ, varimax, quartimax, equamax, none. Factor order and sign follow psych. KMO and
+  Bartlett are computed directly. The *factor_analyzer* dependency is gone.
+* **Cluster & profile analysis:** own EM engine with six `mclust` covariance structures (default **EEI**, tidyLPA's
+  default, instead of an unconstrained full covariance), multi-start fitting to tight tolerance, rejection of singular
+  classes, BIC table across structures and *k*, reproducibility count. The *prince* dependency is gone.
+* **Ridge / lasso** choose λ by 10-fold cross-validation (λ_min and λ_1se) and agree with `glmnet`.
+* **Forecasting** fits ETS(A,A,N) (the model of `forecast::ets`) by exact maximum likelihood with a global search and
+  adds prediction intervals, RMSE / MAE / MAPE / MASE and a Ljung–Box test.
+* **Moderation chart** fits y ~ x × m and plots simple slopes at M − 1 SD, M, M + 1 SD with the interaction test.
+* Minimum `semopy` raised to 2.3.10 (2.3.9 no longer installs). Version 2.0.0; README, manual, Examples Guide, tests and
+  NOTICE updated accordingly.
+
+### Added
+* Compare means: mean-difference CI, Cohen's *d* / Hedges' *g* with noncentral-*t* CIs, rank-biserial effect size.
+* Repeated-measures ANOVA: partial and generalised η², Huynh–Feldt, GG/HF-corrected df, Kendall's *W* for Friedman.
+* Item analysis: Feldt confidence interval for Cronbach's α. CVI: modified kappa (κ*).
+* Clear error messages for constant variables and too few cases in every module (instead of NaN output).
+* `docs/VALIDATION.md`, `docs/UPGRADING.md` and a validation suite (`tests/validation/`) that re-runs the comparison with R.
+
 ## [1.2.0] - 2026-11-01
 
 ### Added

@@ -1,0 +1,42 @@
+name: Validate against R
+
+# Manual job: regenerates the reference values with R (lavaan, psych, mclust, ...) and checks that PsyStat still agrees.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-lock.txt
+      - name: Qt system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libdbus-1-3 libfontconfig1 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 r-base
+      - name: Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-lock.txt -r requirements-dev.txt
+      - name: R packages
+        run: |
+          sudo Rscript -e 'install.packages(c("lavaan","psych","GPArotation","mclust","qgraph","BayesFactor","glmnet","forecast","car","emmeans","afex","lme4","MASS","nnet","pwr","e1071","nortest","jsonlite"), repos="https://cloud.r-project.org")'
+      - name: Regenerate R references and compare
+        working-directory: tests/validation/real
+        env:
+          PSY: ${{ github.workspace }}/psystat.py
+        run: |
+          for f in ref_b1 ref_b1b ref_b2 ref_b2h ref_b3 ref_sem; do Rscript $f.R; done
+          for s in b1 b1_all b2_all b2f b2g_cmp b2h b3_cfa b3_efa b3_growth b3_sem; do python $s.py | tee out_$s.txt; done
+          ! grep -E "\bDIFF\b" out_*.txt

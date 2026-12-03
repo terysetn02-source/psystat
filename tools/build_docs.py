@@ -1,4 +1,5 @@
-"""Build docs/USER_MANUAL.html and docs/USER_MANUAL.pdf from docs/USER_MANUAL.md.
+"""Build docs/USER_MANUAL.html and docs/USER_MANUAL.pdf from docs/USER_MANUAL.md
+(add --id for the Indonesian manual: USER_MANUAL.id.md -> .id.html/.id.pdf; --html skips the PDF).
 
 Requirements (development only):
     pip install markdown pdfkit
@@ -8,6 +9,7 @@ Usage:
     python tools/build_docs.py            # HTML + PDF (PDF skipped with a message if wkhtmltopdf is missing)
     python tools/build_docs.py --html     # HTML only
 """
+import base64
 import os
 import re
 import sys
@@ -18,9 +20,18 @@ sys.path.insert(0, ROOT)
 import markdown                                   # noqa: E402
 from resources import HTML_CSS                    # noqa: E402  (same styling as the in-app documents)
 
-SRC = os.path.join(ROOT, "docs", "USER_MANUAL.md")
-OUT_HTML = os.path.join(ROOT, "docs", "USER_MANUAL.html")
-OUT_PDF = os.path.join(ROOT, "docs", "USER_MANUAL.pdf")
+# Manuals to build: (markdown source, html output, pdf output, <html lang>, title, PDF footer)
+MANUALS = {
+    "en": ("USER_MANUAL.md", "USER_MANUAL.html", "USER_MANUAL.pdf", "en",
+           "PsyStat User Manual", "PsyStat User Manual   |   page [page] of [topage]"),
+    "id": ("USER_MANUAL.id.md", "USER_MANUAL.id.html", "USER_MANUAL.id.pdf", "id",
+           "Panduan Pengguna PsyStat", "Panduan Pengguna PsyStat   |   halaman [page] dari [topage]"),
+}
+LANG = "id" if "--id" in sys.argv else "en"
+_src, _html, _pdf, HTML_LANG, TITLE, FOOTER = MANUALS[LANG]
+SRC = os.path.join(ROOT, "docs", _src)
+OUT_HTML = os.path.join(ROOT, "docs", _html)
+OUT_PDF = os.path.join(ROOT, "docs", _pdf)
 
 
 def gh_slug(value, separator="-"):
@@ -39,6 +50,22 @@ def version():
         return "?"
 
 
+IMG_CSS = ("h2,h3{page-break-after:avoid;} img{max-width:100%;height:auto;display:block;margin:10px auto 4px;border:1px solid #d5d9e0;border-radius:4px;"
+           "page-break-inside:avoid;} p>em:only-child{display:block;text-align:center;font-size:90%;color:#475569;margin-bottom:14px;}")
+
+
+def embed_images(html):
+    """Inline docs/images/*.png as data URIs so the HTML and PDF are self-contained (they can be moved or e-mailed alone)."""
+    def sub(m):
+        path = os.path.join(ROOT, "docs", m.group(1))
+        if not os.path.isfile(path):
+            print("WARNING: missing image", m.group(1))
+            return m.group(0)
+        with open(path, "rb") as fh:
+            return 'src="data:image/png;base64,' + base64.b64encode(fh.read()).decode("ascii") + '"'
+    return re.sub(r'src="(images/[^"]+\.png)"', sub, html)
+
+
 def render_html():
     with open(SRC, encoding="utf-8") as fh:
         text = fh.read()
@@ -48,10 +75,10 @@ def render_html():
         extension_configs={"toc": {"slugify": gh_slug}},
     )
     page = (
-        "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
+        f"<!DOCTYPE html><html lang='{HTML_LANG}'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
-        f"<title>PsyStat User Manual (v{version()})</title><style>{HTML_CSS}</style></head>"
-        f"<body>{body}</body></html>"
+        f"<title>{TITLE} (v{version()})</title><style>{HTML_CSS}{IMG_CSS}</style></head>"
+        f"<body>{embed_images(body)}</body></html>"
     )
     with open(OUT_HTML, "w", encoding="utf-8") as fh:
         fh.write(page)
@@ -65,7 +92,7 @@ def render_pdf(page):
         options = {
             "page-size": "A4", "margin-top": "18mm", "margin-bottom": "18mm",
             "margin-left": "16mm", "margin-right": "16mm", "encoding": "UTF-8",
-            "footer-center": "PsyStat User Manual   |   page [page] of [topage]", "footer-font-size": "8",
+            "footer-center": FOOTER, "footer-font-size": "8",
             "enable-local-file-access": None, "quiet": "",
         }
         pdfkit.from_string(page, OUT_PDF, options=options)

@@ -37,3 +37,8 @@ psystat_autosave*/
 *.rdata
 my_data/
 private/
+
+# validation harness scratch output
+tests/validation/work/
+tests/validation/real/allres_*.csv
+validation_report.csv

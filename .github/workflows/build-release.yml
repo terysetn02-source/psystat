@@ -3,7 +3,7 @@ name: Build release
 # Builds the Windows installer, the Windows portable zip and the two macOS disk images, tests each build with
 # `PsyStat --selftest`, and publishes them to a GitHub Release.
 #
-#   * Push a tag such as  v1.2.0  (the tag must match APP_VERSION in psystat.py)   -> builds and publishes a release
+#   * Push a tag such as  v2.0.0  (the tag must match APP_VERSION in psystat.py)   -> builds and publishes a release
 #   * Or run it manually from the Actions tab                                     -> builds only (artifacts, no release)
 
 on:

@@ -66,3 +66,35 @@ def test_markdown_renders(ps):
     import resources
     html = resources.render_markdown("# Title\n\n| a | b |\n|---|---|\n| 1 | 2 |\n", "t")
     assert "<h1>" in html and "<table>" in html
+
+
+def test_manual_images_exist_and_are_embedded_in_html():
+    """Every image the manual links to exists, and the built HTML is self-contained (images inlined)."""
+    import os
+    import os, re
+    root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    md = open(os.path.join(root, "docs", "USER_MANUAL.md"), encoding="utf-8").read()
+    imgs = re.findall(r"!\[[^\]]*\]\((images/[^)]+)\)", md)
+    assert len(imgs) >= 25
+    for im in imgs:
+        assert os.path.isfile(os.path.join(root, "docs", im)), im
+    html = open(os.path.join(root, "docs", "USER_MANUAL.html"), encoding="utf-8").read()
+    assert html.count("data:image/png;base64,") == len(imgs) and 'src="images/' not in html
+
+
+def test_indonesian_manual_matches_english_structure():
+    """docs/USER_MANUAL.id.md must mirror the English manual: same headings, figures, tables, code, working links."""
+    import os, re
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    en = open(os.path.join(root, "docs", "USER_MANUAL.md"), encoding="utf-8").read()
+    idn = open(os.path.join(root, "docs", "USER_MANUAL.id.md"), encoding="utf-8").read()
+    heads = lambda t: [re.match(r"#+\s+(\d+(?:\.\d+)*)?", l).group(0).split()[0] + (re.match(r"#+\s+(\d+(?:\.\d+)*)?", l).group(1) or "")
+                       for l in re.sub(r"```.*?```", "", t, flags=re.S).split("\n") if re.match(r"#{1,6} ", l)]
+    assert heads(en) == heads(idn)
+    assert re.findall(r"\(images/[^)]+\)", en) == re.findall(r"\(images/[^)]+\)", idn)
+    assert en.count("```") == idn.count("```")
+    assert sum(l.startswith("|") for l in en.split("\n")) == sum(l.startswith("|") for l in idn.split("\n"))
+    assert set(re.findall(r"`[^`\n]+`", en)) == set(re.findall(r"`[^`\n]+`", idn))
+    slugs = {re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-") for h in re.findall(r"^#{2,3} (.+)$", idn, re.M)}
+    assert all(a in slugs for a in re.findall(r"\]\(#([^)]+)\)", idn))
+    assert os.path.isfile(os.path.join(root, "docs", "USER_MANUAL.id.html"))

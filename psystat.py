@@ -1,5 +1,6 @@
 import sys
 import os
+import re
 
 # Built-in resource loader — resolves paths to bundled docs and datasets
 # whether running from source or as a frozen PyInstaller / Nuitka bundle.
@@ -15,7 +16,7 @@ import pandas as pd
 import numpy as np
 import scipy.stats as stats
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "2.0.0"
 
 
 def _is_text_col(series):
@@ -58,6 +59,30 @@ from PyQt6.QtWidgets import *
 from PyQt6.QtCore import *
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtGui import *
+
+_UI_FONT_FAMILIES = ["Segoe UI", "SF Pro Text", "Helvetica Neue", "Arial", "DejaVu Sans"]
+_MONO_FONT_FAMILIES = ["Consolas", "Menlo", "Monaco", "DejaVu Sans Mono", "Courier New"]
+
+
+def _ui_font(size=10, weight=None):
+    """Cross-platform UI font: Segoe UI on Windows, the system font on macOS, DejaVu Sans on Linux."""
+    f = QFont()
+    f.setFamilies(_UI_FONT_FAMILIES)
+    f.setPointSize(size)
+    if weight is not None:
+        f.setWeight(weight)
+    return f
+
+
+def _mono_font(size=12):
+    """Cross-platform monospace font (Consolas / Menlo / DejaVu Sans Mono)."""
+    f = QFont()
+    f.setFamilies(_MONO_FONT_FAMILIES)
+    f.setPointSize(size)
+    f.setStyleHint(QFont.StyleHint.Monospace)
+    return f
+
+
 import warnings
 from datetime import datetime
 
@@ -596,9 +621,7 @@ def calc_mcdonalds_omega(df):
     Returns (omega, loadings_series) or (np.nan, None) if it cannot be estimated.
     """
     k = df.shape[1]
-    if k < 3 or not FA_AVAILABLE:
-        return np.nan, None
-    if not _lazy_load_fa():          # load factor_analyzer on first call
+    if k < 3:
         return np.nan, None
     try:
         clean = df.dropna()
@@ -621,8 +644,7 @@ def calc_mcdonalds_omega(df):
             _det = 1.0   # can't check; proceed and let FactorAnalyzer raise if needed
         if abs(_det) < 1e-10:
             return np.nan, "Items are perfectly collinear (correlation matrix is singular); ω cannot be estimated"
-        fa = FactorAnalyzer(n_factors=1, rotation=None, method='minres')
-        fa.fit(clean)
+        fa = _EFAResult(np.corrcoef(clean.to_numpy(dtype=float), rowvar=False), 1, fm='minres', rotate='none')
         loadings = fa.loadings_[:, 0]
         loadings = pd.Series(loadings, index=clean.columns)
         sum_load = loadings.sum()
@@ -878,7 +900,7 @@ class SEMNode(QGraphicsItem):
         else: painter.drawRoundedRect(self.boundingRect(), 5, 5)
 
         painter.setPen(QPen(Qt.GlobalColor.black))
-        painter.setFont(QFont("Segoe UI", 11, QFont.Weight.Bold))
+        painter.setFont(_ui_font(11, QFont.Weight.Bold))
         painter.drawText(self.boundingRect(), Qt.AlignmentFlag.AlignCenter, self.name)
 
     def itemChange(self, change, value):
@@ -1614,26 +1636,754 @@ def _cfa_sigma_all(A, O):
     return (S + S.T) / 2.0
 
 
-def _cfa_standardize(ins, observed, latents):
-    """Model-implied Std.all and Std.lv for every row of semopy's parameter table (lavaan conventions).
+# ══════════════════════════════════════════════════════════════════════════════
+# LAVAAN-EQUIVALENT ML / MLR / FIML ENGINE
+#   Own estimation layer for CFA (semopy is used only to parse the model syntax and for start values).
+#   Mirrors lavaan 0.6-x:  ML, MLR (Huber-White sandwich + Yuan-Bentler "Mplus variant" scaled test),
+#   FIML for incomplete data, observed information (Hessian), robust CFI / TLI / RMSEA (incl. the
+#   FIML-corrected versions of Zhang & Savalei), SRMR, log-likelihood, AIC, BIC and sample-size adjusted BIC.
+# ══════════════════════════════════════════════════════════════════════════════
+_SEM_LOG2PI = float(np.log(2.0 * np.pi))
+_SEM_DUP_CACHE = {}
 
-    Std.all: all variables scaled by their model-implied SD.  Std.lv: only latent variables scaled.
-    Returns two DataFrames with columns lval, op, rval, 'Est. Std'.
+
+def _sem_pairs(p):
+    """Lower-triangle index pairs (i >= j), column-major (the vech order used everywhere below)."""
+    return [(i, j) for j in range(p) for i in range(j, p)]
+
+
+def _sem_dup(k):
+    """Duplication matrix D (k^2 x k(k+1)/2): vec(S) = D vech(S) for symmetric S."""
+    if k in _SEM_DUP_CACHE:
+        return _SEM_DUP_CACHE[k]
+    pr = _sem_pairs(k)
+    D = np.zeros((k * k, len(pr)))
+    for c, (i, j) in enumerate(pr):
+        D[i + j * k, c] = 1.0
+        D[j + i * k, c] = 1.0
+    _SEM_DUP_CACHE[k] = D
+    return D
+
+
+def _sem_num_jac(fun, x, rel=1e-6):
+    """Central-difference Jacobian of a vector function."""
+    x = np.asarray(x, dtype=float)
+    f0 = np.atleast_1d(fun(x))
+    J = np.zeros((f0.size, x.size))
+    for c in range(x.size):
+        h = rel * max(1.0, abs(x[c]))
+        xp, xm = x.copy(), x.copy()
+        xp[c] += h
+        xm[c] -= h
+        J[:, c] = (np.atleast_1d(fun(xp)) - np.atleast_1d(fun(xm))) / (2.0 * h)
+    return J
+
+
+
+def _sem_augment_exo(ins, observed, X):
+    """lavaan fixed.x = FALSE: observed exogenous variables (regression predictors that are never outcomes or indicators) get FREE
+    variances and covariances.  semopy omits these from its parameter table (it fixes them to the sample values), so they are added
+    here with the sample values as start values.  Returns the augmented table (a copy)."""
+    ins = ins.copy().reset_index(drop=True)
+    reg = ins[ins['op'] == '~']
+    outcomes = set(reg['lval'])
+    preds = set(reg['rval'])
+    obs = list(observed)
+    exo = [v for v in obs if v in preds and v not in outcomes]
+    if not exo:
+        return ins
+    Xd = pd.DataFrame(np.asarray(X, dtype=float), columns=obs)
+    have = set()
+    for _, r in ins[ins['op'] == '~~'].iterrows():
+        have.add((r['lval'], r['rval']))
+        have.add((r['rval'], r['lval']))
+    rows = []
+    for i, a in enumerate(exo):
+        if (a, a) not in have:
+            rows.append({'lval': a, 'op': '~~', 'rval': a, 'Estimate': float(Xd[a].var(ddof=0)), 'Std. Err': 1.0, 'z-value': np.nan, 'p-value': np.nan})
+        for b in exo[i + 1:]:
+            if (a, b) not in have:
+                cov = float(Xd[[a, b]].dropna().cov(ddof=0).iloc[0, 1])
+                rows.append({'lval': a, 'op': '~~', 'rval': b, 'Estimate': cov, 'Std. Err': 1.0, 'z-value': np.nan, 'p-value': np.nan})
+    if rows:
+        ins = pd.concat([ins, pd.DataFrame(rows)], ignore_index=True)
+    return ins
+
+def _sem_spec(ins, observed, latent_means=False):
+    """Model structure from semopy's parameter table: RAM matrices + list of free parameters.
+
+    A parameter is free when semopy reports a finite standard error for it (fixed values show '-')."""
+    names, idx, A0, O0, specs = _cfa_ram_setup(ins, observed)
+    free = [(typ, i, j) for (_k, typ, i, j, fr) in specs if fr]
+    free_rows = [k for (k, _typ, _i, _j, fr) in specs if fr]
+    obs_idx = [idx[v] for v in observed]
+    # free intercepts: the observed variables (CFA) or, for growth models, the latent variables (observed intercepts fixed at 0)
+    alpha_idx = [i for i, nm in enumerate(names) if nm not in set(observed)] if latent_means else list(obs_idx)
+    return {'names': names, 'idx': idx, 'A0': A0, 'O0': O0, 'free': free, 'free_rows': free_rows,
+            'obs_idx': obs_idx, 'observed': list(observed), 'alpha_idx': alpha_idx}
+
+
+def _sem_baseline_spec(observed):
+    """Independence model: p free variances (+ p free intercepts added by the engine), no covariances."""
+    p = len(observed)
+    names = list(observed)
+    return {'names': names, 'idx': {v: i for i, v in enumerate(names)}, 'A0': np.zeros((p, p)),
+            'O0': np.zeros((p, p)), 'free': [('O', i, i) for i in range(p)], 'free_rows': list(range(p)),
+            'obs_idx': list(range(p)), 'observed': names, 'alpha_idx': list(range(p))}
+
+
+class _MLSEM:
+    """Multivariate-normal (FIML) likelihood of a RAM model, with analytic gradient and Jacobian."""
+
+    def __init__(self, spec, X, meanstructure=True):
+        self.spec = spec
+        X = np.asarray(X, dtype=float)
+        self.X = X
+        self.n, self.p = X.shape
+        miss = np.isnan(X)
+        self.complete = not miss.any()
+        self.ms = bool(meanstructure) or not self.complete      # incomplete data always needs the mean structure
+        groups = {}
+        for r in range(self.n):
+            groups.setdefault(tuple(np.flatnonzero(~miss[r])), []).append(r)
+        self.patterns = []
+        for key, rows in groups.items():
+            o = np.array(key, dtype=int)
+            if o.size == 0:
+                continue
+            rows = np.array(rows, dtype=int)
+            Xo = X[np.ix_(rows, o)]
+            m = Xo.mean(axis=0)
+            Z = Xo - m
+            self.patterns.append({'o': o, 'rows': rows, 'n': len(rows), 'm': m, 'S': Z.T @ Z / len(rows), 'Xo': Xo})
+        self.pairs = _sem_pairs(self.p)
+        self.pstar = len(self.pairs)
+        self.pidx = {pr: k for k, pr in enumerate(self.pairs)}
+        self.ns = len(spec['free'])
+        self.na = len(spec['alpha_idx']) if self.ms else 0
+        self.q = self.ns + self.na
+        self.d = (self.p if self.ms else 0) + self.pstar            # dimension of the saturated (h1) parameter space
+        self._ii = np.array([a for a, _ in self.pairs])
+        self._jj = np.array([b for _, b in self.pairs])
+        self.xbar = np.nanmean(X, axis=0)
+
+    # ── model-implied moments ───────────────────────────────────────────────────
+    def _AOM(self, th):
+        sp = self.spec
+        A, O = sp['A0'].copy(), sp['O0'].copy()
+        for val, (typ, i, j) in zip(th[:self.ns], sp['free']):
+            if typ == 'A':
+                A[i, j] = val
+            else:
+                O[i, j] = O[j, i] = val
+        M = np.linalg.inv(np.eye(A.shape[0]) - A)
+        return A, O, M
+
+    def moments(self, th):
+        sp = self.spec
+        A, O, M = self._AOM(th)
+        Sf = M @ O @ M.T
+        oi = sp['obs_idx']
+        Sig = Sf[np.ix_(oi, oi)]
+        Sig = (Sig + Sig.T) / 2.0
+        mu = None
+        if self.ms:
+            alpha = np.zeros(A.shape[0])
+            alpha[sp['alpha_idx']] = th[self.ns:]
+            mu = (M @ alpha)[oi]
+        return mu, Sig
+
+    def delta(self, th):
+        """Jacobian of the h1-space moment vector [mu ; vech(Sigma)] (mu only with a mean structure)."""
+        sp = self.spec
+        A, O, M = self._AOM(th)
+        oi = sp['obs_idx']
+        nall = A.shape[0]
+        alpha = np.zeros(nall)
+        if self.ms:
+            alpha[sp['alpha_idx']] = th[self.ns:]
+        muf = M @ alpha
+        off = self.p if self.ms else 0
+        Dm = np.zeros((self.d, self.q))
+        MO = M @ O
+        for c, (typ, i, j) in enumerate(sp['free']):
+            if typ == 'A':
+                D = np.outer(M[:, i], M[j, :])
+                dS = D @ MO.T
+                dS = dS + dS.T
+                if self.ms:
+                    Dm[:self.p, c] = (M[:, i] * muf[j])[oi]
+            else:
+                if i == j:
+                    dS = np.outer(M[:, i], M[:, i])
+                else:
+                    dS = np.outer(M[:, i], M[:, j]) + np.outer(M[:, j], M[:, i])
+            dSo = dS[np.ix_(oi, oi)]
+            Dm[off:, c] = dSo[self._ii, self._jj]
+        if self.ms:
+            for r, ai in enumerate(sp['alpha_idx']):
+                Dm[:self.p, self.ns + r] = M[oi, ai]
+        return Dm
+
+    # ── likelihood pieces in the saturated (h1) parameter space ────────────────
+    def _chol_inv(self, S):
+        try:
+            L = np.linalg.cholesky(S)
+        except np.linalg.LinAlgError:
+            return None, None
+        Li = np.linalg.inv(L)
+        return Li.T @ Li, 2.0 * np.log(np.diag(L)).sum()
+
+    def loglik_moments(self, mu, Sig):
+        ll = 0.0
+        for g in self.patterns:
+            o = g['o']
+            Sinv, ld = self._chol_inv(Sig[np.ix_(o, o)])
+            if Sinv is None:
+                return -np.inf
+            mo = g['m'] if mu is None else mu[o]
+            dd = g['m'] - mo
+            W = g['S'] + np.outer(dd, dd)
+            ll += -0.5 * g['n'] * (o.size * _SEM_LOG2PI + ld + np.sum(Sinv * W))
+        return float(ll)
+
+    def grad_h1(self, mu, Sig):
+        """Gradient of the TOTAL log-likelihood w.r.t. [mu ; vech(Sigma)] (unconstrained, off-diagonals weighted 2)."""
+        gm = np.zeros(self.p)
+        G = np.zeros((self.p, self.p))
+        for g in self.patterns:
+            o = g['o']
+            Sinv, _ = self._chol_inv(Sig[np.ix_(o, o)])
+            if Sinv is None:
+                return None
+            mo = g['m'] if mu is None else mu[o]
+            dd = g['m'] - mo
+            W = g['S'] + np.outer(dd, dd)
+            gm[o] += g['n'] * (Sinv @ dd)
+            G[np.ix_(o, o)] += 0.5 * g['n'] * (Sinv @ W @ Sinv - Sinv)
+        gs = G[self._ii, self._jj] * np.where(self._ii == self._jj, 1.0, 2.0)
+        return np.concatenate([gm, gs]) if self.ms else gs
+
+    def loglik(self, th):
+        mu, Sig = self.moments(th)
+        return self.loglik_moments(mu, Sig)
+
+    def grad(self, th):
+        mu, Sig = self.moments(th)
+        g1 = self.grad_h1(mu, Sig)
+        if g1 is None:
+            return np.full(self.q, np.nan)
+        return self.delta(th).T @ g1
+
+    # ── saturated model ────────────────────────────────────────────────────────
+    def saturated(self):
+        """ML estimates of the unrestricted mean vector and covariance matrix (EM + Newton polish for incomplete data)."""
+        p, N = self.p, self.n
+        if self.complete:
+            Z = self.X - self.xbar
+            return self.xbar.copy(), Z.T @ Z / N
+        mu = self.xbar.copy()
+        var = np.nanvar(self.X, axis=0)
+        Sig = np.diag(np.where(var > 0, var, 1.0))
+        ll_old = -np.inf
+        for _ in range(20000):
+            T1 = np.zeros(p)
+            T2 = np.zeros((p, p))
+            for g in self.patterns:
+                o = g['o']
+                m = np.setdiff1d(np.arange(p), o)
+                Xh = np.zeros((g['n'], p))
+                Xh[:, o] = g['Xo']
+                C = np.zeros((p, p))
+                if m.size:
+                    Soo = Sig[np.ix_(o, o)]
+                    Smo = Sig[np.ix_(m, o)]
+                    Bm = Smo @ np.linalg.inv(Soo)
+                    Xh[:, m] = mu[m] + (g['Xo'] - mu[o]) @ Bm.T
+                    C[np.ix_(m, m)] = Sig[np.ix_(m, m)] - Bm @ Smo.T
+                T1 += Xh.sum(axis=0)
+                T2 += Xh.T @ Xh + g['n'] * C
+            mu = T1 / N
+            Sig = T2 / N - np.outer(mu, mu)
+            Sig = (Sig + Sig.T) / 2.0
+            ll = self.loglik_moments(mu, Sig)
+            if abs(ll - ll_old) < 1e-12:
+                break
+            ll_old = ll
+        # Newton polish on the saturated parameters (makes the H1 solution as exact as lavaan's)
+        pr = self.pairs
+
+        def unpack(eta):
+            m_ = eta[:p]
+            S_ = np.zeros((p, p))
+            S_[self._ii, self._jj] = eta[p:]
+            S_[self._jj, self._ii] = eta[p:]
+            return m_, S_
+
+        eta = np.concatenate([mu, Sig[self._ii, self._jj]])
+        saved = self.ms
+        self.ms = True
+        try:
+            gfun = lambda e: self.grad_h1(*unpack(e))
+            for _ in range(8):
+                gr = gfun(eta)
+                if gr is None or np.max(np.abs(gr)) / N < 1e-11:
+                    break
+                H = -_sem_num_jac(gfun, eta)
+                H = (H + H.T) / 2.0
+                try:
+                    step = np.linalg.solve(H, gr)
+                except np.linalg.LinAlgError:
+                    break
+                ll0 = self.loglik_moments(*unpack(eta))
+                t, ok = 1.0, False
+                while t > 1e-4:
+                    e2 = eta + t * step
+                    ll1 = self.loglik_moments(*unpack(e2))
+                    if np.isfinite(ll1) and ll1 >= ll0 - 1e-12:
+                        ok = True
+                        break
+                    t /= 2.0
+                if not ok:
+                    break
+                eta = e2
+        finally:
+            self.ms = saved
+        mu, Sig = unpack(eta)
+        return mu, Sig
+
+    # ── information matrices and casewise scores ───────────────────────────────
+    def scores_h1(self, mu, Sig):
+        """Casewise scores (n x d) of the log-likelihood w.r.t. the saturated parameters at (mu, Sig)."""
+        S = np.zeros((self.n, self.d))
+        off = self.p if self.ms else 0
+        mu_use = self.xbar if mu is None else mu
+        for g in self.patterns:
+            o, rows = g['o'], g['rows']
+            Sinv, _ = self._chol_inv(Sig[np.ix_(o, o)])
+            U = (g['Xo'] - mu_use[o]) @ Sinv
+            if self.ms:
+                S[np.ix_(rows, o)] = U
+            for ia in range(o.size):
+                for ib in range(ia + 1):
+                    val = 0.5 * (U[:, ia] * U[:, ib] - Sinv[ia, ib])
+                    S[rows, off + self.pidx[(o[ia], o[ib])]] = val * (1.0 if ia == ib else 2.0)
+        return S
+
+    def info_h1_expected(self, mu, Sig):
+        """Expected information of the saturated model (per observation), pattern-weighted for incomplete data."""
+        A1 = np.zeros((self.d, self.d))
+        off = self.p if self.ms else 0
+        for g in self.patterns:
+            o = g['o']
+            w = g['n'] / self.n
+            Sinv, _ = self._chol_inv(Sig[np.ix_(o, o)])
+            if self.ms:
+                A1[np.ix_(o, o)] += w * Sinv
+            Dk = _sem_dup(o.size)
+            Ic = 0.5 * Dk.T @ np.kron(Sinv, Sinv) @ Dk
+            prk = _sem_pairs(o.size)
+            gi = np.array([off + self.pidx[(o[a], o[b])] for a, b in prk])
+            A1[np.ix_(gi, gi)] += w * Ic
+        return A1
+
+    def info_h1_observed(self, mu, Sig):
+        """Observed information of the saturated model at (mu, Sig): -(1/N) d(gradient)/d(eta)."""
+        p = self.p
+
+        def unpack(eta):
+            m_ = eta[:p] if self.ms else None
+            S_ = np.zeros((p, p))
+            off = p if self.ms else 0
+            S_[self._ii, self._jj] = eta[off:]
+            S_[self._jj, self._ii] = eta[off:]
+            return m_, S_
+
+        eta = np.concatenate([mu, Sig[self._ii, self._jj]]) if self.ms else Sig[self._ii, self._jj]
+        H = -_sem_num_jac(lambda e: self.grad_h1(*unpack(e)), eta) / self.n
+        return (H + H.T) / 2.0
+
+    def info_obs(self, th):
+        """Observed information (Hessian of -loglik / N) at th."""
+        H = -_sem_num_jac(self.grad, th) / self.n
+        return (H + H.T) / 2.0
+
+    def info_exp(self, th):
+        mu, Sig = self.moments(th)
+        A1 = self.info_h1_expected(mu, Sig)
+        Dm = self.delta(th)
+        return Dm.T @ A1 @ Dm
+
+    # ── maximum likelihood estimation ──────────────────────────────────────────
+    def fit(self, th0, maxit=60):
+        from scipy.optimize import minimize
+        N = self.n
+
+        def f(th):
+            try:
+                v = -self.loglik(th) / N
+            except Exception:
+                return 1e12
+            return v if np.isfinite(v) else 1e12
+
+        def g(th):
+            try:
+                v = -self.grad(th) / N
+            except Exception:
+                return np.zeros_like(th)
+            return v if np.all(np.isfinite(v)) else np.zeros_like(th)
+
+        th = np.asarray(th0, dtype=float).copy()
+        try:
+            res = minimize(f, th, jac=g, method='BFGS', options={'gtol': 1e-8, 'maxiter': 3000})
+            if np.isfinite(res.fun) and res.fun < f(th):
+                th = res.x
+        except Exception:
+            pass
+        for _ in range(maxit):                                   # Newton polish with the observed information
+            gr = g(th)
+            if np.max(np.abs(gr)) < 1e-10:
+                break
+            H = _sem_num_jac(g, th)
+            H = (H + H.T) / 2.0
+            try:
+                step = np.linalg.solve(H, gr)
+            except np.linalg.LinAlgError:
+                break
+            f0 = f(th)
+            t, ok = 1.0, False
+            while t > 1e-5:
+                if f(th - t * step) <= f0 + 1e-14:
+                    ok = True
+                    break
+                t /= 2.0
+            if not ok:
+                break
+            th = th - t * step
+        return th, float(np.max(np.abs(g(th))))
+
+
+def _sem_yb_parts(model, th, h1mu, h1Sig, information):
+    """Pieces of the Yuan-Bentler (Mplus variant) scaled test and of the sandwich covariance (lavaan algorithm)."""
+    N = model.n
+    mu, Sig = model.moments(th)
+    Dm = model.delta(th)
+    E = model.info_obs(th) if information == 'observed' else model.info_exp(th)
+    Einv = np.linalg.inv(E)
+    S0 = model.scores_h1(mu, Sig)                       # structured scores (model-implied moments)
+    B0 = Dm.T @ (S0.T @ S0 / N) @ Dm
+    S1 = model.scores_h1(h1mu if model.ms else None, h1Sig)   # unstructured scores (saturated estimates)
+    B1 = S1.T @ S1 / N
+    # lavaan: h1 information of the same type as the model information (observed -> observed h1 Hessian)
+    A1 = model.info_h1_observed(h1mu, h1Sig) if information == 'observed' else model.info_h1_expected(h1mu, h1Sig)
+    tr_h1 = float(np.sum(B1 * np.linalg.inv(A1).T))
+    tr_h0 = float(np.sum(B0 * Einv.T))
+    return {'E': E, 'Einv': Einv, 'B0': B0, 'Delta': Dm, 'trace': tr_h1 - tr_h0, 'tr_h1': tr_h1, 'tr_h0': tr_h0,
+            'vcov_sandwich': Einv @ B0 @ Einv / N, 'vcov_model': Einv / N}
+
+
+def _sem_rmsea_ci(X2, df, N, c_hat=1.0, level=0.90):
+    from scipy import stats as _st
+    from scipy.optimize import brentq
+    if not (np.isfinite(X2) and np.isfinite(df) and df > 0):
+        return 0.0, 0.0
+    upper_perc, lower_perc = 1 - (1 - level) / 2, (1 - level) / 2
+    lo_f = lambda lam: _st.ncx2.cdf(X2, df, lam) - upper_perc
+    up_f = lambda lam: _st.ncx2.cdf(X2, df, lam) - lower_perc
+    if df < 1 or lo_f(0) < 0:
+        lo = 0.0
+    else:
+        try:
+            lo = float(np.sqrt(c_hat * brentq(lo_f, 0, X2) / (N * df)))
+        except Exception:
+            lo = np.nan
+    N_r = max(N, X2 * 4)
+    if df < 1 or up_f(N_r) > 0 or up_f(0) < 0:
+        up = 0.0
+    else:
+        try:
+            up = float(np.sqrt(c_hat * brentq(up_f, 0, N_r) / (N * df)))
+        except Exception:
+            up = np.nan
+    return lo, up
+
+
+def _sem_fit_cfi_tli(X2, df, X2n, dfn, c=None, cn=None):
+    """lavaan's lav_fit_cfi / lav_fit_tli (with the robust c.hat correction when both c and cn are given and != 1)."""
+    use_c = (c is not None and cn is not None and df > 0 and c != 1 and cn != 1)
+    if use_c:
+        a, b = max(X2 - c * df, 0.0), max(X2 - c * df, X2n - cn * dfn, 0.0)
+        t1, t2 = (X2 - c * df) * dfn, (X2n - cn * dfn) * df
+    else:
+        a, b = max(X2 - df, 0.0), max(X2 - df, X2n - dfn, 0.0)
+        t1, t2 = (X2 - df) * dfn, (X2n - dfn) * df
+    cfi = 1.0 if (abs(a) < 1e-12 and abs(b) < 1e-12) else 1.0 - a / b
+    tli = (1.0 - t1 / t2) if (df > 0 and abs(t2) > 0) else 1.0
+    return float(cfi), float(tli)
+
+
+def _sem_rmsea(X2, df, N, c_hat=1.0):
+    return float(np.sqrt(max((X2 / N) / df - c_hat / N, 0.0))) if df > 0 else 0.0
+
+
+def _sem_sample_moments(X):
+    """Sample means / covariances as lavaan reports them: ML covariance for complete data, available-case means and
+    pairwise-complete ML covariances for incomplete data."""
+    X = np.asarray(X, dtype=float)
+    p = X.shape[1]
+    mu = np.nanmean(X, axis=0)
+    S = np.zeros((p, p))
+    for i in range(p):
+        for j in range(i + 1):
+            ok = ~np.isnan(X[:, i]) & ~np.isnan(X[:, j])
+            xi = X[ok, i] - X[ok, i].mean()
+            xj = X[ok, j] - X[ok, j].mean()
+            S[i, j] = S[j, i] = float((xi * xj).sum() / ok.sum())
+    return mu, S
+
+
+def _sem_srmr(h1mu, h1Sig, mu, Sig, meanstructure):
+    """lavaan's srmr (Bentler): standardised covariance residuals (and mean residuals with a mean structure)."""
+    sd = np.sqrt(np.diag(h1Sig))
+    p = len(sd)
+    R = (h1Sig - Sig) / np.outer(sd, sd)
+    tri = np.tril_indices(p)
+    ss_cov = float(np.sum(R[tri] ** 2))
+    n_cov = len(tri[0])
+    srmr_nomean = float(np.sqrt(ss_cov / n_cov))
+    if meanstructure and mu is not None:
+        rm = (h1mu - mu) / sd
+        return float(np.sqrt((ss_cov + float(np.sum(rm ** 2))) / (n_cov + p))), srmr_nomean
+    return srmr_nomean, srmr_nomean
+
+
+def _sem_run(ins, observed, X, estimator='MLR', fiml=True, meanstructure=None, start=None, free_only_check=True, latent_means=False):
+    """Fit the model in ``ins`` (semopy parameter table) to the raw data X (NaN = missing) the way lavaan does.
+
+    estimator: 'ML' | 'MLR'.  fiml=True  -> lavaan missing='fiml' (mean structure, observed information, FIML-corrected
+    robust indices).  fiml=False -> lavaan default for complete data (no mean structure; MLR still uses observed info).
+    Returns a dict with estimates, SEs, fit measures and the saturated / baseline fits.
     """
-    names, idx, A, O, specs = _cfa_ram_setup(ins, observed)
+    from scipy import stats as _st
+    X = np.asarray(X, dtype=float)
+    N, p = X.shape
+    est = estimator.upper()
+    robust = (est == 'MLR')
+    ms = bool(fiml) if meanstructure is None else bool(meanstructure)
+    ins = _sem_augment_exo(ins, observed, X)
+    spec = _sem_spec(ins, observed, latent_means=latent_means)
+    model = _MLSEM(spec, X, meanstructure=ms)
+    ms = model.ms
+    fiml_flag = bool(fiml)
+    # start values: semopy's estimates for the structural part, sample means for the intercepts
+    th0 = np.array([float(ins.iloc[k]['Estimate']) for k in spec['free_rows']])
+    if start is not None and len(start) == len(th0):
+        th0 = np.asarray(start, dtype=float)
+    if ms:
+        if latent_means:
+            th0 = np.concatenate([th0, np.zeros(model.na)])
+            # start the latent means from the (first) observed means so that the optimiser starts near the solution
+            th0[len(th0) - model.na:] = np.array([model.xbar[0]] + [0.0] * (model.na - 1)) if model.na else []
+        else:
+            th0 = np.concatenate([th0, model.xbar])
+    th, gmax = model.fit(th0)
+    q = model.q
+    ll0 = model.loglik(th)
+    h1mu, h1Sig = model.saturated()
+    h1_model = model
+    ll1 = model.loglik_moments(h1mu if ms else None, h1Sig)
+    T = max(2.0 * (ll1 - ll0), 0.0)
+    pstar = p * (p + 1) // 2 + (p if ms else 0)
+    df = pstar - q
+
+    information = 'observed' if (robust or fiml_flag) else 'expected'
+    parts = _sem_yb_parts(model, th, h1mu, h1Sig, information)
+    vcov = parts['vcov_sandwich'] if robust else parts['vcov_model']
+    se = np.sqrt(np.clip(np.diag(vcov), 0, None))
+    c = parts['trace'] / df if (robust and df > 0) else 1.0
+    if robust and (not np.isfinite(c) or c <= 0):
+        c = np.nan
+    T_s = T / c if robust else T
+
+    # ── baseline (independence) model ──────────────────────────────────────────
+    bspec = _sem_baseline_spec(observed)
+    bmodel = _MLSEM(bspec, X, meanstructure=ms)
+    mu_b = np.nanmean(X, axis=0)
+    var_b = np.array([np.mean((X[~np.isnan(X[:, j]), j] - mu_b[j]) ** 2) for j in range(p)])
+    thb = np.concatenate([var_b, mu_b]) if ms else var_b
+    llb = bmodel.loglik(thb)
+    Tb = max(2.0 * (ll1 - llb), 0.0)
+    dfb = pstar - bmodel.q
+    cb = np.nan
+    pb = None
+    if robust:
+        pb = _sem_yb_parts(bmodel, thb, h1mu, h1Sig, information)
+        cb = pb['trace'] / dfb
+    Tb_s = Tb / cb if robust else Tb
+
+    # ── information criteria ────────────────────────────────────────────────────
+    aic = -2.0 * ll0 + 2.0 * q
+    bic = -2.0 * ll0 + q * np.log(N)
+    sabic = -2.0 * ll0 + q * np.log((N + 2.0) / 24.0)
+
+    mu_hat, Sig_hat = model.moments(th)
+    srmr, srmr_nomean = _sem_srmr(h1mu, h1Sig, mu_hat, Sig_hat, ms)
+
+    fit = {'N': N, 'npar': q, 'df': df, 'chisq': T, 'pvalue': float(_st.chi2.sf(T, df)) if df > 0 else np.nan,
+           'baseline_chisq': Tb, 'baseline_df': dfb, 'baseline_pvalue': float(_st.chi2.sf(Tb, dfb)),
+           'logl': ll0, 'unrestricted_logl': ll1, 'aic': aic, 'bic': bic, 'sabic': sabic,
+           'srmr': srmr, 'srmr_nomean': srmr_nomean, 'estimator': est, 'fiml': fiml_flag, 'meanstructure': ms,
+           'information': information, 'robust': robust, 'npatterns': len(model.patterns), 'gmax': gmax}
+    fit['cfi'], fit['tli'] = _sem_fit_cfi_tli(T, df, Tb, dfb)
+    fit['rmsea'] = _sem_rmsea(T, df, N)
+    fit['rmsea_ci_lower'], fit['rmsea_ci_upper'] = _sem_rmsea_ci(T, df, N)
+    fit['rmsea_pvalue'] = float(1 - _st.ncx2.cdf(T, df, N * df * 0.05 ** 2)) if df > 0 else np.nan
+    fit['rmsea_notclose_pvalue'] = float(_st.ncx2.cdf(T, df, N * df * 0.08 ** 2)) if df > 0 else np.nan
+    # NFI / GFI / AGFI exactly as lavaan: GFI = 1 - d'Vd / o'Vo with o = sample moments (available-case means and
+    # pairwise covariances when data are incomplete), est = model-implied moments, V = structured h1 expected information
+    fit['nfi'] = (Tb - T) / Tb if Tb > 0 else np.nan
+    try:
+        smu, sS = _sem_sample_moments(X)
+        o_ = np.concatenate([smu, sS[model._ii, model._jj]]) if ms else sS[model._ii, model._jj]
+        e_ = np.concatenate([mu_hat, Sig_hat[model._ii, model._jj]]) if ms else Sig_hat[model._ii, model._jj]
+        V_ = model.info_h1_expected(mu_hat, Sig_hat)
+        d_ = o_ - e_
+        fit['gfi'] = float(1.0 - d_ @ V_ @ d_ / (o_ @ V_ @ o_))
+        fit['agfi'] = float(1.0 - (len(o_) / df) * (1.0 - fit['gfi'])) if df > 0 else 1.0
+    except Exception:
+        fit['gfi'] = fit['agfi'] = np.nan
+
+    if robust:
+        fit['scaling_factor'] = c
+        fit['chisq_scaled'] = T_s
+        fit['pvalue_scaled'] = float(_st.chi2.sf(T_s, df)) if df > 0 else np.nan
+        fit['baseline_scaling_factor'] = cb
+        fit['baseline_chisq_scaled'] = Tb_s
+        fit['baseline_pvalue_scaled'] = float(_st.chi2.sf(Tb_s, dfb))
+        fit['cfi_scaled'], fit['tli_scaled'] = _sem_fit_cfi_tli(T_s, df, Tb_s, dfb)
+        df2 = parts['trace']
+        fit['rmsea_scaled'] = _sem_rmsea(T, df2, N)
+        fit['rmsea_ci_lower_scaled'], fit['rmsea_ci_upper_scaled'] = _sem_rmsea_ci(T, df2, N)
+        fit['rmsea_pvalue_scaled'] = float(1 - _st.ncx2.cdf(T, df2, N * df2 * 0.05 ** 2)) if df2 > 0 else np.nan
+        fit['rmsea_notclose_pvalue_scaled'] = float(_st.ncx2.cdf(T, df2, N * df2 * 0.08 ** 2)) if df2 > 0 else np.nan
+        if fiml_flag:
+            # lavaan's FIML-corrected robust indices (Zhang & Savalei, 2023; lav_fit_fiml_corrected, version V3)
+            Wm = model.info_h1_observed(h1mu, h1Sig)
+            Wmi = np.linalg.inv(Wm)
+            S1 = model.scores_h1(h1mu, h1Sig)
+            Jm = S1.T @ S1 / N
+            Gam = Wmi @ Jm @ Wmi
+
+            def _complete_stat(mu_m, Sig_m):
+                Sinv = np.linalg.inv(Sig_m)
+                d = h1mu - mu_m
+                F = (np.linalg.slogdet(Sig_m)[1] - np.linalg.slogdet(h1Sig)[1] + np.trace(h1Sig @ Sinv) - p
+                     + float(d @ Sinv @ d))
+                return N * F
+
+            Sinv_t = np.linalg.inv(h1Sig)
+            Wc = np.zeros((model.d, model.d))
+            Wc[:p, :p] = Sinv_t
+            Dk = _sem_dup(p)
+            Wc[p:, p:] = 0.5 * Dk.T @ np.kron(Sinv_t, Sinv_t) @ Dk
+
+            def _c_hat(Dm_, dfx):
+                Ei = np.linalg.inv(Dm_.T @ Wm @ Dm_)
+                U = Wm - Wm @ Dm_ @ Ei @ Dm_.T @ Wm
+                k = float(np.trace(U @ Wmi @ Wc @ Wmi @ U @ Gam))
+                return k / dfx
+
+            XX3 = _complete_stat(mu_hat, Sig_hat)
+            c3 = _c_hat(parts['Delta'], df)
+            mu_b_hat, Sig_b_hat = bmodel.moments(thb)
+            XX3n = _complete_stat(mu_b_hat, Sig_b_hat)
+            c3n = _c_hat(bmodel.delta(thb), dfb)
+            fit['XX3'], fit['c_hat3'], fit['XX3_null'], fit['c_hat3_null'] = XX3, c3, XX3n, c3n
+            fit['cfi_robust'], fit['tli_robust'] = _sem_fit_cfi_tli(XX3, df, XX3n, dfb, c3, c3n)
+            fit['rmsea_robust'] = _sem_rmsea(XX3, df, N, c3)
+            lo, up = _sem_rmsea_ci(XX3 / c3, df, N, c3)
+            fit['rmsea_ci_lower_robust'], fit['rmsea_ci_upper_robust'] = lo, up
+            fit['rmsea_pvalue_robust'] = float(1 - _st.ncx2.cdf(XX3 / c3, df, N * df / c3 * 0.05 ** 2))
+            fit['rmsea_notclose_pvalue_robust'] = float(_st.ncx2.cdf(XX3 / c3, df, N * df / c3 * 0.08 ** 2))
+        else:
+            fit['cfi_robust'], fit['tli_robust'] = _sem_fit_cfi_tli(T, df, Tb, dfb, c, cb)
+            fit['rmsea_robust'] = _sem_rmsea(T, df, N, c)
+            lo, up = _sem_rmsea_ci(T_s, df, N, c)
+            fit['rmsea_ci_lower_robust'], fit['rmsea_ci_upper_robust'] = lo, up
+            fit['rmsea_pvalue_robust'] = float(1 - _st.ncx2.cdf(T_s, df, N * df / c * 0.05 ** 2))
+            fit['rmsea_notclose_pvalue_robust'] = float(_st.ncx2.cdf(T_s, df, N * df / c * 0.08 ** 2))
+
+    # ── parameter table pieces ──────────────────────────────────────────────────
+    z = np.where(se > 0, th / np.where(se > 0, se, np.nan), np.nan)
+    pv = 2 * _st.norm.sf(np.abs(z))
+    return {'ins_aug': ins, 'theta': th, 'se': se, 'z': z, 'p': pv, 'vcov': vcov, 'fit': fit, 'spec': spec, 'model': model,
+            'h1mu': h1mu, 'h1Sig': h1Sig, 'mu_hat': mu_hat, 'Sig_hat': Sig_hat, 'ns': model.ns, 'ms': ms,
+            'information': information, 'parts': parts}
+
+
+def _sem_update_table(ins, res, observed):
+    """Write the engine's estimates / SE / z / p into a copy of semopy's parameter table (and append intercept rows)."""
+    ins2 = res.get('ins_aug', ins).copy().reset_index(drop=True)
+    ns = res['ns']
+    for c, k in enumerate(res['spec']['free_rows']):
+        ins2.at[k, 'Estimate'] = float(res['theta'][c])
+        ins2.at[k, 'Std. Err'] = float(res['se'][c])
+        ins2.at[k, 'z-value'] = float(res['z'][c]) if np.isfinite(res['z'][c]) else '-'
+        ins2.at[k, 'p-value'] = float(res['p'][c]) if np.isfinite(res['p'][c]) else '-'
+    if res['ms']:
+        rows = []
+        for r, ai in enumerate(res['spec']['alpha_idx']):
+            v = res['spec']['names'][ai]
+            c = ns + r
+            rows.append({'lval': v, 'op': '~1', 'rval': '1', 'Estimate': float(res['theta'][c]),
+                         'Std. Err': float(res['se'][c]), 'z-value': float(res['z'][c]) if np.isfinite(res['z'][c]) else '-',
+                         'p-value': float(res['p'][c]) if np.isfinite(res['p'][c]) else '-'})
+        ins2 = pd.concat([ins2, pd.DataFrame(rows)], ignore_index=True)
+    return ins2
+
+
+def _cfa_standardize(ins, observed, latents):
+    """Model-implied Std.all and Std.lv for every row of the parameter table (lavaan conventions).
+
+    Std.all: every variable scaled by its model-implied SD.  Std.lv: only latent variables scaled.
+    Rows of type '~1' (intercepts) are standardised too: Std.all = intercept / SD(y), Std.lv = intercept.
+    Returns two DataFrames with columns lval, op, rval, 'Est. Std'."""
+    base_ins = ins[ins['op'].isin(['~', '~~'])].reset_index(drop=True)
+    names, idx, A, O, specs = _cfa_ram_setup(base_ins, observed)
     Sig = _cfa_sigma_all(A, O)
-    sd = np.sqrt(np.clip(np.diag(Sig), 1e-300, None))
+    _dg = np.diag(Sig)
+    # a non-positive model-implied variance (Heywood case) has no SD: its standardised values are undefined (NA, as lavaan)
+    sd = np.where(_dg > 0, np.sqrt(np.abs(_dg)), np.nan)
     sdlv = np.array([sd[i] if names[i] in latents else 1.0 for i in range(len(names))])
+    endo = np.any(A != 0, axis=1)
+    ins = ins.reset_index(drop=True)
     all_vals = np.full(len(ins), np.nan)
     lv_vals = np.full(len(ins), np.nan)
-    for k, typ, i, j, _free in specs:
-        est = float(ins.iloc[k]['Estimate'])
+    pos = {(r['lval'], r['op'], r['rval']): k for k, r in ins.iterrows()}
+    for k0, typ, i, j, _free in specs:
+        r = base_ins.iloc[k0]
+        k = pos[(r['lval'], r['op'], r['rval'])]
+        est = float(r['Estimate'])
         if typ == 'A':
             all_vals[k] = est * sd[j] / sd[i]
             lv_vals[k] = est * sdlv[j] / sdlv[i]
         else:
-            all_vals[k] = est / (sd[i] * sd[j])
-            lv_vals[k] = est / (sdlv[i] * sdlv[j])
+            # lavaan: a covariance between two ENDOGENOUS variables is a residual covariance (Theta / Psi) and is
+            # standardised by the residual SDs; covariances of exogenous variables use the total SDs.
+            if i != j and endo[i] and endo[j]:
+                ri = np.sqrt(O[i, i]) if O[i, i] > 0 else np.nan
+                rj = np.sqrt(O[j, j]) if O[j, j] > 0 else np.nan
+                all_vals[k] = est / (ri * rj)
+                lv_vals[k] = est / (sdlv[i] * sdlv[j])
+            else:
+                all_vals[k] = est / (sd[i] * sd[j])
+                lv_vals[k] = est / (sdlv[i] * sdlv[j])
+    for k, r in ins.iterrows():
+        if r['op'] == '~1' and r['lval'] in idx:
+            i = idx[r['lval']]
+            est = float(r['Estimate'])
+            all_vals[k] = est / sd[i]
+            lv_vals[k] = est / sdlv[i]
     base = ins[['lval', 'op', 'rval']].copy().reset_index(drop=True)
     d_all, d_lv = base.copy(), base.copy()
     d_all['Est. Std'] = all_vals
@@ -1641,97 +2391,392 @@ def _cfa_standardize(ins, observed, latents):
     return d_all, d_lv
 
 
-def _cfa_robust(ins, observed, X, T, T_base):
-    """MLR-type robust inference for a fitted CFA/SEM on complete data X (n x p, columns = observed).
+# ══════════════════════════════════════════════════════════════════════════════
+# PSYCH-EQUIVALENT EXPLORATORY FACTOR ANALYSIS ENGINE
+#   Port of R's psych::fa() / psych::principal() together with GPArotation and stats::varimax / promax, so that
+#   loadings, communalities, factor correlations and variance accounted for agree with R.
+#   Extraction : minres, uls, ml, pa (principal axis), wls, gls, principal (PCA)
+#   Rotation   : none, varimax, quartimax, equamax, promax, oblimin, quartimin, geominQ, bentlerQ
+# ══════════════════════════════════════════════════════════════════════════════
+_EFA_EXTRACTIONS = ['minres', 'ml', 'pa', 'uls', 'wls', 'gls', 'principal']
+_EFA_ROTATIONS = ['promax', 'oblimin', 'varimax', 'quartimax', 'equamax', 'quartimin', 'geominQ', 'bentlerQ', 'none']
+_EFA_ORTHOGONAL = {'varimax', 'quartimax', 'equamax', 'none'}
 
-    Sandwich (Huber-White) covariance of the estimates, Satorra-Bentler (1994) mean-scaled chi-square and
-    the corresponding robust CFI / TLI / RMSEA.  T, T_base are the ordinary ML chi-squares of the model and
-    the independence model.  Asymptotically equivalent to the Yuan-Bentler statistic reported by lavaan /
-    Mplus 'MLR' for complete data (finite-sample values can differ slightly).
-    """
-    X = np.asarray(X, dtype=float)
-    n, p = X.shape
-    pairs = [(i, j) for j in range(p) for i in range(j, p)]
-    ii = np.array([a for a, b in pairs]); jj = np.array([b for a, b in pairs])
-    pstar = len(pairs)
-    D = np.zeros((p * p, pstar))
-    for k, (i, j) in enumerate(pairs):
-        D[i + j * p, k] = 1.0
-        D[j + i * p, k] = 1.0
 
-    names, idx, A0, O0, specs = _cfa_ram_setup(ins, observed)
-    obs_idx = [idx[v] for v in observed]
-    free = [s for s in specs if s[4]]
-    q = len(free)
-    theta = np.array([float(ins.iloc[s[0]]['Estimate']) for s in free])
+def _efa_eigh(M):
+    """Eigen-decomposition with eigenvalues in decreasing order (like R's eigen())."""
+    w, V = np.linalg.eigh((M + M.T) / 2.0)
+    o = np.argsort(w)[::-1]
+    return w[o], V[:, o]
 
-    def sigma_obs(th):
-        A, O = A0.copy(), O0.copy()
-        for val, (_k, typ, i, j, _f) in zip(th, free):
-            if typ == 'A':
-                A[i, j] = val
-            else:
-                O[i, j] = O[j, i] = val
-        return _cfa_sigma_all(A, O)[np.ix_(obs_idx, obs_idx)]
 
-    Sig = sigma_obs(theta)
-    Sinv = np.linalg.inv(Sig)
-    Vm = 0.5 * D.T @ np.kron(Sinv, Sinv) @ D              # normal-theory weight (vech space)
+def _efa_smc(R):
+    """Squared multiple correlations (psych::smc), bounded to [0, 1]."""
+    d = np.diag(np.linalg.pinv(R))
+    s = 1.0 - 1.0 / d
+    return np.clip(np.where(np.isfinite(s), s, 1.0), 0.0, 1.0)
 
-    Delta = np.zeros((pstar, q))
-    for c in range(q):
-        h = 1e-6 * max(1.0, abs(theta[c]))
-        tp, tm = theta.copy(), theta.copy()
-        tp[c] += h; tm[c] -= h
-        Delta[:, c] = (sigma_obs(tp)[ii, jj] - sigma_obs(tm)[ii, jj]) / (2 * h)
 
-    Z = X - X.mean(axis=0)
-    W = Z[:, ii] * Z[:, jj]                                # rows: vech(z z')
-    Gamma = np.cov(W, rowvar=False)                        # asymptotic covariance of sqrt(n) vech(S)
+# ── rotation criteria (GPArotation) ────────────────────────────────────────────
+def _vgq_oblimin(L, gam=0.0):
+    k = L.shape[1]
+    X = (L ** 2) @ (np.ones((k, k)) - np.eye(k))
+    if gam != 0:
+        p = L.shape[0]
+        X = (np.eye(p) - np.full((p, p), gam / p)) @ X
+    return L * X, float(np.sum(L ** 2 * X) / 4.0)
 
-    H = Delta.T @ Vm @ Delta
-    if np.linalg.matrix_rank(H) < q:
-        raise np.linalg.LinAlgError("The model Jacobian is rank-deficient (equality constraints or an "
-                                    "under-identified model); robust standard errors cannot be computed.")
-    Hinv = np.linalg.inv(H)
-    B = Delta.T @ Vm @ Gamma @ Vm @ Delta
-    acov = Hinv @ B @ Hinv / n                             # sandwich
-    acov_ml = Hinv / n                                     # classical normal-theory (for checking)
-    df = pstar - q
-    U = Vm - Vm @ Delta @ Hinv @ Delta.T @ Vm
-    c = float(np.trace(U @ Gamma) / df) if df > 0 else np.nan
-    se_rob = np.full(len(ins), np.nan)
-    se_ml = np.full(len(ins), np.nan)
-    for val, (k, *_r) in zip(range(q), free):
-        se_rob[k] = np.sqrt(max(acov[val, val], 0.0))
-        se_ml[k] = np.sqrt(max(acov_ml[val, val], 0.0))
 
-    # independence (baseline) model: only the p variances are free
-    S_ml = (Z.T @ Z) / n
-    Sb = np.diag(np.diag(S_ml))
-    Sbi = np.linalg.inv(Sb)
-    Vb = 0.5 * D.T @ np.kron(Sbi, Sbi) @ D
-    dpos = [k for k, (i, j) in enumerate(pairs) if i == j]
-    Db = np.zeros((pstar, p))
-    for c2, k in enumerate(dpos):
-        Db[k, c2] = 1.0
-    Hb = Db.T @ Vb @ Db
-    Ub = Vb - Vb @ Db @ np.linalg.inv(Hb) @ Db.T @ Vb
-    df_b = pstar - p
-    c_b = float(np.trace(Ub @ Gamma) / df_b) if df_b > 0 else np.nan
+def _vgq_quartimax(L):
+    return -L ** 3, float(-np.sum((L ** 2) ** 2) / 4.0)
 
-    T_s = T / c if c and c > 0 else np.nan
-    T_bs = T_base / c_b if c_b and c_b > 0 else np.nan
+
+def _vgq_geomin(L, delta=0.01):
+    p, k = L.shape
+    L2 = L ** 2 + delta
+    pro = np.exp(np.log(L2).sum(axis=1) / k)
+    return (2.0 / k) * (L / L2) * pro[:, None], float(pro.sum())
+
+
+def _vgq_bentler(L):
+    L2 = L ** 2
+    M = L2.T @ L2
+    D = np.diag(np.diag(M))
+    Gq = -L * (L2 @ (np.linalg.inv(M) - np.linalg.inv(D)))
+    return Gq, float(-(np.linalg.slogdet(M)[1] - np.linalg.slogdet(D)[1]) / 4.0)
+
+
+def _vgq_cf(L, kappa):
+    p, k = L.shape
+    N = np.ones((k, k)) - np.eye(k)
+    M = np.ones((p, p)) - np.eye(p)
+    L2 = L ** 2
+    f1 = (1 - kappa) * np.sum(L2 * (L2 @ N)) / 4.0
+    f2 = kappa * np.sum(L2 * (M @ L2)) / 4.0
+    Gq = (1 - kappa) * L * (L2 @ N) + kappa * L * (M @ L2)
+    return Gq, float(f1 + f2)
+
+
+def _gpa_orth(A, vgq, eps=1e-5, maxit=1000):
+    """GPForth (Bernaards & Jennrich, 2005), identical to GPArotation::GPForth with normalize = FALSE."""
+    k = A.shape[1]
+    T = np.eye(k)
+    al = 1.0
+    L = A @ T
+    Gq, f = vgq(L)
+    G = A.T @ Gq
+    for _ in range(maxit + 1):
+        M = T.T @ G
+        S = (M + M.T) / 2.0
+        Gp = G - T @ S
+        s = np.sqrt(np.sum(Gp ** 2))
+        if s < eps:
+            break
+        al *= 2.0
+        for _i in range(11):
+            X = T - al * Gp
+            U, _d, Vt = np.linalg.svd(X)
+            Tt = U @ Vt
+            L = A @ Tt
+            Gqt, ft = vgq(L)
+            if ft < (f - 0.5 * s ** 2 * al):
+                break
+            al /= 2.0
+        T = Tt
+        f = ft
+        G = A.T @ Gqt
+    return A @ T, T
+
+
+def _gpa_obl(A, vgq, eps=1e-5, maxit=1000):
+    """GPFoblq, identical to GPArotation::GPFoblq with normalize = FALSE. Returns pattern loadings, Phi, Th."""
+    k = A.shape[1]
+    T = np.eye(k)
+    al = 1.0
+    L = A @ np.linalg.inv(T).T
+    Gq, f = vgq(L)
+    G = -(L.T @ Gq @ np.linalg.inv(T)).T
+    for _ in range(maxit + 1):
+        Gp = G - T @ np.diag(np.sum(T * G, axis=0))
+        s = np.sqrt(np.sum(Gp ** 2))
+        if s < eps:
+            break
+        al *= 2.0
+        for _i in range(11):
+            X = T - al * Gp
+            v = 1.0 / np.sqrt(np.sum(X ** 2, axis=0))
+            Tt = X @ np.diag(v)
+            L = A @ np.linalg.inv(Tt).T
+            Gqt, ft = vgq(L)
+            if f - ft > 0.5 * s ** 2 * al:
+                break
+            al /= 2.0
+        T = Tt
+        f = ft
+        G = -(L.T @ Gqt @ np.linalg.inv(Tt)).T
+    return L, T.T @ T, T
+
+
+def _r_varimax(x, normalize=True, eps=1e-5):
+    """stats::varimax"""
+    nc = x.shape[1]
+    if nc < 2:
+        return x, np.eye(1)
+    if normalize:
+        sc = np.sqrt(np.sum(x ** 2, axis=1))
+        x = x / sc[:, None]
+    p = x.shape[0]
+    TT = np.eye(nc)
+    d = 0.0
+    for _ in range(1000):
+        z = x @ TT
+        B = x.T @ (z ** 3 - z @ np.diag(np.sum(z ** 2, axis=0)) / p)
+        U, sv, Vt = np.linalg.svd(B)
+        TT = U @ Vt
+        dpast = d
+        d = float(np.sum(sv))
+        if d < dpast * (1 + eps):
+            break
+    z = x @ TT
+    if normalize:
+        z = z * sc[:, None]
+    return z, TT
+
+
+def _r_promax(x, m=4):
+    """Promax as used inside psych::Promax (varimax with normalisation, then the power target)."""
+    z0, rot = _r_varimax(x)
+    Q = z0 * np.abs(z0) ** (m - 1)
+    U = np.linalg.lstsq(z0, Q, rcond=None)[0]
+    d = np.diag(np.linalg.inv(U.T @ U))
+    U = U @ np.diag(np.sqrt(d))
+    z = z0 @ U
+    U = rot @ U
+    ui = np.linalg.inv(U)
+    return z, ui @ ui.T
+
+
+def _efa_rotate(L, rotate, fm):
+    """Rotation exactly as psych::fa (and psych::principal for fm == 'principal'). Returns loadings, Phi (or None)."""
+    nf = L.shape[1]
+    if rotate == 'none' or nf < 2:
+        return L, None
+    if rotate == 'varimax':
+        return _r_varimax(L)[0], None
+    if rotate == 'quartimax':
+        return _gpa_orth(L, _vgq_quartimax)[0], None
+    if rotate == 'equamax':
+        kappa = nf / (2.0 * L.shape[0])
+        return _gpa_orth(L, lambda M: _vgq_cf(M, kappa))[0], None
+    if rotate == 'promax':
+        if fm == 'principal':                            # psych::principal -> stats::promax, Phi = cov2cor(U^-1 U^-T)
+            z, rot = _r_varimax(L)
+            Q = z * np.abs(z) ** 3
+            U = np.linalg.lstsq(z, Q, rcond=None)[0]
+            d = np.diag(np.linalg.inv(U.T @ U))
+            U = U @ np.diag(np.sqrt(d))
+            zz = z @ U
+            U = rot @ U
+            ui = np.linalg.inv(U)
+            Ph = ui @ ui.T
+            sd = np.sqrt(np.diag(Ph))
+            return zz, Ph / np.outer(sd, sd)
+        h2 = np.sum(L ** 2, axis=1)                      # psych::fa -> kaiser(Promax): Kaiser-normalised
+        z, Ph = _r_promax(L / np.sqrt(h2)[:, None])
+        return z * np.sqrt(h2)[:, None], Ph
+    crit = {'oblimin': _vgq_oblimin, 'quartimin': lambda M: _vgq_oblimin(M, 0.0),
+            'geominQ': _vgq_geomin, 'bentlerQ': _vgq_bentler}
+    if rotate in crit:
+        Lr, Ph, _T = _gpa_obl(L, crit[rotate])
+        return Lr, Ph
+    raise ValueError(f"Unknown rotation '{rotate}'")
+
+
+# ── extraction ────────────────────────────────────────────────────────────────
+def _efa_lbfgsb(fun, jac, start, upper):
+    """optim(method = 'L-BFGS-B', lower = .005, upper, parscale = .01) as psych calls it."""
+    from scipy.optimize import minimize
+    ps = 0.01
+    res = minimize(lambda y: fun(y * ps), np.asarray(start) / ps, jac=lambda y: jac(y * ps) * ps,
+                   method='L-BFGS-B', bounds=[(0.005 / ps, upper / ps)] * len(start),
+                   options={'maxcor': 5, 'ftol': 1e7 * np.finfo(float).eps, 'gtol': 0.0, 'maxiter': 100, 'maxfun': 15000})
+    return res.x * ps
+
+
+def _efa_extract(R, nf, fm, min_err=0.001, max_iter=50):
+    """Unrotated factor solution as psych::fa computes it. Returns dict(loadings, e_values, values, comm)."""
+    p = R.shape[0]
+    e_values = _efa_eigh(R)[0]
+    smc = _efa_smc(R)
+    upper = max(float(smc.max()), 1.0)
+    start = np.diag(R) - smc
+    if nf > 1 and abs(smc.sum() - nf) < 1e-12:
+        start = np.full(nf, 0.5)
+
+    def wls_out(psi):
+        S = R.copy()
+        S[np.diag_indices(p)] = np.diag(S) - psi
+        w, V = _efa_eigh(S)
+        return V[:, :nf] * np.sqrt(np.clip(w[:nf], 0, None))
+
+    def ml_out(psi):
+        sc = 1.0 / np.sqrt(psi)
+        w, V = _efa_eigh(R * np.outer(sc, sc))
+        return np.sqrt(psi)[:, None] * (V[:, :nf] * np.sqrt(np.clip(w[:nf] - 1, 0, None)))
+
+    if fm == 'pa':
+        Rm = R.copy()
+        Rm[np.diag_indices(p)] = smc
+        comm = float(np.sum(np.diag(Rm)))
+        err, i = comm, 1
+        while err > min_err:
+            w, V = _efa_eigh(Rm)
+            L = V[:, :nf] * np.sqrt(w[:nf])
+            new = np.sum(L ** 2, axis=1)
+            comm1 = float(new.sum())
+            Rm[np.diag_indices(p)] = new
+            err = abs(comm - comm1)
+            comm = comm1
+            i += 1
+            if i > max_iter:
+                err = 0
+        return {'loadings': L, 'e_values': e_values, 'values': w, 'comm': new}
+
+    if fm in ('minres', 'uls'):
+        def f(psi):
+            S = R.copy()
+            S[np.diag_indices(p)] = 1.0 - psi
+            w, V = _efa_eigh(S)
+            w = np.where(w < np.finfo(float).eps, 100 * np.finfo(float).eps, w)
+            Lm = V[:, :nf] * np.sqrt(w[:nf])
+            res = S - Lm @ Lm.T
+            return float(np.sum(res[np.tril_indices(p, -1)] ** 2)) if fm == 'minres' else float(np.sum(res ** 2))
+
+        def g(psi):
+            w, V = _efa_eigh(R - np.diag(psi))
+            Lm = V[:, :nf] * np.sqrt(np.clip(w[:nf], 0, None))
+            return np.diag(Lm @ Lm.T + np.diag(psi) - R)
+        psi = _efa_lbfgsb(f, g, np.diag(R) - smc, upper)
+        L = wls_out(psi)
+    elif fm == 'ml':
+        def f(psi):
+            sc = 1.0 / np.sqrt(psi)
+            e = _efa_eigh(R * np.outer(sc, sc))[0][nf:]
+            return -(float(np.sum(np.log(e) - e)) - nf + p)
+
+        def g(psi):
+            sc = 1.0 / np.sqrt(psi)
+            w, V = _efa_eigh(R * np.outer(sc, sc))
+            Lm = np.sqrt(psi)[:, None] * (V[:, :nf] * np.sqrt(np.clip(w[:nf] - 1, 0, None)))
+            return np.diag(Lm @ Lm.T + np.diag(psi) - R) / psi ** 2
+        psi = _efa_lbfgsb(f, g, start, upper)
+        L = ml_out(psi)
+    elif fm in ('wls', 'gls'):
+        Sinv = np.linalg.inv(R)
+        sdinv = np.diag(1.0 / np.diag(Sinv))
+
+        def f(psi):
+            S = R.copy()
+            S[np.diag_indices(p)] = 1.0 - psi
+            w, V = _efa_eigh(S)
+            w = np.where(w < np.finfo(float).eps, 100 * np.finfo(float).eps, w)
+            Lm = V[:, :nf] * np.sqrt(w[:nf])
+            D = S - Lm @ Lm.T
+            if fm == 'wls':
+                return float(np.sum(sdinv @ (D ** 2) @ sdinv))
+            return float(np.sum((Sinv @ D) ** 2))
+
+        def g(psi):                                             # psych uses FAgr.minres2 for both (mirrored exactly)
+            sc = 1.0 / np.sqrt(psi)
+            w, V = _efa_eigh(R * np.outer(sc, sc))
+            Lm = np.sqrt(psi)[:, None] * (V[:, :nf] * np.sqrt(np.clip(w[:nf] - 1, 0, None)))
+            return np.diag(Lm @ Lm.T + np.diag(psi) - R) / psi ** 2
+        psi = _efa_lbfgsb(f, g, smc, upper)
+        L = wls_out(psi)
+    else:
+        raise ValueError(f"Unknown extraction '{fm}'")
+    model = L @ L.T
+    S = R.copy()
+    S[np.diag_indices(p)] = np.diag(model)
+    return {'loadings': L, 'e_values': e_values, 'values': _efa_eigh(S)[0], 'comm': 1.0 - psi}
+
+
+class _EFAResult:
+    """psych::fa()-equivalent result with a factor_analyzer-like interface."""
+
+    def __init__(self, R, nf, fm='minres', rotate='oblimin', n_obs=None, items=None):
+        R = np.asarray(R, dtype=float)
+        p = R.shape[0]
+        if nf < 1 or nf > p:
+            raise ValueError("Number of factors must be between 1 and the number of items.")
+        self.R, self.nf, self.fm, self.rotate, self.n_obs = R, nf, fm, rotate, n_obs
+        self.items = items
+        if fm == 'principal':
+            w, V = _efa_eigh(R)
+            self.e_values = w.copy()
+            w2 = np.where(w < np.finfo(float).eps, np.finfo(float).eps, w)
+            L = (V * np.sqrt(w2))[:, :nf]
+            self.values = w.copy()
+        else:
+            ex = _efa_extract(R, nf, fm)
+            L, self.e_values, self.values = ex['loadings'], ex['e_values'], ex['values']
+        L = L.reshape(p, nf)
+        s = np.sign(L.sum(axis=0))
+        s[s == 0] = 1.0
+        L = L * s
+        L[L == 0] = 1e-15
+        self.unrotated_ = L.copy()
+        h2 = np.sum(L ** 2, axis=1)                         # = diag(model); invariant to rotation
+        Lr, Phi = _efa_rotate(L, rotate, fm)
+        sg = np.sign(Lr.sum(axis=0))
+        sg[sg == 0] = 1.0
+        Lr = Lr * sg
+        if Phi is not None:
+            Phi = np.diag(sg) @ Phi @ np.diag(sg)
+        if nf > 1:
+            ev_rot = np.sum(Lr ** 2, axis=0) if Phi is None else np.diag(Phi @ Lr.T @ Lr)
+            order = np.argsort(-ev_rot, kind='stable')
+            Lr = Lr[:, order]
+            if Phi is not None:
+                Phi = Phi[np.ix_(order, order)]
+        self.loadings_ = Lr
+        self.phi_ = Phi
+        self.structure_ = Lr if Phi is None else Lr @ Phi
+        self._h2 = h2
+        self.oblique = Phi is not None
+
+    def get_communalities(self):
+        return self._h2
+
+    def get_uniquenesses(self):
+        return 1.0 - self._h2
+
+    def get_factor_variance(self):
+        """(SS loadings, proportion of total variance, cumulative proportion) as in psych's Vaccounted."""
+        L = self.loadings_
+        vx = np.diag(self.phi_ @ L.T @ L) if self.phi_ is not None else np.sum(L ** 2, axis=0)
+        vtotal = float(np.sum(self._h2 + (1.0 - self._h2)))
+        return vx, vx / vtotal, np.cumsum(vx / vtotal)
+
+
+def _efa_kmo(R):
+    """Kaiser-Meyer-Olkin measure (psych::KMO): overall MSA and per-item MSA from the anti-image correlations."""
+    Ri = np.linalg.inv(R)
+    Q = -Ri / np.sqrt(np.outer(np.diag(Ri), np.diag(Ri)))
+    np.fill_diagonal(Q, 0.0)
+    R0 = R.copy()
+    np.fill_diagonal(R0, 0.0)
+    r2c, q2c = np.sum(R0 ** 2, axis=0), np.sum(Q ** 2, axis=0)
+    return float(np.sum(R0 ** 2) / (np.sum(R0 ** 2) + np.sum(Q ** 2))), r2c / (r2c + q2c)
+
+
+def _efa_bartlett(R, n):
+    """Bartlett's test of sphericity (psych::cortest.bartlett)."""
     from scipy import stats as _st
-    p_s = float(_st.chi2.sf(T_s, df)) if df > 0 and np.isfinite(T_s) else np.nan
-    a, b = max(T_s - df, 0.0), max(T_bs - df_b, 0.0)
-    cfi = 1.0 if (a == 0 and b == 0) else 1.0 - a / max(a, b)
-    tli = ((T_bs / df_b) - (T_s / df)) / ((T_bs / df_b) - 1.0) if df > 0 and df_b > 0 else np.nan
-    rmsea = float(np.sqrt(max(T_s - df, 0.0) / (df * (n - 1)))) if df > 0 else 0.0
-    return {'se': se_rob, 'se_ml_check': se_ml, 'c': c, 'c_base': c_b, 'T': T, 'T_scaled': T_s, 'df': df,
-            'p': p_s, 'T_base': T_base, 'T_base_scaled': T_bs, 'df_base': df_b,
-            'CFI': cfi, 'TLI': tli, 'RMSEA': rmsea, 'n': n, 'q': q}
-
+    p = R.shape[0]
+    chi = -(n - 1 - (2 * p + 5) / 6.0) * np.linalg.slogdet(R)[1]
+    df = p * (p - 1) / 2.0
+    return float(chi), float(_st.chi2.sf(chi, df))
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1793,11 +2838,62 @@ def _bayes_corr(r, n, kappa=1.0):
     logprior = (a - 1) * np.log(u) + (a - 1) * np.log1p(-u) - betaln(a, a) - np.log(2.0)
     ll = loglik(rho)
     ll0 = float(loglik(np.array([0.0]))[0])
-    integrand = np.exp(ll + logprior - ll0)
-    bf10 = float(_bayes_trapz(integrand, rho))
+    _L = ll + logprior - ll0
+    _L = np.where(np.isfinite(_L), _L, -np.inf)
+    _M = float(np.max(_L))
+    with np.errstate(over='ignore'):
+        bf10 = float(np.exp(_M) * _bayes_trapz(np.exp(_L - _M), rho))   # log-scale scaling: no overflow for strong correlations
     post = np.exp(ll + logprior - np.max(ll + logprior))
     out = _bayes_grid_summary(rho, post)
     out.update({'bf10': bf10, 'bf01': 1.0 / bf10 if bf10 > 0 else np.inf, 'kappa': kappa})
+    return out
+
+
+def _nct_logpdf_gh(t, df, nc):
+    """Log density of the non-central t distribution, log f(t; df, nc), for a vector of non-centrality parameters.
+
+    Uses f(t) = int_0^inf phi(t*s - nc) * s * f_S(s) ds with S = sqrt(chi2_df / df). The log-integrand is concave in s, its mode
+    has a closed form, and the integral is evaluated by 96-node Gauss-Hermite quadrature centred on the mode (log-sum-exp), so it
+    never overflows. Accurate to ~1e-8 on the log scale for df >= 20 (checked against scipy where scipy is finite)."""
+    from scipy.special import gammaln
+    t = float(t); nu = float(df)
+    lam = np.atleast_1d(np.asarray(nc, dtype=float))
+    A = t * t + nu
+    m = (t * lam + np.sqrt(t * t * lam * lam + 4.0 * nu * A)) / (2.0 * A)
+    x, wq = np.polynomial.hermite.hermgauss(96)
+    sig = 1.0 / np.sqrt(A + nu / m ** 2)
+    s = m[:, None] + np.sqrt(2.0) * sig[:, None] * x[None, :]
+    with np.errstate(all='ignore'):
+        h = (-0.5 * np.log(2 * np.pi) - 0.5 * (t * s - lam[:, None]) ** 2 + np.log(s)
+             + (nu / 2 - 1) * np.log(nu * s * s) - nu * s * s / 2 - (nu / 2) * np.log(2.0) - gammaln(nu / 2)
+             + np.log(2 * nu * s))
+    h = np.where(s > 0, h, -np.inf)
+    g = h + x[None, :] ** 2 + np.log(wq)[None, :]
+    mx = g.max(axis=1)
+    return mx + np.log(np.exp(g - mx[:, None]).sum(axis=1)) + np.log(np.sqrt(2.0) * sig)
+
+
+def _nct_logpdf(t, df, nc):
+    """Overflow-safe non-central t log density. scipy >= 1.15 (Boost) raises OverflowError for large non-centrality parameters,
+    so for df >= 20 the stable quadrature above is used throughout; for small df scipy is used and any element it cannot
+    evaluate falls back to the quadrature."""
+    from scipy import stats as _st
+    nc = np.atleast_1d(np.asarray(nc, dtype=float))
+    if df >= 20:
+        return _nct_logpdf_gh(t, df, nc)
+    try:
+        with np.errstate(all='ignore'):
+            out = np.asarray(_st.nct.logpdf(t, df, nc), dtype=float)
+    except Exception:
+        out = np.full(nc.shape, np.nan)
+    bad = ~np.isfinite(out)
+    for i in np.nonzero(bad)[0]:
+        try:
+            with np.errstate(all='ignore'):
+                v = float(_st.nct.logpdf(t, df, nc[i]))
+        except Exception:
+            v = np.nan
+        out[i] = v if np.isfinite(v) else float(_nct_logpdf_gh(t, df, nc[i:i + 1])[0])
     return out
 
 
@@ -1812,16 +2908,14 @@ def _bayes_t(t, n_eff, df, r=0.707):
     g = np.concatenate([np.linspace(-6, 6, 4001),
                         np.linspace(d_hat - 12 * se, d_hat + 12 * se, 4001)])
     delta = np.unique(g)
-    with np.errstate(all='ignore'):
-        ll = _st.nct.logpdf(t, df, delta * np.sqrt(n_eff))
-    if not np.any(np.isfinite(ll)):                       # extreme t: fall back to a normal likelihood
-        ll = _st.norm.logpdf(d_hat, loc=delta, scale=se)
-        ll0 = _st.norm.logpdf(d_hat, loc=0.0, scale=se)
-    else:
-        ll0 = float(_st.t.logpdf(t, df))
+    ll = _nct_logpdf(t, df, delta * np.sqrt(n_eff))
+    ll0 = float(_st.t.logpdf(t, df))
     ll = np.where(np.isfinite(ll), ll, -np.inf)
     logprior = _st.cauchy.logpdf(delta, scale=r)
-    bf10 = float(_bayes_trapz(np.exp(ll + logprior - ll0), delta))
+    _L = ll + logprior - ll0
+    _M = float(np.max(_L))
+    with np.errstate(over='ignore'):
+        bf10 = float(np.exp(_M) * _bayes_trapz(np.exp(_L - _M), delta))   # log-scale scaling: no overflow for very large t
     post = np.exp(ll + logprior - np.max(ll + logprior))
     out = _bayes_grid_summary(delta, post)
     out.update({'bf10': bf10, 'bf01': 1.0 / bf10 if bf10 > 0 else np.inf, 'r': r})
@@ -1831,7 +2925,7 @@ def _bayes_t(t, n_eff, df, r=0.707):
 def _bayes_fmt_bf(x):
     """Bayes factors: fixed decimals in a readable range, scientific notation otherwise."""
     if x is None or not np.isfinite(x):
-        return "\u221e" if (x is not None and np.isposinf(x)) else "\u2014"
+        return "> 1e308" if (x is not None and np.isposinf(x)) else "\u2014"
     if x >= 1e5 or x < 0.001:
         return f"{x:.2e}"
     if x >= 1000:
@@ -1841,6 +2935,8 @@ def _bayes_fmt_bf(x):
 
 def _bayes_narrative(bf10):
     """Plain-language statement of the evidence, expressed on the favoured hypothesis' scale."""
+    if bf10 is not None and np.isposinf(bf10):
+        return "The data are overwhelmingly more likely under H\u2081 than under H\u2080 (BF\u2081\u2080 > 1e308)."
     if bf10 is None or not np.isfinite(bf10) or bf10 <= 0:
         return ""
     if bf10 >= 1:
@@ -2232,6 +3328,737 @@ def _sna_draw_bridge_charts(G, bridge_strength, bridge_bet, is_dark_mode, make_z
 
     fig.tight_layout(rect=[0, 0, 1, 0.95], h_pad=1.2, w_pad=2.0)
     return make_zoomable_chart(fig)
+
+
+
+def _lilliefors_norm(x):
+    """Lilliefors (Kolmogorov-Smirnov) normality test; D and p identical to R's nortest::lillie.test
+    (Dallal & Wilkinson, 1986 approximation, which Monte-Carlo checks show is accurate to ~0.005 for n >= 5)."""
+    x = np.sort(np.asarray(x, dtype=float)[np.isfinite(np.asarray(x, dtype=float))])
+    n = len(x)
+    if n < 5:
+        raise ValueError("sample size must be greater than 4")
+    p = stats.norm.cdf((x - x.mean()) / x.std(ddof=1))
+    i = np.arange(1, n + 1)
+    K = float(max(np.max(i / n - p), np.max(p - (i - 1) / n)))
+    if n <= 100:
+        Kd, nd = K, n
+    else:
+        Kd, nd = K * (n / 100.0) ** 0.49, 100
+    pv = np.exp(-7.01256 * Kd ** 2 * (nd + 2.78019) + 2.99587 * Kd * np.sqrt(nd + 2.78019) - 0.122119
+                + 0.974598 / np.sqrt(nd) + 1.67997 / nd)
+    if pv > 0.1:
+        KK = (np.sqrt(n) - 0.01 + 0.85 / np.sqrt(n)) * K
+        if KK <= 0.302:
+            pv = 1.0
+        elif KK <= 0.5:
+            pv = 2.76773 - 19.828315 * KK + 80.709644 * KK ** 2 - 138.55152 * KK ** 3 + 81.218052 * KK ** 4
+        elif KK <= 0.9:
+            pv = -4.901232 + 40.662806 * KK - 97.490286 * KK ** 2 + 94.029866 * KK ** 3 - 32.355711 * KK ** 4
+        elif KK <= 1.31:
+            pv = 6.198765 - 19.558097 * KK + 23.186922 * KK ** 2 - 12.234627 * KK ** 3 + 2.423045 * KK ** 4
+        else:
+            pv = 0.0
+    return K, float(pv)
+
+
+
+def _r_wilcox_two_sample(x, y):
+    """Mann-Whitney U test as R's wilcox.test(x, y): exact p when both n < 50 and there are no ties,
+    otherwise the normal approximation with tie and continuity corrections. Returns (U, p)."""
+    x = np.asarray(x, dtype=float); y = np.asarray(y, dtype=float)
+    ties = len(np.unique(np.concatenate([x, y]))) < len(x) + len(y)
+    exact = (len(x) < 50 and len(y) < 50 and not ties)
+    try:
+        r = stats.mannwhitneyu(x, y, alternative='two-sided', method='exact' if exact else 'asymptotic', use_continuity=True)
+    except TypeError:
+        r = stats.mannwhitneyu(x, y, alternative='two-sided', use_continuity=True)
+    return float(r.statistic), float(r.pvalue)
+
+
+def _r_wilcox_paired(x, y):
+    """Wilcoxon signed-rank test as R's wilcox.test(x, y, paired = TRUE): zero differences dropped, exact p when n < 50
+    and there are no ties/zeros, otherwise the normal approximation WITH continuity correction. Returns (V, p)."""
+    d = np.asarray(x, dtype=float) - np.asarray(y, dtype=float)
+    nz = d[d != 0]
+    ties = len(np.unique(np.abs(nz))) < len(nz)
+    exact = (len(nz) < 50 and len(nz) == len(d) and not ties)
+    try:
+        r = stats.wilcoxon(d, alternative='two-sided', zero_method='wilcox', correction=True,
+                           method='exact' if exact else 'approx')
+    except TypeError:
+        r = stats.wilcoxon(d, alternative='two-sided', zero_method='wilcox', correction=True,
+                           mode='exact' if exact else 'approx')
+    # R reports V = sum of the ranks of the POSITIVE differences (scipy returns the smaller of the two rank sums)
+    nzd = d[d != 0]
+    V = float(stats.rankdata(np.abs(nzd))[nzd > 0].sum()) if len(nzd) else 0.0
+    return V, float(r.pvalue)
+
+
+def _signed_rank_rb(x, y):
+    """Matched-pairs rank-biserial correlation (Kerby, 2014): (T+ - T-) / (T+ + T-), zero differences dropped."""
+    d = np.asarray(x, dtype=float) - np.asarray(y, dtype=float)
+    d = d[d != 0]
+    if len(d) == 0:
+        return 0.0
+    rk = stats.rankdata(np.abs(d))
+    tp, tm = rk[d > 0].sum(), rk[d < 0].sum()
+    return float((tp - tm) / (tp + tm))
+
+
+def _d_ci_nct(d, n_eff_ncp_factor, df, level=0.95):
+    """Confidence interval for a standardised mean difference by inverting the non-central t distribution
+    (as R's effectsize::cohens_d / hedges_g). ncp = d * n_eff_ncp_factor, t = ncp."""
+    from scipy.optimize import brentq
+    t = d * n_eff_ncp_factor
+    a = (1 - level) / 2
+    f_lo = lambda nc: stats.nct.cdf(t, df, nc) - (1 - a)
+    f_hi = lambda nc: stats.nct.cdf(t, df, nc) - a
+    for span in (6.0, 10.0, 20.0):
+        try:
+            lo = brentq(f_lo, t - span, t + span)
+            hi = brentq(f_hi, t - span, t + span)
+            break
+        except Exception:
+            lo = hi = np.nan
+    if not (np.isfinite(lo) and np.isfinite(hi)):
+        return np.nan, np.nan
+    return lo / n_eff_ncp_factor, hi / n_eff_ncp_factor
+
+
+
+def _welch_anova(groups):
+    """Welch's heteroscedastic one-way ANOVA, identical to R's oneway.test(var.equal = FALSE). Returns F, df1, df2, p."""
+    g = [np.asarray(x, dtype=float) for x in groups]
+    k = len(g)
+    n = np.array([len(x) for x in g], dtype=float)
+    m = np.array([x.mean() for x in g])
+    v = np.array([x.var(ddof=1) for x in g])
+    wgt = n / v
+    sw = wgt.sum()
+    mw = (wgt * m).sum() / sw
+    tmp = (((1 - wgt / sw) ** 2) / (n - 1)).sum() / (k ** 2 - 1)
+    F = (wgt * (m - mw) ** 2).sum() / ((k - 1) * (1 + 2 * (k - 2) * tmp))
+    df2 = 1.0 / (3 * tmp)
+    return float(F), k - 1, float(df2), float(stats.f.sf(F, k - 1, df2))
+
+
+def _sorted_levels(values):
+    try:
+        return sorted(pd.unique(values))
+    except TypeError:
+        return sorted(pd.unique(values), key=lambda v: str(v))
+
+
+def _tukey_hsd(y, groups, level=0.95):
+    """Tukey HSD for all pairs of a one-way layout, identical to R's TukeyHSD(aov(y ~ g)) (Tukey-Kramer for unequal n).
+    Full precision (statsmodels' summary table is rounded to 4 decimals). diff = mean(group2) - mean(group1)."""
+    import itertools
+    y = np.asarray(y, dtype=float); g = np.asarray(groups)
+    lev = _sorted_levels(g)
+    k = len(lev); N = len(y)
+    means = {l: y[g == l].mean() for l in lev}
+    ns = {l: int((g == l).sum()) for l in lev}
+    dfe = N - k
+    mse = sum(((y[g == l] - means[l]) ** 2).sum() for l in lev) / dfe
+    qcrit = stats.studentized_range.ppf(level, k, dfe)
+    out = []
+    for a, b in itertools.combinations(lev, 2):
+        diff = means[b] - means[a]
+        se = np.sqrt(mse / 2.0 * (1.0 / ns[a] + 1.0 / ns[b]))
+        q = abs(diff) / se
+        p = float(stats.studentized_range.sf(q, k, dfe))
+        out.append({'group1': a, 'group2': b, 'diff': float(diff), 'se': float(se * np.sqrt(2)), 't': float(diff / (se * np.sqrt(2))),
+                    'p': min(p, 1.0), 'lo': float(diff - qcrit * se), 'hi': float(diff + qcrit * se), 'df': dfe})
+    return out
+
+
+def _games_howell(y, groups, level=0.95):
+    """Games-Howell pairwise comparisons (unequal variances): Welch SE and Welch-Satterthwaite df per pair, p-values and CIs from
+    the studentized range distribution (as rstatix::games_howell_test / PMCMRplus). diff = mean(group2) - mean(group1).
+    Hedges' g uses the pooled SD of the two groups."""
+    import itertools
+    y = np.asarray(y, dtype=float); g = np.asarray(groups)
+    lev = _sorted_levels(g)
+    k = len(lev)
+    out = []
+    for a, b in itertools.combinations(lev, 2):
+        xa, xb = y[g == a], y[g == b]
+        na, nb = len(xa), len(xb)
+        va, vb = xa.var(ddof=1) / na, xb.var(ddof=1) / nb
+        diff = xb.mean() - xa.mean()
+        se = np.sqrt(va + vb)
+        df = (va + vb) ** 2 / (va ** 2 / (na - 1) + vb ** 2 / (nb - 1))
+        t = diff / se
+        p = float(stats.studentized_range.sf(abs(t) * np.sqrt(2), k, df))
+        qc = stats.studentized_range.ppf(level, k, df) / np.sqrt(2)
+        sp = np.sqrt(((na - 1) * xa.var(ddof=1) + (nb - 1) * xb.var(ddof=1)) / (na + nb - 2))
+        gH = (diff / sp) * (1 - 3 / (4 * (na + nb) - 9)) if sp > 0 else np.nan
+        out.append({'group1': a, 'group2': b, 'diff': float(diff), 'se': float(se), 't': float(t), 'df': float(df),
+                    'p': min(p, 1.0), 'lo': float(diff - qc * se), 'hi': float(diff + qc * se), 'hedges_g': float(gH)})
+    return out
+
+
+def _emm_means(model, data, factor, factors, covs, level=0.95):
+    """Estimated marginal (adjusted) means of `factor` as R's emmeans(model, ~factor): covariates at their means, other factors
+    averaged with equal weights. Returns list of dicts (level, emmean, se, lo, hi)."""
+    import itertools
+    from patsy import dmatrix
+    rhs = model.model.formula.split('~', 1)[1]
+    lv = {f: _sorted_levels(data[f]) for f in factors}
+    others = [f for f in factors if f != factor]
+    cm = {c: float(data[c].mean()) for c in covs}
+    cols_needed = list(factors) + list(covs)
+    V = np.asarray(model.cov_params()); beta = np.asarray(model.params)
+    tc = stats.t.ppf(0.5 + level / 2, model.df_resid)
+    out = []
+    for l in lv[factor]:
+        rows = []
+        for combo in itertools.product(*[lv[o] for o in others]):
+            r = {factor: l}; r.update(dict(zip(others, combo))); r.update(cm); rows.append(r)
+        newdf = pd.DataFrame(rows)
+        stacked = pd.concat([data[cols_needed], newdf[cols_needed]], ignore_index=True)
+        X = np.asarray(dmatrix(rhs, stacked, return_type='dataframe'))[len(data):]
+        L = X.mean(axis=0)
+        est = float(L @ beta); se = float(np.sqrt(L @ V @ L))
+        out.append({'level': l, 'emmean': est, 'se': se, 'lo': est - tc * se, 'hi': est + tc * se})
+    return out
+
+
+def _emm_pairwise_tukey(model, data, factor, factors, covs):
+    """Model-based pairwise comparisons of the marginal (adjusted) means of `factor`, Tukey-adjusted, equivalent to
+    R's emmeans(model, ~factor) |> pairs(): covariates held at their means, other factors averaged with equal weights,
+    model MSE and residual df. Returns a list of dicts with group1, group2, diff (group2 - group1), se, t, p, lo, hi."""
+    import itertools
+    from patsy import dmatrix
+    rhs = model.model.formula.split('~', 1)[1]
+    lv = {f: sorted(data[f].unique()) for f in factors}
+    others = [f for f in factors if f != factor]
+    cm = {c: float(data[c].mean()) for c in covs}
+    L = {}
+    cols_needed = list(factors) + list(covs)
+    for l in lv[factor]:
+        rows = []
+        for combo in itertools.product(*[lv[o] for o in others]):
+            r = {factor: l}
+            r.update(dict(zip(others, combo)))
+            r.update(cm)
+            rows.append(r)
+        newdf = pd.DataFrame(rows)
+        stacked = pd.concat([data[cols_needed], newdf[cols_needed]], ignore_index=True)
+        X = np.asarray(dmatrix(rhs, stacked, return_type='dataframe'))[len(data):]
+        L[l] = X.mean(axis=0)
+    V = np.asarray(model.cov_params())
+    beta = np.asarray(model.params)
+    k, dfr = len(lv[factor]), float(model.df_resid)
+    qcrit = stats.studentized_range.ppf(0.95, k, dfr)
+    out = []
+    for a, b in itertools.combinations(lv[factor], 2):
+        c = L[b] - L[a]
+        diff = float(c @ beta)
+        se = float(np.sqrt(c @ V @ c))
+        t = diff / se
+        p = float(stats.studentized_range.sf(abs(t) * np.sqrt(2), k, dfr))
+        out.append({'group1': a, 'group2': b, 'diff': diff, 'se': se, 't': t, 'p': p,
+                    'lo': diff - qcrit / np.sqrt(2) * se, 'hi': diff + qcrit / np.sqrt(2) * se})
+    return out
+
+
+
+def _glmnet_std(X, y):
+    """Centre y and standardise the columns of X with the population SD (ddof = 0), as glmnet does."""
+    X = np.asarray(X, dtype=float); y = np.asarray(y, dtype=float)
+    mx, sx = X.mean(axis=0), X.std(axis=0, ddof=0)
+    sx = np.where(sx > 0, sx, 1.0)
+    return (X - mx) / sx, y - y.mean(), mx, sx, y.mean()
+
+
+def _glmnet_beta(Xs, yc, lam, alpha, beta0=None, tol=1e-12, maxit=100000):
+    """Coefficients (standardised scale) minimising 1/(2n)||y - Xb||^2 + lam*(alpha*||b||_1 + (1-alpha)/2*||b||^2),
+    i.e. glmnet's gaussian objective (alpha = 1 lasso, alpha = 0 ridge)."""
+    n, p = Xs.shape
+    sy = float(yc.std(ddof=0)) or 1.0
+    l2 = lam * (1 - alpha) / sy          # glmnet standardises y internally, which rescales the L2 part of the penalty by 1/sd(y)
+    if alpha == 0:
+        return np.linalg.solve(Xs.T @ Xs / n + l2 * np.eye(p), Xs.T @ yc / n)
+    b = np.zeros(p) if beta0 is None else beta0.copy()
+    r = yc - Xs @ b
+    for _ in range(maxit):
+        dmax = 0.0
+        for j in range(p):
+            rho = Xs[:, j] @ r / n + b[j]
+            bj = np.sign(rho) * max(abs(rho) - lam * alpha, 0.0) / (1.0 + l2)
+            if bj != b[j]:
+                r -= Xs[:, j] * (bj - b[j])
+                dmax = max(dmax, abs(bj - b[j]))
+                b[j] = bj
+        if dmax < tol:
+            break
+    return b
+
+
+def _glmnet_cv(X, y, alpha, nfolds=10, nlam=100, seed=12345):
+    """cv.glmnet-equivalent: lambda grid (log-spaced from lambda_max down by 1e-4 for n > p), k-fold CV on the mean
+    squared error, returns lambda.min and lambda.1se together with the grid and CV curves."""
+    X = np.asarray(X, dtype=float); y = np.asarray(y, dtype=float)
+    n, p = X.shape
+    Xs, yc, mx, sx, my = _glmnet_std(X, y)
+    amax = max(alpha, 1e-3)
+    lam_max = np.max(np.abs(Xs.T @ yc / n)) / amax
+    lams = np.exp(np.linspace(np.log(lam_max), np.log(lam_max * (1e-4 if n > p else 1e-2)), nlam))
+    rng = np.random.default_rng(seed)
+    fold = rng.permutation(np.arange(n) % nfolds)
+    err = np.zeros((nfolds, nlam))
+    for k in range(nfolds):
+        tr, te = fold != k, fold == k
+        Xt, yt, mt, st, ymt = _glmnet_std(X[tr], y[tr])
+        Xte = (X[te] - mt) / st
+        b = None
+        for li, lam in enumerate(lams):
+            b = _glmnet_beta(Xt, yt, lam, alpha, beta0=b)
+            pred = Xte @ b + ymt
+            err[k, li] = np.mean((y[te] - pred) ** 2)
+    cvm = err.mean(axis=0)
+    cvse = err.std(axis=0, ddof=1) / np.sqrt(nfolds)
+    imin = int(np.argmin(cvm))
+    ok = np.where(cvm <= cvm[imin] + cvse[imin])[0]
+    i1se = int(ok[0])                                   # largest lambda within 1 SE of the minimum
+    return {'lams': lams, 'cvm': cvm, 'cvse': cvse, 'lam_min': float(lams[imin]), 'lam_1se': float(lams[i1se]),
+            'imin': imin, 'i1se': i1se}
+
+
+
+def _jzs_bf_lm(R2, n, p, r=0.35355339059327373):
+    """Exact JZS Bayes factor (BF10) of a linear model with p predictors versus the intercept-only model
+    (Liang et al., 2008: Zellner-Siow mixture of g-priors, g ~ InvGamma(1/2, n r^2 / 2)); equals
+    BayesFactor::lmBF(rscaleCont = r). Default r = sqrt(2)/4 (BayesFactor 'medium')."""
+    from scipy import integrate, special
+    if p <= 0:
+        return 1.0
+    a = n * r ** 2 / 2.0
+
+    def f(lg):
+        g = np.exp(lg)
+        lb = 0.5 * (n - 1 - p) * np.log1p(g) - 0.5 * (n - 1) * np.log1p((1 - R2) * g)
+        lp = 0.5 * np.log(a) - special.gammaln(0.5) - 1.5 * lg - a / g
+        return np.exp(lb + lp + lg)
+    return float(integrate.quad(f, -40, 40, limit=500)[0])
+
+
+def _jzs_bf_anova(groups, y, r=0.5):
+    """Exact JZS Bayes factor for a one-way fixed-effects ANOVA (Rouder, Morey, Speckman & Province, 2012);
+    equals BayesFactor::anovaBF(rscaleFixed = r), default r = 1/2 ('medium')."""
+    from scipy import integrate, special
+    y = np.asarray(y, dtype=float)
+    lev = sorted(set(groups))
+    X = np.column_stack([(np.asarray(groups) == l).astype(float) for l in lev])
+    X = X - X.mean(axis=0)
+    yc = y - y.mean()
+    n = len(y)
+    d, V = np.linalg.eigh(X.T @ X)
+    d = np.clip(d, 0, None)
+    w = (V.T @ (X.T @ yc)) ** 2
+    yy = float(yc @ yc)
+
+    def f(lg):
+        g = np.exp(lg)
+        lb = -0.5 * np.sum(np.log1p(g * d)) + 0.5 * (n - 1) * (np.log(yy) - np.log(yy - np.sum(g * w / (1 + g * d))))
+        lp = 0.5 * np.log(r ** 2 / 2) - special.gammaln(0.5) - 1.5 * lg - r ** 2 / (2 * g)
+        return np.exp(lb + lp + lg)
+    return float(integrate.quad(f, -40, 40, limit=500, points=[-5, 0, 5])[0])
+
+
+
+def _pava_increasing(y, w):
+    """Weighted pool-adjacent-violators: least-squares monotone (non-decreasing) fit of y with weights w."""
+    y = [float(v) for v in y]; w = [float(v) for v in w]
+    vals, wts, cnt = [], [], []
+    for yi, wi in zip(y, w):
+        vals.append(yi); wts.append(wi); cnt.append(1)
+        while len(vals) > 1 and vals[-2] > vals[-1]:
+            tw = wts[-2] + wts[-1]
+            vals[-2] = (vals[-2] * wts[-2] + vals[-1] * wts[-1]) / tw
+            wts[-2] = tw; cnt[-2] += cnt[-1]
+            vals.pop(); wts.pop(); cnt.pop()
+    out = []
+    for v, c in zip(vals, cnt):
+        out.extend([v] * c)
+    return np.array(out)
+
+
+def _catpca(data, levels, k, maxit=2000, tol=1e-10):
+    """Categorical PCA by optimal scaling (PRINCALS; Gifi, 1990; Meulman, Van der Kooij & Heiser, 2004).
+
+    data   : DataFrame (complete cases), levels: dict column -> 'Numeric' | 'Ordinal' | 'Nominal'
+    Each variable is replaced by a standardised quantification (numeric: the standardised data themselves; ordinal: monotone in the
+    category order; nominal: free) so that the first k principal components of the quantified variables explain as much variance as
+    possible.  With all variables numeric this is ordinary PCA of the correlation matrix.
+    Returns dict(eigenvalues, loadings (m x k), quant (list), cats (list), freqs (list), scores (n x k), Q (n x m), iterations)."""
+    cols = list(data.columns)
+    n, m = data.shape
+    codes, cats, Gz = [], [], []
+    for c in cols:
+        col = data[c]
+        try:
+            uniq = sorted(col.unique())
+        except TypeError:
+            uniq = sorted(col.unique(), key=lambda x: str(x))
+        idx = {u: i for i, u in enumerate(uniq)}
+        codes.append(np.array([idx[v] for v in col]))
+        cats.append(uniq)
+    def standardise(v):
+        v = v - v.mean()
+        sd = np.sqrt(np.mean(v ** 2))
+        return v / sd if sd > 0 else v
+    Q = np.zeros((n, m))
+    numeric_vals = {}
+    for j, c in enumerate(cols):
+        if levels[c] == 'Numeric':
+            numeric_vals[j] = standardise(data[c].to_numpy(dtype=float))
+            Q[:, j] = numeric_vals[j]
+        else:
+            Q[:, j] = standardise(codes[j].astype(float))      # start from the rank scores
+    quant = [None] * m
+    loss_old = np.inf
+    it = 0
+    for it in range(1, maxit + 1):
+        U, S, Vt = np.linalg.svd(Q / np.sqrt(n), full_matrices=False)
+        X = U[:, :k] * np.sqrt(n)                              # object scores, X'X = n I
+        A = Q.T @ X / n                                        # component loadings
+        loss = float(np.sum((Q - X @ A.T) ** 2) / (n * m))
+        for j, c in enumerate(cols):
+            if levels[c] == 'Numeric':
+                continue
+            t = X @ A[j]
+            ncat = len(cats[j])
+            cnt = np.bincount(codes[j], minlength=ncat).astype(float)
+            ym = np.bincount(codes[j], weights=t, minlength=ncat) / np.maximum(cnt, 1)
+            if levels[c] == 'Ordinal':
+                ym = _pava_increasing(ym, cnt)
+            q = ym[codes[j]]
+            if np.sqrt(np.mean((q - q.mean()) ** 2)) < 1e-12:   # degenerate (all categories pooled): keep rank scores
+                q = codes[j].astype(float)
+            Q[:, j] = standardise(q)
+        if abs(loss_old - loss) < tol:
+            break
+        loss_old = loss
+    R = Q.T @ Q / n
+    w, V = np.linalg.eigh(R)
+    o = np.argsort(w)[::-1]
+    w, V = w[o], V[:, o]
+    L = V[:, :k] * np.sqrt(np.clip(w[:k], 0, None))
+    sg = np.sign(L.sum(axis=0)); sg[sg == 0] = 1.0
+    L = L * sg
+    scores = (Q @ V[:, :k]) * sg / np.sqrt(np.clip(w[:k], 1e-12, None))
+    qs, fr = [], []
+    for j, c in enumerate(cols):
+        ncat = len(cats[j])
+        cnt = np.bincount(codes[j], minlength=ncat)
+        qv = np.array([Q[codes[j] == ci, j].mean() if cnt[ci] > 0 else np.nan for ci in range(ncat)])
+        qs.append(qv); fr.append(cnt)
+    return {'eigenvalues': w, 'loadings': L, 'quant': qs, 'cats': cats, 'freqs': fr, 'scores': scores, 'Q': Q, 'iterations': it}
+
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# LATENT PROFILE ANALYSIS ENGINE (Gaussian finite mixtures; mclust covariance structures)
+#   EII spherical, equal volume      VII spherical, varying volume
+#   EEI diagonal,  equal volume/shape VVI diagonal, varying volume/shape
+#   EEE ellipsoidal, equal           VVV ellipsoidal, varying (unconstrained)
+# ══════════════════════════════════════════════════════════════════════════════
+_LPA_MODELS = ['EII', 'VII', 'EEI', 'VVI', 'EEE', 'VVV']
+_LPA_MODEL_LABELS = {
+    'EII': 'EII - spherical, equal variance',
+    'VII': 'VII - spherical, varying variance',
+    'EEI': 'EEI - diagonal, equal across classes',
+    'VVI': 'VVI - diagonal, varying across classes',
+    'EEE': 'EEE - full, equal across classes',
+    'VVV': 'VVV - full, varying across classes (unconstrained)',
+}
+
+
+def _lpa_npar(model, k, p):
+    cov = {'EII': 1, 'VII': k, 'EEI': p, 'VVI': k * p, 'EEE': p * (p + 1) // 2, 'VVV': k * p * (p + 1) // 2}[model]
+    return k * p + (k - 1) + cov
+
+
+def _lpa_mstep(Z, R, model):
+    n, p = Z.shape
+    nk = R.sum(axis=0)
+    pro = nk / n
+    mu = (R.T @ Z) / nk[:, None]
+    W = []
+    for j in range(R.shape[1]):
+        D = Z - mu[j]
+        W.append((D * R[:, j][:, None]).T @ D)
+    k = len(W)
+    if model == 'VVV':
+        sig = [W[j] / nk[j] for j in range(k)]
+    elif model == 'EEE':
+        S = sum(W) / n
+        sig = [S for _ in range(k)]
+    elif model == 'VII':
+        sig = [np.eye(p) * (np.trace(W[j]) / (p * nk[j])) for j in range(k)]
+    elif model == 'EII':
+        s2 = sum(np.trace(w) for w in W) / (p * n)
+        sig = [np.eye(p) * s2 for _ in range(k)]
+    elif model == 'VVI':
+        sig = [np.diag(np.diag(W[j]) / nk[j]) for j in range(k)]
+    elif model == 'EEI':
+        d = sum(np.diag(w) for w in W) / n
+        sig = [np.diag(d) for _ in range(k)]
+    else:
+        raise ValueError(model)
+    return pro, mu, sig
+
+
+def _lpa_estep(Z, pro, mu, sig):
+    n, p = Z.shape
+    k = len(pro)
+    logd = np.empty((n, k))
+    for j in range(k):
+        try:
+            L = np.linalg.cholesky(sig[j])
+        except np.linalg.LinAlgError:
+            return None, -np.inf
+        dev = np.linalg.solve(L, (Z - mu[j]).T)
+        logd[:, j] = -0.5 * (p * np.log(2 * np.pi) + 2 * np.log(np.diag(L)).sum() + np.sum(dev ** 2, axis=0)) + np.log(pro[j])
+    m = logd.max(axis=1, keepdims=True)
+    lse = m[:, 0] + np.log(np.exp(logd - m).sum(axis=1))
+    return np.exp(logd - lse[:, None]), float(lse.sum())
+
+
+def _lpa_em(Z, R0, model, tol=1e-10, maxit=5000):
+    """EM from a responsibility matrix R0 (as mclust::me: M-step first). Returns dict or None when the fit is singular."""
+    R = R0
+    ll_old = -np.inf
+    for it in range(1, maxit + 1):
+        if R.sum(axis=0).min() < 1e-8:
+            return None
+        pro, mu, sig = _lpa_mstep(Z, R, model)
+        R, ll = _lpa_estep(Z, pro, mu, sig)
+        if R is None or not np.isfinite(ll):
+            return None
+        if abs(ll - ll_old) < tol * (1 + abs(ll)):
+            break
+        ll_old = ll
+    return {'pro': pro, 'mu': mu, 'sig': sig, 'resp': R, 'll': ll, 'iter': it, 'converged': it < maxit}
+
+
+def _lpa_start_partitions(Z, k, n_starts, seed=0):
+    from sklearn.cluster import KMeans
+    n = Z.shape[0]
+    rng = np.random.default_rng(seed)
+    starts = []
+    try:   # hierarchical (Ward) start, in the spirit of mclust's model-based hierarchical initialisation
+        from scipy.cluster.hierarchy import linkage, fcluster
+        lab = fcluster(linkage(Z, 'ward'), k, 'maxclust') - 1
+        if len(np.unique(lab)) == k:
+            starts.append(np.eye(k)[lab])
+    except Exception:
+        pass
+    for s in range(n_starts):
+        if s % 2 == 0:
+            lab = KMeans(k, n_init=1, init='k-means++', random_state=seed + s).fit_predict(Z)
+        else:
+            cen = Z[rng.choice(n, k, replace=False)]
+            lab = np.argmin(((Z[:, None, :] - cen[None]) ** 2).sum(axis=2), axis=1)
+        if len(np.unique(lab)) == k:
+            starts.append(np.eye(k)[lab])
+    return starts
+
+
+def _fit_lpa(Z, k, model='VVV', n_starts=40, eig_floor=1e-3, seed=0):
+    """Multi-start EM for one (model, k).  Singular or tiny classes (< p + 1 cases, or a covariance eigenvalue below
+    `eig_floor` = 0.001 on z-scored data, i.e. < 0.1% of a variable's variance) are rejected because the mixture likelihood is unbounded there.  Returns dict."""
+    Z = np.asarray(Z, dtype=float)
+    n, p = Z.shape
+    sols = []
+    for R0 in _lpa_start_partitions(Z, k, n_starts, seed):
+        f = _lpa_em(Z, R0, model)
+        if f is None:
+            continue
+        sz = np.bincount(f['resp'].argmax(axis=1), minlength=k)
+        me = min(np.linalg.eigvalsh(s).min() for s in f['sig'])
+        f['min_class'] = int(sz.min())
+        f['min_eig'] = float(me)
+        f['valid'] = bool(f['converged'] and sz.min() >= p + 1 and me >= eig_floor)
+        sols.append(f)
+    if not sols:
+        raise ValueError("The mixture model could not be fitted (all starts were singular).")
+    valid = [f for f in sols if f['valid']]
+    pool = sorted(valid if valid else sols, key=lambda f: -f['ll'])
+    best = pool[0]
+    best['n_starts'] = len(sols)
+    best['n_valid'] = len(valid)
+    best['n_replicated'] = int(sum(abs(f['ll'] - best['ll']) < 1e-4 for f in pool))
+    best['degenerate_fallback'] = not valid
+    best['model'] = model
+    best['k'] = k
+    npar = _lpa_npar(model, k, p)
+    best['npar'] = npar
+    best['aic'] = -2 * best['ll'] + 2 * npar
+    best['bic'] = -2 * best['ll'] + npar * np.log(n)
+    best['abic'] = -2 * best['ll'] + npar * np.log((n + 2) / 24.0)
+    R = best['resp']
+    best['entropy'] = float(1 - np.sum(-R * np.log(R + 1e-12)) / (n * np.log(k))) if k > 1 else 1.0
+    best['labels'] = R.argmax(axis=1)
+    return best
+
+
+def _ets_aan_recursion(y, alpha, beta, l0, b0):
+    n = len(y)
+    l, b = l0, b0
+    e = np.empty(n)
+    for i in range(n):
+        f = l + b
+        e[i] = y[i] - f
+        l = f + alpha * e[i]
+        b = b + beta * e[i]
+    return e, l, b
+
+
+def _ets_aan_fit(y, lo=1e-4, hi=0.9999):
+    """Holt's linear trend as the innovations state-space model ETS(A,A,N) (Hyndman et al., 2008), estimated by exact maximum
+    likelihood, i.e. by minimising the sum of squared one-step errors under the 'usual' admissible region used by R's
+    forecast::ets (lo <= beta <= alpha <= hi).  For given (alpha, beta) the errors are linear in the initial level and trend, so
+    these are profiled out by least squares; (alpha, beta) are found by a fine grid search followed by local refinement from the
+    best grid points, which avoids the local optima / premature stops of the generic optimisers."""
+    from scipy.optimize import minimize
+    y = np.asarray(y, dtype=float)
+    n = len(y)
+
+    def profile(ab):
+        a, b = float(ab[0]), float(ab[1])
+        e0, _, _ = _ets_aan_recursion(y, a, b, 0.0, 0.0)
+        g1, _, _ = _ets_aan_recursion(np.zeros(n), a, b, 1.0, 0.0)
+        g2, _, _ = _ets_aan_recursion(np.zeros(n), a, b, 0.0, 1.0)
+        G = np.column_stack([g1, g2])                       # e = e0 + G [l0, b0]'   (G holds minus the effect of the states)
+        st, *_ = np.linalg.lstsq(G, -e0, rcond=None)
+        e = e0 + G @ st
+        return float(e @ e), st
+
+    def obj(ab):
+        a, b = ab
+        if a < lo or a > hi or b < lo or b > a:
+            return 1e18
+        return profile(ab)[0]
+
+    ga = np.unique(np.concatenate([np.linspace(lo, hi, 25), [0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 0.9]]))
+    cands = []
+    for a in ga:
+        for b in np.unique(np.concatenate([[lo], np.linspace(lo, a, 12), [a]])):
+            if lo <= b <= a:
+                cands.append((obj((a, b)), a, b))
+    cands.sort()
+    best = None
+    for _s, a, b in cands[:8]:
+        res = minimize(obj, [a, b], method='Nelder-Mead', options={'xatol': 1e-10, 'fatol': 1e-12, 'maxiter': 4000})
+        x = np.clip(res.x, [lo, lo], [hi, hi]); x[1] = min(x[1], x[0])
+        v = obj(x)
+        if best is None or v < best[0]:
+            best = (v, x)
+        if _s < best[0]:
+            best = (_s, np.array([a, b]))
+    sse, st = profile(best[1])
+    a, b = float(best[1][0]), float(best[1][1])
+    e, lN, bN = _ets_aan_recursion(y, a, b, float(st[0]), float(st[1]))
+    ll = -0.5 * n * (np.log(2 * np.pi * sse / n) + 1.0)
+    k = 5                                                    # alpha, beta, l0, b0, sigma^2
+    return {'alpha': a, 'beta': b, 'l0': float(st[0]), 'b0': float(st[1]), 'sse': float(sse), 'resid': e, 'fitted': y - e,
+            'level': lN, 'trend': bN, 'llf': float(ll), 'aic': float(-2 * ll + 2 * k),
+            'aicc': float(-2 * ll + 2 * k + 2 * k * (k + 1) / (n - k - 1)), 'bic': float(-2 * ll + k * np.log(n))}
+
+
+def _q(name):
+    """Quote a column name for use inside a patsy/statsmodels formula, so names with dots, spaces, hyphens, accents or a
+    leading digit (e.g. 'Sepal.Length', 'Self-esteem', 'Age (years)') work."""
+    return 'Q("' + str(name).replace('\\', '\\\\').replace('"', '\\"') + '")'
+
+
+def _clean_term(label):
+    """Turn a patsy term label such as 'C(Q("grp"), Sum):Q("age")' into a readable one: 'grp x age'."""
+    t = str(label)
+    t = re.sub(r'C\(Q\("((?:[^"\\]|\\.)*)"\)(?:, ?Sum)?\)', r'\1', t)
+    t = re.sub(r'Q\("((?:[^"\\]|\\.)*)"\)', r'\1', t)
+    t = re.sub(r'C\(([^,)]+)(?:, ?Sum)?\)', r'\1', t)
+    return t.replace(':', ' \u00d7 ')
+
+
+def _assert_variation(data, cols, min_n=3, what="the analysis"):
+    """Raise a ValueError with a clear, actionable message when the analysis data cannot support the requested model:
+    no complete cases, too few cases, or a numeric variable with no variation (all values identical)."""
+    cols = [c for c in cols if c in data.columns]
+    n = len(data)
+    if n == 0:
+        raise ValueError("No complete cases: every row has a missing value on at least one of the selected variables.")
+    if n < min_n:
+        raise ValueError(f"{what[:1].upper() + what[1:]} needs at least {min_n} complete cases; only {n} are available.")
+    const = [c for c in cols if pd.api.types.is_numeric_dtype(data[c]) and data[c].nunique(dropna=True) < 2]
+    if const:
+        raise ValueError(f"The variable(s) {', '.join(map(str, const))} have no variation (every analysed value is identical), "
+                         f"so {what} cannot be estimated. Remove them from the selection.")
+
+
+
+def _t_power(ncp, df, alpha=0.05, two_sided=True):
+    """Power of a t test with non-centrality ncp and df (as G*Power / pwr::pwr.t.test): P(T > t_crit) [+ P(T < -t_crit)].
+    The non-central t tails are evaluated separately; a tail that the special function cannot evaluate (NaN for extreme ncp
+    in some scipy versions) is replaced by its limit (an upper tail far beyond the critical value is 1, the opposite tail 0),
+    so the power curve is always finite and monotone."""
+    ncp = float(abs(ncp)); df = float(df)
+    if not (df > 0) or not np.isfinite(ncp):
+        return float('nan')
+    c = stats.t.ppf(1 - alpha / (2 if two_sided else 1), df)
+    with np.errstate(all='ignore'):
+        try:
+            up = float(stats.nct.sf(c, df, ncp))
+        except Exception:
+            up = float('nan')
+        if not np.isfinite(up):
+            up = 1.0 if ncp > c else float(stats.norm.sf(c - ncp))
+        lo = 0.0
+        if two_sided:
+            try:
+                lo = float(stats.nct.cdf(-c, df, ncp))
+            except Exception:
+                lo = float('nan')
+            if not np.isfinite(lo):
+                lo = 0.0
+    return float(min(max(up + lo, 0.0), 1.0))
+
+
+def _corr_power_exact(rho, n, alpha=0.05, two_sided=True):
+    """Exact power of the test of H0: rho = 0 for a bivariate-normal sample of size n (the 'exact' method of G*Power).
+    Uses the exact sampling density of r (Hotelling, 1953; Fisher, 1915) and the critical r implied by the t test."""
+    from scipy import integrate, special
+    n = float(n)
+    if n < 4 or abs(rho) >= 1:
+        return float('nan')
+    dfree = n - 2
+    tcrit = stats.t.ppf(1 - alpha / (2 if two_sided else 1), dfree)
+    rc = tcrit / np.sqrt(tcrit ** 2 + dfree)
+    logc = np.log(n - 2) + special.gammaln(n - 1) - 0.5 * np.log(2 * np.pi) - special.gammaln(n - 0.5)
+
+    def dens(r):
+        return np.exp(logc + (n - 1) / 2 * np.log1p(-rho ** 2) + (n - 4) / 2 * np.log1p(-r ** 2)
+                      - (n - 1.5) * np.log1p(-rho * r)) * special.hyp2f1(0.5, 0.5, n - 0.5, (1 + rho * r) / 2)
+    if rho >= 0:
+        p = integrate.quad(dens, rc, 1, limit=200)[0]
+        if two_sided:
+            p += integrate.quad(dens, -1, -rc, limit=200)[0]
+    else:
+        p = integrate.quad(dens, -1, -rc, limit=200)[0]
+        if two_sided:
+            p += integrate.quad(dens, rc, 1, limit=200)[0]
+    p = float(min(max(p, 0.0), 1.0))
+    # The integral is numerically unstable as |rho| -> 1 (power is then ~1 anyway): fall back to the Fisher-z approximation there
+    zr = np.arctanh(min(abs(rho), 0.999999)) * np.sqrt(max(n - 3, 1.0))
+    zc = stats.norm.ppf(1 - alpha / (2 if two_sided else 1))
+    pf = float(1 - stats.norm.cdf(zc - zr) + (stats.norm.cdf(-zc - zr) if two_sided else 0.0))
+    if abs(rho) >= 0.95 or not np.isfinite(p) or abs(p - pf) > 0.10:
+        return min(pf, 1.0)
+    return p
 
 
 class PsyStat(QMainWindow):
@@ -2727,7 +4554,8 @@ class PsyStat(QMainWindow):
             return np.nan, f"SRMR Engine Error: {str(e)}"
 
     def generate_sem_html_report(self, model, stats, ins, std_ins, num_obs, data_df=None, estimator_label=None,
-                                 metric_raw=False, robust_info=None, fit_unavailable=False, std_all_df=None, std_lv_df=None):
+                                 metric_raw=False, robust_info=None, fit_unavailable=False, std_all_df=None, std_lv_df=None,
+                                 fit_info=None):
         # ── calc_stats returns a DataFrame with one row (index='Value')
         # and named columns: DoF, chi2, chi2 p-value, CFI, TLI, RMSEA, AIC, BIC …
         # Access via stats[col].values[0] or stats.loc['Value', col]
@@ -2766,7 +4594,7 @@ class PsyStat(QMainWindow):
         srmr = get_val(['SRMR', 'srmr'])
         if not pd.isna(cfi):
             cfi = min(cfi, 1.0)      # CFI is bounded at 1 (lavaan convention)
-        if pd.isna(srmr) and not fit_unavailable:
+        if pd.isna(srmr) and not fit_unavailable and fit_info is None:
             _srmr_df = data_df if data_df is not None else self.df.select_dtypes(include=[np.number])
             srmr, _ = self.calculate_srmr(model, _srmr_df.dropna())
 
@@ -2785,60 +4613,76 @@ class PsyStat(QMainWindow):
                     f"<td style='color:{col};font-weight:bold;'>{icon} {note}</td></tr>")
 
         out = self.get_apa_css() + self.apa_banner()
-        out += "<h2>Model Information</h2><table class='apa'><tr><th>Property</th><th>Value</th></tr>"
-        _est_lbl = estimator_label or "Maximum Likelihood (ML)"
-        out += f"<tr><td>Estimator</td><td>{_est_lbl}{'' if metric_raw else ' on z-scored data'}</td></tr>"
-        out += f"<tr><td>Data metric</td><td>{'Raw data - unstandardised estimates in the original scale of the instrument' if metric_raw else 'z-scored data - unstandardised estimates equal Std.all'}</td></tr>"
-        if robust_info is not None:
-            out += "<tr><td>Standard errors</td><td>Robust Huber-White sandwich (MLR)</td></tr>"
-            out += (f"<tr><td>Test statistic</td><td>Satorra-Bentler scaled &chi;&sup2; "
-                    f"(scaling factor c = {robust_info['c']:.3f}; unscaled &chi;&sup2; = {robust_info['T']:.3f})</td></tr>")
-        out += f"<tr><td>Optimization</td><td>{opt_method}</td></tr>"
-        out += f"<tr><td>Observations</td><td>{num_obs}</td></tr>"
-        out += f"<tr><td>Free Parameters</td><td>{len(ins)}</td></tr>"
-        out += "</table>"
+        # Heywood case check: negative (or zero) variance estimates make the solution inadmissible (lavaan warns likewise)
+        try:
+            _vrows = ins[(ins['op'] == '~~') & (ins['lval'] == ins['rval'])]
+            _neg = [str(r['lval']) for _, r in _vrows.iterrows() if pd.notna(r['Estimate']) and float(r['Estimate']) <= 0]
+            if _neg:
+                out += ("<div style='background:#FDF4F4;border-left:4px solid #B85450;padding:10px 14px;margin:10px 0;"
+                        "font-size:13px;color:#7F1D1D;'><b>⚠ Inadmissible solution (Heywood case):</b> the estimated variance of "
+                        f"<b>{', '.join(_neg)}</b> is zero or negative. Standardised estimates involving "
+                        f"{'this variable' if len(_neg) == 1 else 'these variables'} are undefined (shown as –), and the solution "
+                        "should not be interpreted as is. Common remedies: check the model specification, fix the variance to a small "
+                        "positive value or 0 (e.g. a fixed slope in a growth model), or collect more data.</div>")
+        except Exception:
+            pass
+        if fit_info is not None:
+            out += self._cfa_fit_html(fit_info, metric_raw, estimator_label, num_obs)
+        else:
+            out += "<h2>Model Information</h2><table class='apa'><tr><th>Property</th><th>Value</th></tr>"
+            _est_lbl = estimator_label or "Maximum Likelihood (ML)"
+            out += f"<tr><td>Estimator</td><td>{_est_lbl}{'' if metric_raw else ' on z-scored data'}</td></tr>"
+            out += f"<tr><td>Data metric</td><td>{'Raw data - unstandardised estimates in the original scale of the instrument' if metric_raw else 'z-scored data - variables standardised before fitting (Std.lv / Std.all unchanged)'}</td></tr>"
+            if robust_info is not None:
+                out += "<tr><td>Standard errors</td><td>Robust Huber-White sandwich (MLR)</td></tr>"
+                out += (f"<tr><td>Test statistic</td><td>Satorra-Bentler scaled &chi;&sup2; "
+                        f"(scaling factor c = {robust_info['c']:.3f}; unscaled &chi;&sup2; = {robust_info['T']:.3f})</td></tr>")
+            out += f"<tr><td>Optimization</td><td>{opt_method}</td></tr>"
+            out += f"<tr><td>Observations</td><td>{num_obs}</td></tr>"
+            out += f"<tr><td>Free Parameters</td><td>{len(ins)}</td></tr>"
+            out += "</table>"
 
-        # ── Fit Indices ────────────────────────────────────────────────────────
-        out += ("<h2>Model Fit Indices</h2>"
-                "<table class='apa'><tr><th>Index</th><th>Value</th><th>Benchmark (Hu & Bentler, 1999)</th></tr>")
-        # χ² — should be NON-significant for good fit
-        if fit_unavailable:
-            out += ("<tr><td colspan='3' style='text-align:left;color:#B45309;'><b>Global fit indices (&chi;&sup2;, CFI, TLI, RMSEA, SRMR) "
-                    "are not reported for FIML estimates in this engine.</b> Re-run with listwise deletion to obtain them.</td></tr>")
-        _sfx = " (scaled)" if robust_info is not None else ""
-        if not pd.isna(chi2) and not pd.isna(pval):
-            chi2_flag = '✅ p &gt; .05 (good fit)' if pval > .05 else '⚠  p &lt; .05 (sensitive to large N)'
-            chi2_col  = '#334155' if pval > .05 else '#C89A4A'
-            out += (f"<tr><td><b>{'Scaled ' if robust_info is not None else ''}χ²(df = {int(dof) if not pd.isna(dof) else '?'})</b></td>"
-                    f"<td>{self.fmt(chi2)}, {self.apa_p(pval)}</td>"
-                    f"<td style='color:{chi2_col};'>{chi2_flag}</td></tr>")
-        if not fit_unavailable and not pd.isna(chi2_b):
-            out += f"<tr><td>Baseline {'scaled ' if robust_info is not None else ''}χ²(df={int(dof_b) if not pd.isna(dof_b) else '?'})</td><td>{self.fmt(chi2_b)}</td><td></td></tr>"
-        if not fit_unavailable:
-            out += _fit_row('CFI' + _sfx, cfi, 0.95, 'high', '≥ .95 excellent; ≥ .90 acceptable')
-        if not fit_unavailable:
-            out += _fit_row('TLI' + _sfx, tli, 0.95, 'high', '≥ .95 excellent; ≥ .90 acceptable')
-        if not fit_unavailable:
-            out += _fit_row('NFI' + _sfx, nfi, 0.95, 'high', '≥ .95 (biased in small samples)')
-            out += _fit_row('GFI',   gfi,   0.95, 'high', '≥ .95 (less recommended; normal-theory)')
-            out += _fit_row('RMSEA' + _sfx, rmsea, 0.06, 'low',  '≤ .06 excellent; ≤ .08 acceptable')
-            out += _fit_row('SRMR',  srmr,  0.08, 'low',  '≤ .08 acceptable; ≤ .05 excellent')
-            out += f"<tr><td>AIC</td><td>{self.fmt(aic)}</td><td>Lower = better (for model comparison; normal-theory)</td></tr>"
-            out += f"<tr><td>BIC</td><td>{self.fmt(bic)}</td><td>Lower = better; penalises complexity (normal-theory)</td></tr>"
-        if not fit_unavailable and not pd.isna(loglik):
-            out += f"<tr><td>Log-Likelihood</td><td>{self.fmt(loglik)}</td><td></td></tr>"
-        out += ("</table><div style='font-size:12px;color:#6B7280;margin:4px 0 12px 0;'>"
-                + ("<i>Note.</i> The model was fitted to the raw data, so unstandardised estimates are in the original "
-                   "scale of the instrument (the first indicator of each factor is fixed to 1). Std.lv and Std.all are computed from "
-                   "the model-implied covariances. " if metric_raw else
-                   "<i>Note.</i> Estimates are on z-scored (standardised) data, so unstandardised "
-                   "estimates equal fully-standardised (Std.all) values (equivalent to lavaan std.all). ")
-                + ("Robust (MLR) results: standard errors are Huber-White sandwich estimates and the scaled &chi;&sup2;, CFI, TLI, NFI and RMSEA "
-                   "use the Satorra-Bentler correction (Satorra &amp; Bentler, 1994); this is asymptotically equivalent to the Yuan-Bentler "
-                   "statistic used by lavaan / Mplus MLR, but finite-sample values can differ slightly. GFI, AIC, BIC and the log-likelihood remain "
-                   "normal-theory. " if robust_info is not None else "")
-                + "χ² is sensitive to N — with N &gt; 200, CFI, RMSEA, and SRMR are the primary "
-                "indices (Hu &amp; Bentler, 1999; Kline, 2016).</div>")
+            # ── Fit Indices ────────────────────────────────────────────────────────
+            out += ("<h2>Model Fit Indices</h2>"
+                    "<table class='apa'><tr><th>Index</th><th>Value</th><th>Benchmark (Hu & Bentler, 1999)</th></tr>")
+            # χ² — should be NON-significant for good fit
+            if fit_unavailable:
+                out += ("<tr><td colspan='3' style='text-align:left;color:#B45309;'><b>Global fit indices (&chi;&sup2;, CFI, TLI, RMSEA, SRMR) "
+                        "are not reported for FIML estimates in this engine.</b> Re-run with listwise deletion to obtain them.</td></tr>")
+            _sfx = " (scaled)" if robust_info is not None else ""
+            if not pd.isna(chi2) and not pd.isna(pval):
+                chi2_flag = '✅ p &gt; .05 (good fit)' if pval > .05 else '⚠  p &lt; .05 (sensitive to large N)'
+                chi2_col  = '#334155' if pval > .05 else '#C89A4A'
+                out += (f"<tr><td><b>{'Scaled ' if robust_info is not None else ''}χ²(df = {int(dof) if not pd.isna(dof) else '?'})</b></td>"
+                        f"<td>{self.fmt(chi2)}, {self.apa_p(pval)}</td>"
+                        f"<td style='color:{chi2_col};'>{chi2_flag}</td></tr>")
+            if not fit_unavailable and not pd.isna(chi2_b):
+                out += f"<tr><td>Baseline {'scaled ' if robust_info is not None else ''}χ²(df={int(dof_b) if not pd.isna(dof_b) else '?'})</td><td>{self.fmt(chi2_b)}</td><td></td></tr>"
+            if not fit_unavailable:
+                out += _fit_row('CFI' + _sfx, cfi, 0.95, 'high', '≥ .95 excellent; ≥ .90 acceptable')
+            if not fit_unavailable:
+                out += _fit_row('TLI' + _sfx, tli, 0.95, 'high', '≥ .95 excellent; ≥ .90 acceptable')
+            if not fit_unavailable:
+                out += _fit_row('NFI' + _sfx, nfi, 0.95, 'high', '≥ .95 (biased in small samples)')
+                out += _fit_row('GFI',   gfi,   0.95, 'high', '≥ .95 (less recommended; normal-theory)')
+                out += _fit_row('RMSEA' + _sfx, rmsea, 0.06, 'low',  '≤ .06 excellent; ≤ .08 acceptable')
+                out += _fit_row('SRMR',  srmr,  0.08, 'low',  '≤ .08 acceptable; ≤ .05 excellent')
+                out += f"<tr><td>AIC</td><td>{self.fmt(aic)}</td><td>Lower = better (for model comparison; normal-theory)</td></tr>"
+                out += f"<tr><td>BIC</td><td>{self.fmt(bic)}</td><td>Lower = better; penalises complexity (normal-theory)</td></tr>"
+            if not fit_unavailable and not pd.isna(loglik):
+                out += f"<tr><td>Log-Likelihood</td><td>{self.fmt(loglik)}</td><td></td></tr>"
+            out += ("</table><div style='font-size:12px;color:#6B7280;margin:4px 0 12px 0;'>"
+                    + ("<i>Note.</i> The model was fitted to the raw data, so unstandardised estimates are in the original "
+                       "scale of the instrument (the first indicator of each factor is fixed to 1). Std.lv and Std.all are computed from "
+                       "the model-implied covariances. " if metric_raw else
+                       "<i>Note.</i> Estimates are on z-scored (standardised) data, so unstandardised "
+                       "estimates equal fully-standardised (Std.all) values (equivalent to lavaan std.all). ")
+                    + ("Robust (MLR) results: standard errors are Huber-White sandwich estimates and the scaled &chi;&sup2;, CFI, TLI, NFI and RMSEA "
+                       "use the Satorra-Bentler correction (Satorra &amp; Bentler, 1994); this is asymptotically equivalent to the Yuan-Bentler "
+                       "statistic used by lavaan / Mplus MLR, but finite-sample values can differ slightly. GFI, AIC, BIC and the log-likelihood remain "
+                       "normal-theory. " if robust_info is not None else "")
+                    + "χ² is sensitive to N — with N &gt; 200, CFI, RMSEA, and SRMR are the primary "
+                    "indices (Hu &amp; Bentler, 1999; Kline, 2016).</div>")
         
         # ── Build standardized estimate lookup ────────────────────────────────
         # Three possible sources, tried in order of accuracy:
@@ -3027,30 +4871,91 @@ class PsyStat(QMainWindow):
 
         return out
 
-    def generate_standardized_residuals_html(self, model):
-        out = "<h2>📐 Modification Indices (Standardized Residual Proxy)</h2>"
+    def _cfa_fit_html(self, F, metric_raw, estimator_label, num_obs):
+        """lavaan-style model information + fit table (standard | scaled | robust columns)."""
+        f = self.fmt
+        rob = F.get('robust', False)
+        def pv(x):
+            return self.apa_p(x) if x is not None and not pd.isna(x) else '—'
+        out = "<h2>Model Information</h2><table class='apa'><tr><th>Property</th><th>Value</th></tr>"
+        out += f"<tr><td>Estimator</td><td>{estimator_label or 'Maximum Likelihood (ML)'}{'' if metric_raw else ' on z-scored data'}</td></tr>"
+        out += ("<tr><td>Data metric</td><td>" + ("Raw data - unstandardised estimates in the original scale of the instrument"
+                if metric_raw else "z-scored data - every variable standardised before fitting (Std.lv / Std.all are identical to the raw-data solution)") + "</td></tr>")
+        out += f"<tr><td>Standard errors</td><td>{'Robust Huber-White sandwich' if rob else 'Normal-theory (inverse information)'}; {F['information']} information</td></tr>"
+        if rob:
+            out += (f"<tr><td>Test statistic</td><td>Yuan-Bentler scaled &chi;&sup2; (Mplus variant; scaling factor = {F['scaling_factor']:.3f}; "
+                    f"unscaled &chi;&sup2; = {F['chisq']:.3f})</td></tr>")
+        out += "<tr><td>Missing data</td><td>" + (f"FIML ({F['npatterns']} missing-data pattern(s))" if F['fiml'] else "Listwise deletion / complete data") + "</td></tr>"
+        out += f"<tr><td>Mean structure</td><td>{'Yes (intercepts estimated)' if F['meanstructure'] else 'No (covariance structure only)'}</td></tr>"
+        out += "<tr><td>Optimization</td><td>ML (BFGS + Newton polish on the exact likelihood)</td></tr>"
+        out += f"<tr><td>Observations</td><td>{int(F['N'])}</td></tr>"
+        out += f"<tr><td>Free Parameters</td><td>{int(F['npar'])}</td></tr></table>"
+
+        def band(val, good, direction):
+            if pd.isna(val): return '—'
+            ok = val >= good if direction == 'high' else val <= good
+            warn = val >= good * 0.95 if direction == 'high' else val <= good * 1.33
+            col, ic = ('#334155', 'OK') if ok else (('#C89A4A', '~') if warn else ('#B85450', '!'))
+            return f"<span style='color:{col};font-weight:bold;'>{ic}</span>"
+        cols = ['Standard'] + (['Scaled', 'Robust'] if rob else [])
+        out += "<h2>Model Fit Indices</h2><table class='apa'><tr><th>Index</th>" + ''.join(f"<th>{c}</th>" for c in cols) + "<th>Benchmark (Hu &amp; Bentler, 1999)</th></tr>"
+        def row(label, vals, bench=''):
+            return f"<tr><td style='text-align:left;'><b>{label}</b></td>" + ''.join(f"<td>{v}</td>" for v in vals) + f"<td>{bench}</td></tr>"
+        n = len(cols)
+        pad = lambda lst: lst + ['—'] * (n - len(lst))
+        out += row(f"&chi;&sup2;(df = {int(F['df'])})", pad([f(F['chisq'])] + ([f(F['chisq_scaled'])] if rob else [])))
+        out += row("p-value", pad([pv(F['pvalue'])] + ([pv(F['pvalue_scaled'])] if rob else [])),
+                   '&#10003; p &gt; .05' if (F['pvalue_scaled'] if rob else F['pvalue']) > .05 else 'p &lt; .05 (sensitive to large N)')
+        if rob:
+            out += row("Scaling correction factor", pad(['—', f(F['scaling_factor'])]))
+        out += row(f"Baseline &chi;&sup2;(df = {int(F['baseline_df'])})", pad([f(F['baseline_chisq'])] + ([f(F['baseline_chisq_scaled'])] if rob else [])))
+        prim = 'robust' if rob else None
+        def pr(key):
+            return F[key + '_robust'] if rob else F[key]
+        out += row("CFI", pad([f(F['cfi'])] + ([f(F['cfi_scaled']), f(F['cfi_robust'])] if rob else [])), band(pr('cfi'), .95, 'high') + ' &ge; .95 excellent; &ge; .90 acceptable')
+        out += row("TLI", pad([f(F['tli'])] + ([f(F['tli_scaled']), f(F['tli_robust'])] if rob else [])), band(pr('tli'), .95, 'high') + ' &ge; .95 excellent; &ge; .90 acceptable')
+        out += row("RMSEA", pad([f(F['rmsea'])] + ([f(F['rmsea_scaled']), f(F['rmsea_robust'])] if rob else [])), band(pr('rmsea'), .06, 'low') + ' &le; .06 excellent; &le; .08 acceptable')
+        def ci(lo, up): return f"[{f(lo)}, {f(up)}]"
+        out += row("RMSEA 90% CI", pad([ci(F['rmsea_ci_lower'], F['rmsea_ci_upper'])] + ([ci(F['rmsea_ci_lower_scaled'], F['rmsea_ci_upper_scaled']),
+                   ci(F['rmsea_ci_lower_robust'], F['rmsea_ci_upper_robust'])] if rob else [])))
+        out += row("SRMR", pad([f(F['srmr'])]), band(F['srmr'], .08, 'low') + ' &le; .08 acceptable; &le; .05 excellent')
+        out += row("NFI / GFI / AGFI", pad([f"{f(F['nfi'])} / {f(F['gfi'])} / {f(F['agfi'])}"]), 'GFI/AGFI less recommended')
+        out += row("Log-likelihood (H0)", pad([f(F['logl'])]))
+        out += row("Log-likelihood (H1, unrestricted)", pad([f(F['unrestricted_logl'])]))
+        out += row("AIC", pad([f(F['aic'])]), 'Lower = better')
+        out += row("BIC", pad([f(F['bic'])]), 'Lower = better')
+        out += row("Sample-size adjusted BIC", pad([f(F['sabic'])]), 'Lower = better')
+        out += "</table>"
+        out += ("<div style='font-size:12px;color:#6B7280;margin:4px 0 12px 0;'><i>Note.</i> All values are computed with the same formulas as R's "
+                "<code>lavaan</code> (estimator " + ("MLR" if rob else "ML") + (", <code>missing = 'fiml'</code>" if F['fiml'] else "") +
+                "). " + ("Robust CFI/TLI/RMSEA follow Brosseau-Liard &amp; Savalei (2014)" + (" with the FIML correction of Zhang &amp; Savalei (2023)" if F['fiml'] else "") + ". " if rob else "") +
+                "SRMR is the Bentler version" + (" including the mean residuals (lavaan default with a mean structure)" if F['meanstructure'] else "") +
+                ". Log-likelihood, AIC and BIC are normal-theory and count the intercepts as parameters when a mean structure is fitted. "
+                "With N &gt; 200, CFI, RMSEA and SRMR are the primary indices (Hu &amp; Bentler, 1999; Kline, 2016).</div>")
+        return out
+
+    def generate_standardized_residuals_html(self, model, resid=None):
+        out = "<h2>📐 Local Fit: Residual Correlations</h2>"
         out += ("<div style='background:#F8F7F5; border-left:2px solid #C5C2BE; padding:10px 14px; "
                 "margin:8px 0; font-size:13px; color:#1B5E3B; line-height:1.5;'>"
-                "This approximates modification indices via the largest standardized residual covariances — pairs of "
-                "variables whose observed covariance the model badly under- or over-predicts are flagged as "
-                "candidates for adding a path or covariance between them. <code>semopy</code> does not provide "
-                "true Lagrange-multiplier (score test) modification indices as lavaan::modificationIndices() or Amos produce, so this "
-                "is reported as a residual-based proxy rather than a formal χ²(1) score statistic — it identifies "
-                "the <i>same</i> problem areas in practice, but the numbers are standardized residuals, not "
-                "score-test statistics, so do not directly compare them to lavaan/Mplus MI values. "
-                "The table below always lists the largest residuals regardless of significance, since even a "
-                "non-significant residual can flag the most promising place to improve the model.</div>")
+                "Residual correlations are the differences between the observed and the model-implied correlations, "
+                "r<sub>obs</sub> &minus; r<sub>model</sub> (identical to lavaan <code>residuals(fit, type = \"cor\")</code>). "
+                "Absolute values above <b>.10</b> indicate pairs of variables whose association the model does not reproduce well "
+                "(Kline, 2016; McDonald &amp; Ho, 2002) &mdash; candidates for a cross-loading, a residual covariance or a missing path, "
+                "to be added only when theoretically justified. These are <i>not</i> modification indices (score tests); for those use "
+                "lavaan <code>modindices(fit, sort = TRUE)</code>. The largest residuals are listed below.</div>")
 
         try:
-            sigma_res = model.calc_sigma()
-            Sigma = np.array(sigma_res[0]) if isinstance(sigma_res, tuple) else np.array(sigma_res)
-            S = np.array(model.mx_cov)
-            diff = S - Sigma
-
-            std_devs = np.sqrt(np.diag(S))
-            std_devs[std_devs == 0] = 1e-9
-            std_matrix = np.outer(std_devs, std_devs)
-            std_res = diff / std_matrix
+            if resid is not None:
+                S, Sigma = np.asarray(resid[0]), np.asarray(resid[1])
+            else:
+                sigma_res = model.calc_sigma()
+                Sigma = np.array(sigma_res[0]) if isinstance(sigma_res, tuple) else np.array(sigma_res)
+                S = np.array(model.mx_cov)
+            # cov2cor(S) - cov2cor(Sigma_hat), as lavaan's "cor" residuals (cor.bollen)
+            _ds = np.sqrt(np.clip(np.diag(S), 1e-300, None))
+            _dm = np.sqrt(np.clip(np.diag(Sigma), 1e-300, None))
+            std_res = S / np.outer(_ds, _ds) - Sigma / np.outer(_dm, _dm)
 
             var_names = []
 
@@ -3063,7 +4968,9 @@ class PsyStat(QMainWindow):
             # and fell through to the methods below -- harmless, but worth removing).
 
             # Method 1: Extract from model.vars dict
-            if hasattr(model, 'vars') and isinstance(model.vars, dict) and 'observed' in model.vars:
+            if resid is not None:
+                var_names = list(resid[2])
+            elif hasattr(model, 'vars') and isinstance(model.vars, dict) and 'observed' in model.vars:
                 var_names = list(model.vars['observed'])
                 
             # Method 2: Check mx_cov columns
@@ -3098,22 +5005,20 @@ class PsyStat(QMainWindow):
                         out += f"<p class='warn' style='font-size:12px; margin-bottom:10px;'>Note: Could not perfectly map variable names from the model environment. Displaying generic structural labels.</p>"
 
                     res_df = pd.DataFrame(res_records).sort_values(by='Abs_Residual', ascending=False).head(15)
-                    n_significant = int((res_df['Abs_Residual'] > 1.96).sum())
-
-                    if n_significant == 0:
-                        out += (
-                            "<p style='color:#334155; font-weight:bold;'><i>No standardized residual exceeds the "
-                            "conventional |1.96| significance threshold — by that formal criterion, no single pair "
-                            "stands out as a statistically clear modification target. The table below still shows "
-                            "the largest residuals in the model so you can judge for yourself whether any are "
-                            "practically worth investigating, even below that threshold.</i></p>"
-                        )
-                    out += "<table class='apa'><tr><th>Primary Variable</th><th>Missing Connection</th><th>Standardized Residual</th><th>Recommendation</th></tr>"
+                    n_large = int((pd.DataFrame(res_records)['Abs_Residual'] > 0.10).sum())
+                    if n_large == 0:
+                        out += ("<p style='color:#334155; font-weight:bold;'><i>No residual correlation exceeds |.10|: the model "
+                                "reproduces all observed associations well (good local fit).</i></p>")
+                    else:
+                        out += (f"<p style='color:#B85450; font-weight:bold;'><i>{n_large} residual correlation(s) exceed |.10|, "
+                                "indicating local misfit for those pairs.</i></p>")
+                    out += "<table class='apa'><tr><th>Variable 1</th><th>Variable 2</th><th>Residual correlation</th><th>Interpretation</th></tr>"
                     for _, row in res_df.iterrows():
                         val = row['Residual']
-                        is_sig = abs(val) > 1.96
-                        color = "#B85450" if is_sig else "#D97706"
-                        rec = "Consider adding a path or covariance" if is_sig else "Below significance threshold; minor candidate"
+                        is_sig = abs(val) > 0.10
+                        color = "#B85450" if is_sig else "#6B7280"
+                        rec = (("Model under-predicts this association" if val > 0 else "Model over-predicts this association")
+                               + " (|r| > .10): local misfit" if is_sig else "Acceptable (|r| ≤ .10)")
                         out += f"<tr><td style='text-align:left;'><b>{row['Var 1']}</b></td><td style='text-align:left;'><b>{row['Var 2']}</b></td><td style='color:{color}; font-weight:bold;'>{self.fmt(val)}</td><td>{rec}</td></tr>"
                     out += "</table>"
                 else:
@@ -3301,7 +5206,7 @@ class PsyStat(QMainWindow):
                 continue
             try:
                 if nonparametric:
-                    stat, p = stats.wilcoxon(sub[m1], sub[m2], alternative='two-sided')
+                    stat, p = _r_wilcox_paired(sub[m1], sub[m2])
                     stat_name = "W"
                 elif paired:
                     stat, p = stats.ttest_rel(sub[m1], sub[m2])
@@ -3948,7 +5853,7 @@ class PsyStat(QMainWindow):
                 QMainWindow, QWidget { background-color: #111827; color: #F9FAFB; }
                 QListWidget {
                     background-color: #1E293B; border-right: 1px solid #334155;
-                    font-family: 'Segoe UI', Arial; font-size: 14px; padding: 4px 0;
+                    font-family: 'Segoe UI', -apple-system, 'Helvetica Neue', Arial; font-size: 14px; padding: 4px 0;
                 }
                 QListWidget::item { padding: 8px 14px; border-left: 3px solid transparent; color: #CBD5E1; }
                 QListWidget::item:hover { background-color: #263448; }
@@ -4029,7 +5934,7 @@ class PsyStat(QMainWindow):
                 QMainWindow, QWidget { background-color: #F8F7F5; color: #1A1A2E; }
                 QListWidget {
                     background-color: #F8F7F5; border-right: 1px solid #E0DDD8;
-                    font-family: 'Segoe UI', Arial; font-size: 13px; padding: 4px 0;
+                    font-family: 'Segoe UI', -apple-system, 'Helvetica Neue', Arial; font-size: 13px; padding: 4px 0;
                 }
                 QListWidget::item { padding: 8px 14px; border-left: 3px solid transparent; color: #4A4642; }
                 QListWidget::item:hover { background-color: #EFF0EC; }
@@ -4209,7 +6114,7 @@ class PsyStat(QMainWindow):
                 padding: 10px;
                 border: 1px solid #ccc;
                 font-size: 12px;
-                font-family: Consolas, monospace;
+                font-family: Consolas, Menlo, 'DejaVu Sans Mono', monospace;
                 white-space: pre-wrap;
             }
 
@@ -4235,7 +6140,7 @@ class PsyStat(QMainWindow):
             pre_brd  = "#334155" if self.is_dark_mode else "#E0DDD8"
             return (
                 "<style>"
-                "body { font-family: 'Segoe UI', system-ui, Arial, sans-serif;"
+                "body { font-family: 'Segoe UI', -apple-system, 'Helvetica Neue', system-ui, Arial, sans-serif;"
                 " color: " + text + "; background: " + bg + ";"
                 " line-height: 1.75; font-size: 14px; padding: 14px 20px; }"
                 "h2 { color: " + text + "; font-size: 16px; font-weight: 600;"
@@ -4265,10 +6170,10 @@ class PsyStat(QMainWindow):
                 "pre.lavaan { background: " + pre_bg + "; color: " + pre_text + ";"
                 " padding: 11px; border-radius: 4px;"
                 " border: 1px solid " + pre_brd + ";"
-                " font-family: Consolas, monospace;"
+                " font-family: Consolas, Menlo, 'DejaVu Sans Mono', monospace;"
                 " font-size: 12px; white-space: pre-wrap; }"
                 "code { background: " + th_bg + "; padding: 1px 4px; border-radius: 3px;"
-                " font-size: 12px; font-family: Consolas, monospace; }"
+                " font-size: 12px; font-family: Consolas, Menlo, 'DejaVu Sans Mono', monospace; }"
                 "details summary { cursor: pointer; color: " + t_sec + "; font-size: 12px; }"
                 "</style>"
             )
@@ -4284,6 +6189,8 @@ class PsyStat(QMainWindow):
         if is_p and isinstance(val, (int, float)) and val < 0.001: return "&lt; .001"
         try:
             txt = f"{float(val):.{self.decimals}f}"
+            if txt.startswith("-") and float(txt) == 0.0:
+                txt = txt[1:]          # no "-0.000" for values that round to zero
             if is_p and txt.startswith("0."):
                 txt = txt[1:]          # APA 7: no leading zero for p (a value that cannot exceed 1): .032
             return txt
@@ -4341,7 +6248,7 @@ class PsyStat(QMainWindow):
             strength = "negligible" if abs(d['r']) < 0.10 else "small" if abs(d['r']) < 0.30 else "medium" if abs(d['r']) < 0.50 else "large"
             sig = "a statistically significant" if (pd.notna(d['p']) and d['p'] < 0.05) else "no statistically significant"
             return (f"A {d['method']} correlation revealed {sig} {strength} {direction} relationship between "
-                    f"<i>{d['var1']}</i> and <i>{d['var2']}</i>, r({d['n']-2}) = {f(d['r'])}, {p(d['p'])}.")
+                    f"<i>{d['var1']}</i> and <i>{d['var2']}</i>, {'r<sub>s</sub>' if 'spearman' in str(d['method']).lower() else 'r'}({d['n']-2}) = {f(d['r'])}, {p(d['p'])}.")
 
         if kind == "Reliability":
             # d: {k, alpha, omega}
@@ -4357,12 +6264,20 @@ class PsyStat(QMainWindow):
         if kind == "TTest":
             # d: {dv, iv, design, stat_name, stat, df_val, p, d_val, g1_name, g1_mean, g1_sd, g2_name, g2_mean, g2_sd, welch_used (optional)}
             sig = "a statistically significant" if (pd.notna(d['p']) and d['p'] < 0.05) else "no statistically significant"
-            df_part = f"({f(d['df_val'])})" if d.get('df_val') is not None else ""
+            _dfv = d.get('df_val')
+            df_part = ("" if _dfv is None else (f"({int(round(_dfv))})" if abs(_dfv - round(_dfv)) < 1e-9 else f"({_dfv:.2f})"))
             welch_phrase = " (using Welch's correction for unequal variances)" if d.get('welch_used') else ""
-            return (f"An {d['design']} t-test{welch_phrase} showed {sig} difference in <i>{d['dv']}</i> between "
-                    f"{d['g1_name']} (M = {f(d['g1_mean'])}, SD = {f(d['g1_sd'])}) and {d['g2_name']} "
-                    f"(M = {f(d['g2_mean'])}, SD = {f(d['g2_sd'])}), {d['stat_name']}{df_part} = {f(d['stat'])}, "
-                    f"{p(d['p'])}, d = {f(d['d_val'])}.")
+            if d.get('np_test'):
+                return (f"A {d['np_test']} indicated {sig} difference in <i>{d['dv']}</i> between "
+                        f"{d['g1_name']} (<i>M</i> = {f(d['g1_mean'])}, <i>SD</i> = {f(d['g1_sd'])}) and {d['g2_name']} "
+                        f"(<i>M</i> = {f(d['g2_mean'])}, <i>SD</i> = {f(d['g2_sd'])}), {d['stat_name']} = {f(d['stat'])}, "
+                        f"{p(d['p'])}, <i>r</i><sub>rb</sub> = {f(d['d_val'])}.")
+            art = "An" if str(d['design']).startswith(("a", "e", "i", "o", "u")) else "A"
+            dlabel = "<i>d</i><sub>z</sub>" if d['design'] == "paired-samples" else "<i>d</i>"
+            return (f"{art} {d['design']} <i>t</i>-test{welch_phrase} showed {sig} difference in <i>{d['dv']}</i> between "
+                    f"{d['g1_name']} (<i>M</i> = {f(d['g1_mean'])}, <i>SD</i> = {f(d['g1_sd'])}) and {d['g2_name']} "
+                    f"(<i>M</i> = {f(d['g2_mean'])}, <i>SD</i> = {f(d['g2_sd'])}), <i>t</i>{df_part} = {f(d['stat'])}, "
+                    f"{p(d['p'])}, {dlabel} = {f(d['d_val'])}.")
 
         if kind == "ANOVA":
             # d: {dv, iv_term, f_val, df1, df2, p, eta2}
@@ -4381,12 +6296,15 @@ class PsyStat(QMainWindow):
             _sig = lambda pv: pd.notna(pv) and pv < 0.05
             ci_lvl = d.get('ci_pct', 95)
             ind_sig = (pd.notna(d['ci_lo']) and pd.notna(d['ci_hi']) and (d['ci_lo'] > 0 or d['ci_hi'] < 0))
+            # Typology of Zhao, Lynch & Chen (2010)
             if not ind_sig:
-                mediation_type = "no"
+                mediation_type = "no" if not _sig(d['cprime_p']) else "no (direct-only)"
             elif _sig(d['cprime_p']):
-                mediation_type = "partial"
+                same = (d['indirect'] * d['cprime']) > 0
+                mediation_type = ("complementary partial" if same else
+                                  "competitive (inconsistent, i.e. suppression) partial")
             else:
-                mediation_type = "full" if _sig(d['c_p']) else "full (indirect-only)"
+                mediation_type = "indirect-only (full)"
             a_verb = "significantly predicted" if _sig(d['a_p']) else "did not significantly predict"
             b_verb = "significantly predicted" if _sig(d['b_p']) else "did not significantly predict"
             txt = (f"<i>{d['x']}</i> {a_verb} <i>{d['m']}</i>, a = {f(d['a'])}, {p(d['a_p'])}"
@@ -6336,6 +8254,16 @@ class PsyStat(QMainWindow):
                         except Exception:
                             continue
                     # No better delimiter found — the file is legitimately single-column
+                if delim == ';':
+                    # European locale: ';' separates fields and ',' is the decimal mark ("3,14"). Plain read_csv leaves such
+                    # columns as text, so prefer the decimal=',' reading when it yields more numeric columns.
+                    try:
+                        df_dec = pd.read_csv(file_name, encoding=enc, sep=';', decimal=',')
+                        if (sum(pd.api.types.is_numeric_dtype(df_dec[c]) for c in df_dec.columns) >
+                                sum(pd.api.types.is_numeric_dtype(df[c]) for c in df.columns)):
+                            df = df_dec
+                    except Exception:
+                        pass
                 return df, enc, delim
             except (UnicodeDecodeError, UnicodeError) as e:
                 last_err = e
@@ -6346,31 +8274,36 @@ class PsyStat(QMainWindow):
         raise last_err if last_err is not None else IOError("Could not read CSV file with any supported encoding.")
 
     def load_data(self):
-        file_name, _ = QFileDialog.getOpenFileName(self, "Open Dataset", "", "Data Files (*.csv *.xlsx *.xls *.sav)")
+        file_name, _ = QFileDialog.getOpenFileName(self, "Open Dataset", "", "Data Files (*.csv *.tsv *.txt *.xlsx *.xls *.xlsm *.sav);;All Files (*)")
         if file_name:
             try:
                 self.save_state()
                 encoding_note = ""
-                if file_name.endswith('.csv'):
+                _ext = os.path.splitext(file_name)[1].lower()
+                if _ext in ('.csv', '.tsv', '.txt'):
                     self.df, enc_used, delim_used = self.read_csv_robust(file_name)
                     if enc_used != 'utf-8' or delim_used != ',':
                         encoding_note = f"\n(Detected encoding: {enc_used}, delimiter: '{delim_used}')"
-                elif file_name.endswith(('.xlsx', '.xls')): 
-                    xl = pd.ExcelFile(file_name)
-                    if len(xl.sheet_names) > 1:
-                        sheet, ok = QInputDialog.getItem(self, "Select Sheet", "Multiple sheets found. Select one to load:", xl.sheet_names, 0, False)
-                        if ok and sheet:
-                            self.df = pd.read_excel(file_name, sheet_name=sheet)
+                elif _ext in ('.xlsx', '.xls', '.xlsm'):
+                    with pd.ExcelFile(file_name) as xl:        # closed afterwards: an open handle locks the file on Windows
+                        if len(xl.sheet_names) > 1:
+                            sheet, ok = QInputDialog.getItem(self, "Select Sheet", "Multiple sheets found. Select one to load:", xl.sheet_names, 0, False)
+                            if ok and sheet:
+                                self.df = xl.parse(sheet)
+                            else:
+                                self.undo_data()
+                                return
                         else:
-                            self.undo_data()
-                            return 
-                    else:
-                        self.df = pd.read_excel(file_name)
-                elif file_name.endswith('.sav'): 
+                            self.df = xl.parse(xl.sheet_names[0])
+                
+                elif _ext == '.sav':
                     try:
                         self.df = pd.read_spss(file_name)
                     except Exception:
                         return QMessageBox.critical(self, "Missing Module", "To read SPSS files, please run: pip install pyreadstat")
+                else:
+                    self.undo_data()
+                    return QMessageBox.warning(self, "Unsupported file type", f"'{_ext}' files are not supported. Use CSV, TSV, Excel (.xlsx/.xls) or SPSS (.sav).")
                 
                 # CRITICAL FIX: Normalize ALL column names to str immediately.
                 # Excel/CSV files loaded without a header row produce integer column
@@ -6403,7 +8336,7 @@ class PsyStat(QMainWindow):
                 worst_col = miss_per_col.idxmax() if cols_with_missing > 0 else None
                 worst_pct  = miss_per_col.max() / n_rows * 100 if worst_col else 0.0
                 # Numeric/categorical split
-                n_numeric = int((self.df.dtypes != 'object').sum())
+                n_numeric = int(sum(not _is_text_col(self.df[_c]) for _c in self.df.columns))
                 n_categ   = n_cols - n_numeric
                 summary_lines = [
                     f"✅ Dataset loaded: {n_rows:,} rows × {n_cols} columns{encoding_note}",
@@ -6805,8 +8738,23 @@ class PsyStat(QMainWindow):
                     self.undo_data()
                     return QMessageBox.warning(self, "Warning", "Please provide a New Variable Name.")
                 
-                if method == 'sum': self.df[new_name] = self.df[selected].sum(axis=1)
-                elif method == 'mean': self.df[new_name] = self.df[selected].mean(axis=1)
+                _block = self.df[selected].apply(pd.to_numeric, errors='coerce')
+                _k = len(selected)
+                _nvalid = _block.notna().sum(axis=1)
+                if method == 'sum':
+                    # A total is only meaningful when every item was answered; skipping NaN would silently shrink the score.
+                    self.df[new_name] = _block.sum(axis=1, min_count=_k).where(_nvalid == _k)
+                    _n_na = int((_nvalid < _k).sum())
+                    _rule = "all items must be answered"
+                elif method == 'mean':
+                    # Mean of the available items, requiring at least half of the items (the usual "50% rule", cf. SPSS MEAN.n)
+                    _need = int(np.ceil(_k / 2))
+                    self.df[new_name] = _block.mean(axis=1).where(_nvalid >= _need)
+                    _n_na = int((_nvalid < _need).sum())
+                    _rule = f"at least {_need} of {_k} items must be answered"
+                if _n_na:
+                    QMessageBox.information(self, "Missing items",
+                        f"{_n_na} case(s) were set to missing on '{new_name}' because {_rule}.")
                 self.var_scales[new_name] = "Interval"
                 
             self.update_global_dropdowns()
@@ -6826,7 +8774,7 @@ class PsyStat(QMainWindow):
             self.var_scales[new_name] = "Ratio"
             self.update_global_dropdowns()
             self.populate_data_tables()
-            QMessageBox.information(self, "Success", f"Interaction variable created: {new_name}")
+            QMessageBox.information(self, "Success", f"Interaction variable created: {new_name}\n\nTip: for moderation analyses, mean-center the predictors (z-score or subtract the mean) BEFORE creating the product term; this reduces collinearity and makes the main effects interpretable at the average level of the other variable.")
         except Exception as e:
             QMessageBox.critical(self, "Error", str(e))
 
@@ -7123,6 +9071,8 @@ class PsyStat(QMainWindow):
             elif ptype == "Line Plot":
                 if not y_var: return
                 data = self.df[[x_var, y_var]].dropna()
+                if pd.api.types.is_numeric_dtype(data[x_var]):
+                    data = data.sort_values(x_var, kind='stable')     # a line must run left to right (row order would zig-zag back and forth)
                 ax.plot(data[x_var], data[y_var], color=main_color, marker='o', alpha=alpha_val)
                 ax.set_xlabel(x_var); ax.set_ylabel(y_var)
                 
@@ -7130,40 +9080,61 @@ class PsyStat(QMainWindow):
                 if not y_var or not m_var:
                     raise ValueError("Moderation Charts require X, Y, and a Moderator (Z) variable.")
                 data = self.df[[x_var, y_var, m_var]].dropna()
-                
-                if pd.api.types.is_numeric_dtype(data[m_var]) and data[m_var].nunique() > 5:
-                    mean_val = data[m_var].mean()
-                    std_val = data[m_var].std()
-                    data['Mod_Cat'] = np.select(
-                        [data[m_var] > (mean_val + std_val), data[m_var] < (mean_val - std_val)],
-                        ['High (+1 SD)', 'Low (-1 SD)'], 
-                        default='Average (Mean)'
-                    )
+                _cont_mod = (pd.api.types.is_numeric_dtype(data[m_var]) and data[m_var].nunique() > 5
+                             and pd.api.types.is_numeric_dtype(data[x_var]))
+                if _cont_mod:
+                    # Model-based simple-slopes plot: y = b0 + b1 x + b2 m + b3 x*m, lines at M - 1SD, M, M + 1SD (Aiken & West, 1991)
+                    import statsmodels.api as _sm
+                    xv, yv, mv = (data[c].astype(float).to_numpy() for c in (x_var, y_var, m_var))
+                    Xd = np.column_stack([np.ones(len(xv)), xv, mv, xv * mv])
+                    fitm = _sm.OLS(yv, Xd).fit()
+                    beta, V, dfr = fitm.params, np.asarray(fitm.cov_params()), fitm.df_resid
+                    tcrit = stats.t.ppf(0.975, dfr)
+                    ax.scatter(xv, yv, color='#9CA3AF', alpha=min(alpha_val, 0.5), s=14, zorder=1)
+                    xl = np.linspace(xv.min(), xv.max(), 100)
+                    _p_int = float(fitm.pvalues[3])
+                    for i, (lab, mval) in enumerate([("-1 SD", mv.mean() - mv.std(ddof=1)), ("Mean", mv.mean()), ("+1 SD", mv.mean() + mv.std(ddof=1))]):
+                        c = colors[i % len(colors)]
+                        X0 = np.column_stack([np.ones_like(xl), xl, np.full_like(xl, mval), xl * mval])
+                        yl = X0 @ beta
+                        se = np.sqrt(np.einsum('ij,jk,ik->i', X0, V, X0))
+                        ss = beta[1] + beta[3] * mval
+                        sse = float(np.sqrt(V[1, 1] + 2 * mval * V[1, 3] + mval ** 2 * V[3, 3]))
+                        ps = 2 * stats.t.sf(abs(ss / sse), dfr)
+                        ax.plot(xl, yl, color=c, linewidth=2.5, label=f"{m_var} {lab}: slope = {ss:.2f} ({'p < .001' if ps < .001 else 'p = ' + f'{ps:.3f}'.lstrip('0')})", zorder=3)
+                        ax.fill_between(xl, yl - tcrit * se, yl + tcrit * se, color=c, alpha=0.15, zorder=2)
+                    ax.text(0.02, 0.02, f"Interaction (x\u00d7m): b = {beta[3]:.3f}, " + ("p < .001" if _p_int < .001 else "p = " + f"{_p_int:.3f}".lstrip('0')),
+                            transform=ax.transAxes, fontsize=9, color='white' if self.is_dark_mode else 'black',
+                            bbox=dict(boxstyle='round', facecolor='#374151' if self.is_dark_mode else 'white', alpha=0.8))
                 else:
                     data['Mod_Cat'] = data[m_var].astype(str)
-                
-                x_is_numeric = pd.api.types.is_numeric_dtype(data[x_var])
-                if not x_is_numeric:
-                    data['X_Numeric'] = data[x_var].astype('category').cat.codes
-                    plot_x = 'X_Numeric'
-                    ax.set_xticks(data['X_Numeric'].unique())
-                    ax.set_xticklabels(data[x_var].unique())
-                else:
-                    plot_x = x_var
+                    x_is_numeric = pd.api.types.is_numeric_dtype(data[x_var])
+                    if not x_is_numeric:
+                        data['X_Numeric'] = data[x_var].astype('category').cat.codes
+                        plot_x = 'X_Numeric'
+                        _lv = list(data[x_var].astype('category').cat.categories)
+                        ax.set_xticks(range(len(_lv)))
+                        ax.set_xticklabels(_lv)
+                    else:
+                        plot_x = x_var
+                    for i, cat in enumerate(sorted(data['Mod_Cat'].unique())):
+                        subset = data[data['Mod_Cat'] == cat]
+                        c = colors[i % len(colors)]
+                        ax.scatter(subset[plot_x], subset[y_var], label=f"{m_var}: {cat}", color=c, alpha=alpha_val)
+                        if len(subset) > 2:
+                            self.plot_smooth_fit(ax, subset[plot_x], subset[y_var], c)
 
-                for i, cat in enumerate(data['Mod_Cat'].unique()):
-                    subset = data[data['Mod_Cat'] == cat]
-                    c = colors[i % len(colors)]
-                    ax.scatter(subset[plot_x], subset[y_var], label=f"{m_var}: {cat}", color=c, alpha=alpha_val)
-                    if len(subset) > 2:
-                        self.plot_smooth_fit(ax, subset[plot_x], subset[y_var], c)
-                        
                 ax.set_xlabel(x_var); ax.set_ylabel(y_var)
                 ax.legend(facecolor='#374151' if self.is_dark_mode else 'white', labelcolor='white' if self.is_dark_mode else 'black')
 
             title_str = f"{ptype} of {x_var}"
             if y_var and ptype not in ["Histogram", "Bar Chart"]: title_str += f" and {y_var}"
             if ptype == "Moderation Chart (Interaction)": title_str += f" moderated by {m_var}"
+            import textwrap as _tw
+            if ptype == "Moderation Chart (Interaction)":
+                title_str = f"Moderation Chart: {x_var} \u2192 {y_var}\nmoderated by {m_var}"      # explicit two-line title
+            elif len(title_str) > 55:
+                title_str = "\n".join(_tw.wrap(title_str, 55))
             ax.set_title(title_str, fontweight='bold', pad=10)
 
             fig.tight_layout(pad=1.5)
@@ -7382,8 +9353,7 @@ class PsyStat(QMainWindow):
                     # Lilliefors-corrected K-S test (matches SPSS Explore output)
                     ks_d_str, ks_p_str = "—", "<span style='color:#9CA3AF;font-size:11px;'>N/A</span>"
                     try:
-                        from statsmodels.stats.diagnostic import lilliefors as _lilliefors
-                        _ks_d, _ks_p = _lilliefors(d, dist='norm')
+                        _ks_d, _ks_p = _lilliefors_norm(d)
                         _ks_col = "#334155" if _ks_p > 0.05 else "#B85450"
                         _ks_icon = "✅" if _ks_p > 0.05 else "⚠"
                         ks_d_str  = self.fmt(_ks_d)
@@ -7492,7 +9462,7 @@ class PsyStat(QMainWindow):
                 if self.chk_xtab_chi.isChecked():
                     xtab_no_margins = pd.crosstab(data[v1], data[v2])
                     try:
-                        chi2, p, dof, ex = stats.chi2_contingency(xtab_no_margins)
+                        chi2, p, dof, ex = stats.chi2_contingency(xtab_no_margins, correction=False)   # Pearson (uncorrected), as R chisq.test(correct = FALSE)
                         n_total = xtab_no_margins.values.sum()
                         # Cramer's V effect size
                         min_dim = min(xtab_no_margins.shape) - 1
@@ -7504,7 +9474,20 @@ class PsyStat(QMainWindow):
                         out += f"<h4>Chi-Square Test of Independence</h4>"
                         out += f"<table class='apa'><tr><th>Statistic</th><th>Value</th><th>df</th><th>p-value</th><th>Cramér's V</th></tr>"
                         p_str = f"<span class='sig'>{self.fmt(p, True)}</span>" if p < 0.05 else self.fmt(p, True)
-                        out += f"<tr><td>Pearson Chi-Square</td><td>{self.fmt(chi2)}</td><td>{dof}</td><td>{p_str}</td><td>{self.fmt(cramers_v)}</td></tr></table>"
+                        _pf = lambda pv: (f"<span class='sig'>{self.fmt(pv, True)}</span>" if pv < 0.05 else self.fmt(pv, True))
+                        _vlab = "Phi (= V)" if xtab_no_margins.shape == (2, 2) else "Cramér's V"
+                        out += f"<tr><td>Pearson Chi-Square (N = {int(n_total)})</td><td>{self.fmt(chi2)}</td><td>{dof}</td><td>{p_str}</td><td>{self.fmt(cramers_v)}</td></tr>"
+                        try:
+                            _g, _gp, _gd, _ = stats.chi2_contingency(xtab_no_margins, correction=False, lambda_="log-likelihood")
+                            out += f"<tr><td>Likelihood Ratio (G&sup2;)</td><td>{self.fmt(_g)}</td><td>{_gd}</td><td>{_pf(_gp)}</td><td>—</td></tr>"
+                        except Exception:
+                            pass
+                        if xtab_no_margins.shape == (2, 2):
+                            _yc, _yp, _yd, _ = stats.chi2_contingency(xtab_no_margins, correction=True)
+                            out += f"<tr><td>Continuity Correction (Yates)</td><td>{self.fmt(_yc)}</td><td>{_yd}</td><td>{_pf(_yp)}</td><td>—</td></tr>"
+                            _or, _fp = stats.fisher_exact(xtab_no_margins.values)
+                            out += f"<tr><td>Fisher's Exact Test (two-sided)</td><td>OR = {self.fmt(_or)}</td><td>—</td><td>{_pf(_fp)}</td><td>—</td></tr>"
+                        out += f"</table><div style='font-size:12px;color:#6B7280;'>Effect size: {_vlab} computed from the uncorrected Pearson &chi;&sup2; (R: <code>chisq.test(correct = FALSE)</code>; <code>fisher.test</code> for the exact p-value; OR is the sample odds ratio).</div>"
                         # ENHANCEMENT: Flag expected cell count violations (Cohen, 1988; Cochran, 1954 rule)
                         if pct_low > 20:
                             out += (f"<div style='background:#FEF9F0; border-left:2px solid #C89A4A; padding:8px 12px; "
@@ -7576,14 +9559,14 @@ class PsyStat(QMainWindow):
         self.item_cvi_vars.setMinimumHeight(120)
         self.setup_list_selection(cgl, "Select Expert Rating Columns:", self.item_cvi_vars, "I-CVI Raters")
         
-        self.cvi_thresh = QDoubleSpinBox(); self.cvi_thresh.setRange(0.01, 10.0); self.cvi_thresh.setValue(0.5)
+        self.cvi_thresh = QDoubleSpinBox(); self.cvi_thresh.setRange(0.01, 10.0); self.cvi_thresh.setValue(2.5)
         ch = QFormLayout()
         ch.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows) # Corrected Fluid Layout Fix
         self.cvi_thresh.setToolTip(
             "A rating counts as 'Relevant' when it is GREATER than this value.\n"
             "4-point relevance scale (1-4): use 2.5, so that ratings of 3 and 4 count as relevant.\n"
             "Binary coding (0 = not relevant, 1 = relevant): use 0.5.")
-        ch.addRow("Rating counts as 'Relevant' if greater than (4-point scale: 2.5; 0/1 coding: 0.5):", self.cvi_thresh)
+        ch.addRow("Rating counts as 'Relevant' if greater than (4-point scale: 2.5 = ratings 3 and 4; 0/1 coding: 0.5 - detected automatically):", self.cvi_thresh)
         cgl.addLayout(ch)
         btn_cvi = QPushButton("▶ Calculate I-CVI")
         self._btn_run_cvi = btn_cvi
@@ -7605,6 +9588,7 @@ class PsyStat(QMainWindow):
         
         try:
             raw_data = self.df[selected].dropna()
+            _assert_variation(raw_data, selected, min_n=3, what='the item analysis')
             key_str = self.item_key_input.text().strip()
             
             out = self.get_apa_css() + self.apa_banner() + f"<h2>Item Analysis Statistics</h2>"
@@ -7629,7 +9613,16 @@ class PsyStat(QMainWindow):
             out += "<div style='display:flex; gap:20px; margin:14px 0;'>"
             out += f"<div style='flex:1; background:#EFF3F8; border:1px solid #334155; border-radius:10px; padding:14px; text-align:center;'>"
             out += f"<div style='font-size:13px; color:#1E293B; font-weight:bold;'>CRONBACH'S α</div>"
-            out += f"<div style='font-size:30px; font-weight:900; color:#1E293B;'>{self.fmt(overall_alpha)}</div></div>"
+            out += f"<div style='font-size:30px; font-weight:900; color:#1E293B;'>{self.fmt(overall_alpha)}</div>"
+            try:   # Feldt (1965) 95% confidence interval for alpha, as psych::alpha / Feldt CI
+                _nn, _kk = len(data), data.shape[1]
+                _a = float(overall_alpha)
+                _lo = 1 - (1 - _a) * stats.f.ppf(0.975, _nn - 1, (_nn - 1) * (_kk - 1))
+                _hi = 1 - (1 - _a) * stats.f.ppf(0.025, _nn - 1, (_nn - 1) * (_kk - 1))
+                out += f"<div style='font-size:12px; color:#475569;'>95% CI [{self.fmt(_lo)}, {self.fmt(_hi)}] (Feldt)</div>"
+            except Exception:
+                pass
+            out += "</div>"
             # Spearman-Brown corrected split-half (odd/even split)
             try:
                 _n_items = len(selected)
@@ -7679,7 +9672,27 @@ class PsyStat(QMainWindow):
                 
                 out += f"<tr><td style='text-align:left;'><b>{col}</b></td><td>{self.fmt(item_mean)}</td><td>{self.fmt(item_sd)}</td><td>{self.fmt(disc_r)}</td><td>{self.fmt(alpha_del)}</td><td>{load_str}</td></tr>"
                 
-            out += "</table><div class='interpret'><i>Note.</i> <b>Guidelines (DeVellis, 2016):</b><br><b>Item Difficulty (Mean):</b> Represents the average score or proportion of endorsement. For 0/1 coded data, this is the proportion of correct answers (p-value).<br><b>Discrimination:</b> Item-rest correlations &lt; .20 indicate the item may not be measuring the same construct.<br><b>Alternate Weight (α if deleted):</b> If this value is higher than the Overall α, removing the item improves scale reliability.<br><b>Reliability thresholds (Hair et al., 2019):</b> α and ω ≥ .70 = acceptable, ≥ .80 = good, ≥ .90 = excellent.</div>"
+            out += "</table>"
+            # Reverse-keyed items: a negative loading on the common factor (or a negative item-rest correlation) means the item is
+            # scored in the opposite direction; alpha and omega are then not meaningful until it is reverse-scored (psych::alpha warns likewise).
+            try:
+                _neg_items = []
+                for col in selected:
+                    _ld = omega_loadings[col] if (omega_loadings is not None and hasattr(omega_loadings, 'index') and col in omega_loadings.index) else np.nan
+                    _rest = total_score - data[col]
+                    _r = stats.pearsonr(data[col], _rest)[0] if (data[col].std() > 0 and _rest.std() > 0) else np.nan
+                    if (pd.notna(_ld) and _ld < 0) or (pd.isna(_ld) and pd.notna(_r) and _r < 0):
+                        _neg_items.append(col)
+                if _neg_items:
+                    out += ("<div style='background:#FDF4F4;border-left:4px solid #B85450;padding:10px 14px;margin:10px 0;"
+                            "font-size:13px;color:#7F1D1D;'><b>⚠ Possible reverse-keyed item(s):</b> "
+                            f"<b>{', '.join(map(str, _neg_items))}</b> correlate(s) negatively with the rest of the scale. "
+                            "Cronbach's &alpha; and McDonald's &omega; assume all items are scored in the same direction, so the values above "
+                            "are not valid reliability estimates. Reverse-score these items (Data Management &rarr; Reverse Score) and run the "
+                            "analysis again.</div>")
+            except Exception:
+                pass
+            out += "<div class='interpret'><i>Note.</i> <b>Guidelines (DeVellis, 2016):</b><br><b>Item Difficulty (Mean):</b> Represents the average score or proportion of endorsement. For 0/1 coded data, this is the proportion of correct answers (p-value).<br><b>Discrimination:</b> Item-rest correlations &lt; .20 indicate the item may not be measuring the same construct.<br><b>Alternate Weight (α if deleted):</b> If this value is higher than the Overall α, removing the item improves scale reliability.<br><b>Reliability thresholds (Hair et al., 2019):</b> α and ω ≥ .70 = acceptable, ≥ .80 = good, ≥ .90 = excellent.</div>"
             
             apa_block = self.build_apa_writeup("Reliability", {
                 "k": len(selected), "alpha": overall_alpha, "omega": overall_omega
@@ -7701,33 +9714,48 @@ class PsyStat(QMainWindow):
         if not raters: return
         
         try:
-            data = self.df[raters].dropna()
+            from math import comb
+            data = self.df[raters].apply(pd.to_numeric, errors='coerce').dropna()
             threshold = self.cvi_thresh.value()
-            
+            _auto = ""
+            if len(data) and float(np.nanmax(data.values)) <= 1.0:      # 0/1 relevance coding
+                threshold = 0.5
+                _auto = " (ratings are coded 0/1: threshold set to 0.5 automatically)"
+            N = len(raters)
+
             out = self.get_apa_css() + self.apa_banner() + "<h2>Content Validity Index (I-CVI)</h2>"
-            out += f"<p><b>Number of Experts/Raters:</b> {len(raters)}</p>"
-            out += "<table class='apa'><tr><th>Row Index (Item)</th><th>Relevant Ratings Count</th><th>I-CVI</th><th>Status</th></tr>"
-            
+            out += f"<p><b>Number of Experts/Raters:</b> {N} &nbsp;|&nbsp; <b>Items:</b> {len(data)} &nbsp;|&nbsp; <b>Relevant if rating &gt;</b> {threshold:g}{_auto}</p>"
+            out += ("<table class='apa'><tr><th>Row Index (Item)</th><th>Relevant Ratings Count</th><th>I-CVI</th>"
+                    "<th>Modified kappa (&kappa;*)</th><th>Status</th></tr>")
+
             sum_cvi = 0
             ua_count = 0
             for idx in range(len(data)):
                 row_ratings = data.iloc[idx]
-                relevant_count = (pd.to_numeric(row_ratings, errors='coerce') > threshold).sum()
-                i_cvi = relevant_count / len(raters)
-                
+                relevant_count = int((row_ratings > threshold).sum())
+                i_cvi = relevant_count / N
+
                 sum_cvi += i_cvi
-                if relevant_count == len(raters): ua_count += 1
-                
-                status = "<span class='sig'>Excellent</span>" if i_cvi >= 0.78 else ("<span class='warn'>Revise/Reject</span>" if i_cvi < 0.70 else "Acceptable")
-                out += f"<tr><td>Item Row {idx+1}</td><td>{relevant_count}</td><td>{self.fmt(i_cvi)}</td><td>{status}</td></tr>"
-                
+                if relevant_count == N: ua_count += 1
+
+                # modified kappa (Polit, Beck & Owen, 2007): chance agreement pc = C(N, A) * 0.5^N
+                pc = comb(N, relevant_count) * 0.5 ** N
+                kappa = (i_cvi - pc) / (1 - pc) if pc < 1 else float('nan')
+                excellent = (i_cvi >= 1.0) if N <= 5 else (i_cvi >= 0.78)
+                status = ("<span class='sig'>Excellent</span>" if excellent else
+                          ("<span class='warn'>Revise/Reject</span>" if i_cvi < 0.70 else "Acceptable"))
+                out += (f"<tr><td>Item Row {idx+1}</td><td>{relevant_count}</td><td>{self.fmt(i_cvi)}</td>"
+                        f"<td>{self.fmt(kappa)}</td><td>{status}</td></tr>")
+
             s_cvi_ave = sum_cvi / len(data)
             s_cvi_ua = ua_count / len(data)
-            
+
             out += "</table>"
             out += f"<p><b>Scale-level CVI (S-CVI/Ave):</b> {self.fmt(s_cvi_ave)}</p>"
             out += f"<p><b>Scale-level CVI Universal Agreement (S-CVI/UA):</b> {self.fmt(s_cvi_ua)}</p>"
-            out += "<div class='interpret'><i>Note.</i> <b>Guidelines (Lynn, 1986; Polit & Beck, 2006):</b> I-CVI should be 1.00 when there are 3-5 experts, and ≥ .78 when there are 6 or more experts to be considered excellent evidence of content validity. S-CVI/Ave ≥ .90 is recommended for scale-level validation.</div>"
+            out += ("<div class='interpret'><i>Note.</i> <b>Guidelines (Lynn, 1986; Polit &amp; Beck, 2006):</b> I-CVI should be 1.00 with 3-5 experts and "
+                    "&ge; .78 with 6 or more experts. S-CVI/Ave &ge; .90 is recommended for the scale. Modified kappa &kappa;* adjusts I-CVI for chance agreement "
+                    "(Polit, Beck &amp; Owen, 2007): &ge; .74 excellent, .60&ndash;.73 good, .40&ndash;.59 fair, &lt; .40 poor.</div>")
 
             tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
             timestamp = datetime.now().strftime("%H:%M:%S")
@@ -7818,6 +9846,10 @@ class PsyStat(QMainWindow):
         n_mat = pd.DataFrame(np.zeros((len(selected), len(selected)), dtype=int), index=selected, columns=selected)
 
         if is_pairwise:
+            try:
+                _assert_variation(self.df[selected].dropna(how='all'), selected, min_n=3, what='the correlation matrix')
+            except ValueError as _ve:
+                QMessageBox.warning(self, "Cannot run correlation", str(_ve)); return
             # Each cell uses its own maximal available pair -- N can differ cell to cell.
             # No single shared "clean data" exists, so the missing-data note is computed
             # per-variable instead of as one shared listwise drop.
@@ -7827,6 +9859,10 @@ class PsyStat(QMainWindow):
                     "its own maximum available N (shown in parentheses), which may differ cell to cell.</i></p>")
         else:
             data = self.df[selected].dropna()
+            try:
+                _assert_variation(data, selected, min_n=3, what='the correlation matrix')
+            except ValueError as _ve:
+                QMessageBox.warning(self, "Cannot run correlation", str(_ve)); return
             out += self.build_missing_data_note(self.df, selected, len(data))
 
         out += f"<h2>{method.capitalize()} Correlation Matrix ({'Pairwise' if is_pairwise else 'Listwise'} Deletion)</h2>"
@@ -8155,6 +10191,11 @@ class PsyStat(QMainWindow):
         
         if self.r_indep.isChecked():
             data = self.df[[dv, iv]].dropna()
+            try:
+                if self.r_indep.isChecked():
+                    _assert_variation(data, [dv], min_n=4, what='the group comparison')
+            except ValueError as _ve:
+                QMessageBox.warning(self, "Cannot run comparison", str(_ve)); return
             out += self.build_missing_data_note(self.df, [dv, iv], len(data))
             # ── Descriptive Statistics summary before the test table ─────────
             import scipy.stats as _sc
@@ -8168,8 +10209,8 @@ class PsyStat(QMainWindow):
                 _se = _sd/np.sqrt(_n) if _n>0 else 0.0
                 _tc = _sc.t.ppf(0.975, max(_n-1,1))
                 _lo, _hi = _m - _tc*_se, _m + _tc*_se
-                _sk = float(_sc.skew(_d)) if _n>2 else float('nan')
-                _ku = float(_sc.kurtosis(_d)) if _n>3 else float('nan')
+                _sk = float(_sc.skew(_d, bias=False)) if _n>2 else float('nan')        # SPSS / psych type 2, as in Descriptives
+                _ku = float(_sc.kurtosis(_d, bias=False)) if _n>3 else float('nan')
                 out += (f"<tr><td>{_g}</td><td>{_n}</td><td>{_m:.3f}</td><td>{_md:.3f}</td>"
                         f"<td>{_sd:.3f}</td><td>{_se:.3f}</td><td>{_lo:.3f}</td><td>{_hi:.3f}</td>"
                         f"<td>{_sk:.3f}</td><td>{_ku:.3f}</td></tr>")
@@ -8206,7 +10247,7 @@ class PsyStat(QMainWindow):
                     df_val = len(g1) + len(g2) - 2
             else:
                 # FIX: explicit alternative='two-sided' required since scipy 1.7
-                stat, p = stats.mannwhitneyu(g1, g2, alternative='two-sided')
+                stat, p = _r_wilcox_two_sample(g1, g2)
                 s_name = f"U = {self.fmt(stat)}"
                 df_val = None
                 # Rank-biserial correlation r = 1 - (2U)/(n1*n2), a non-parametric effect size
@@ -8233,13 +10274,32 @@ class PsyStat(QMainWindow):
                     f"<td>[{self.fmt(ci2_lo)}, {self.fmt(ci2_hi)}]</td>"
                     f"<td>{self.fmt(g2.std())}</td><td>{self.fmt(se2)}</td></tr>")
 
+            es_extra = ""
+            if self.r_param.isChecked():
+                _n1, _n2 = len(g1), len(g2)
+                _md = g1.mean() - g2.mean()
+                if use_welch:
+                    _se_d = np.sqrt(g1.var(ddof=1)/_n1 + g2.var(ddof=1)/_n2); _dfd = df_val
+                else:
+                    _se_d = s_pool * np.sqrt(1/_n1 + 1/_n2); _dfd = _n1 + _n2 - 2
+                _tc = stats.t.ppf(0.975, _dfd)
+                _dsg = (g1.mean() - g2.mean()) / s_pool if s_pool > 0 else 0.0
+                _J = 1 - 3/(4*(_n1 + _n2 - 2) - 1)
+                _nf = np.sqrt(_n1*_n2/(_n1 + _n2))
+                _dlo, _dhi = _d_ci_nct(_dsg, _nf, _n1 + _n2 - 2)
+                es_extra = ("<h3>Mean Difference and Effect Size</h3><table class='apa'><tr><th>Mean difference (" + str(groups[0]) + " &minus; " + str(groups[1]) + ")</th>"
+                            "<th>95% CI</th><th>Cohen's d [95% CI]</th><th>Hedges' g [95% CI]</th></tr>"
+                            f"<tr><td>{self.fmt(_md)}</td><td>[{self.fmt(_md - _tc*_se_d)}, {self.fmt(_md + _tc*_se_d)}]</td>"
+                            f"<td>{self.fmt(_dsg)} [{self.fmt(_dlo)}, {self.fmt(_dhi)}]</td>"
+                            f"<td>{self.fmt(_dsg*_J)} [{self.fmt(_dlo*_J)}, {self.fmt(_dhi*_J)}]</td></tr></table>"
+                            "<div style='font-size:12px;color:#6B7280;'>d uses the pooled SD (as R's <code>effectsize::cohens_d</code>); CIs by the non-central t method.</div>")
             raincloud_groups = {str(groups[0]): g1.values, str(groups[1]): g2.values}
             apa_payload = {
                 "dv": dv, "iv": iv, "design": "independent-samples", "stat_name": s_name.split(" = ")[0],
                 "stat": stat, "df_val": df_val, "p": p, "d_val": cd,
                 "g1_name": str(groups[0]), "g1_mean": g1.mean(), "g1_sd": g1.std(),
                 "g2_name": str(groups[1]), "g2_mean": g2.mean(), "g2_sd": g2.std(),
-                "welch_used": use_welch,
+                "welch_used": use_welch, "np_test": (None if self.r_param.isChecked() else "Mann-Whitney U test"),
             }
             out += self.build_sample_size_warning(min(len(g1), len(g2)), "ttest")
 
@@ -8277,7 +10337,7 @@ class PsyStat(QMainWindow):
                 _sd2 = _d2.std(ddof=1) if _n2>1 else 0.0
                 _se2 = _sd2/np.sqrt(_n2) if _n2>0 else 0.0
                 _tc2 = _sc2.t.ppf(0.975, max(_n2-1,1))
-                _sk2 = float(_sc2.skew(_d2)) if _n2>2 else float("nan")
+                _sk2 = float(_sc2.skew(_d2, bias=False)) if _n2>2 else float("nan")
                 out += (f"<tr><td>{_col2}</td><td>{_n2}</td><td>{_m2:.3f}</td>"
                         f"<td>{float(np.median(_d2)):.3f}</td><td>{_sd2:.3f}</td><td>{_se2:.3f}</td>"
                         f"<td>{_m2-_tc2*_se2:.3f}</td><td>{_m2+_tc2*_se2:.3f}</td><td>{_sk2:.3f}</td></tr>")
@@ -8298,8 +10358,9 @@ class PsyStat(QMainWindow):
                 df_val = min(len(g1), len(g2)) - 1
             else:
                 # FIX: explicit alternative='two-sided' for clarity and future-proofing
-                stat, p = stats.wilcoxon(g1, g2, alternative='two-sided')
+                stat, p = _r_wilcox_paired(g1, g2)
                 s_name = f"W = {self.fmt(stat)}"
+                cd = abs(_signed_rank_rb(g1, g2))
                 df_val = None
 
             def _mean_ci_p(grp):
@@ -8315,20 +10376,34 @@ class PsyStat(QMainWindow):
                     f"<td>{self.fmt(g1.std())}</td><td>{self.fmt(se1)}</td>"
                     f"<td rowspan='2' style='vertical-align:middle;'>{s_name}</td>"
                     f"<td rowspan='2' style='vertical-align:middle;'>{bp}</td>"
-                    f"<td rowspan='2' style='vertical-align:middle;'>{self.fmt(cd)}<br><small>Cohen's d</small></td></tr>")
+                    f"<td rowspan='2' style='vertical-align:middle;'>{self.fmt(cd)}<br><small>{"Cohen's d<sub>z</sub>" if self.r_param.isChecked() else "Rank-biserial r"}</small></td></tr>")
             out += (f"<tr><td>{iv}</td><td>{len(g2)}</td><td>{self.fmt(g2.mean())}</td>"
                     f"<td>[{self.fmt(ci2_lo)}, {self.fmt(ci2_hi)}]</td>"
                     f"<td>{self.fmt(g2.std())}</td><td>{self.fmt(se2)}</td></tr>")
 
+            es_extra = ""
+            if self.r_param.isChecked():
+                _nn = len(diff); _sdd = diff.std(ddof=1)
+                if _sdd > 0 and _nn > 2:
+                    _md = diff.mean(); _tc = stats.t.ppf(0.975, _nn - 1); _sed = _sdd/np.sqrt(_nn)
+                    _dz = _md/_sdd; _J = 1 - 3/(4*(_nn - 1) - 1)
+                    _dlo, _dhi = _d_ci_nct(_dz, np.sqrt(_nn), _nn - 1)
+                    es_extra = ("<h3>Mean Difference and Effect Size</h3><table class='apa'><tr><th>Mean difference (" + str(dv) + " &minus; " + str(iv) + ")</th>"
+                                "<th>95% CI</th><th>Cohen's d<sub>z</sub> [95% CI]</th><th>Hedges' g<sub>z</sub> [95% CI]</th></tr>"
+                                f"<tr><td>{self.fmt(_md)}</td><td>[{self.fmt(_md - _tc*_sed)}, {self.fmt(_md + _tc*_sed)}]</td>"
+                                f"<td>{self.fmt(_dz)} [{self.fmt(_dlo)}, {self.fmt(_dhi)}]</td>"
+                                f"<td>{self.fmt(_dz*_J)} [{self.fmt(_dlo*_J)}, {self.fmt(_dhi*_J)}]</td></tr></table>")
             apa_payload = {
                 "dv": dv, "iv": iv, "design": "paired-samples", "stat_name": s_name.split(" = ")[0],
                 "stat": stat, "df_val": df_val, "p": p, "d_val": cd,
                 "g1_name": dv, "g1_mean": g1.mean(), "g1_sd": g1.std(),
                 "g2_name": iv, "g2_mean": g2.mean(), "g2_sd": g2.std(),
+                "np_test": (None if self.r_param.isChecked() else "Wilcoxon signed-rank test"),
             }
             out += self.build_sample_size_warning(len(g1), "ttest")
             
         out += "</table><div class='interpret'><i>Note.</i> <b>Interpretation (Field, 2013):</b> A p-value &lt; .05 indicates that the mean difference is statistically significant. <b>Cohen (1988) Effect Size:</b> 0.2 (Small), 0.5 (Medium), 0.8 (Large).</div>"
+        out += locals().get('es_extra', '')
         if apa_payload is not None:
             out += self.build_apa_writeup("TTest", apa_payload)
         tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
@@ -8453,7 +10528,7 @@ class PsyStat(QMainWindow):
         ])
         self.rm_test_type.setToolTip(
             "RM-ANOVA assumes the differences between each pair of conditions have roughly equal variance "
-            "(sphericity) -- this implementation does not test for or correct sphericity violations. "
+            "(sphericity) -- Mauchly's test and Greenhouse-Geisser / Huynh-Feldt corrections are reported. "
             "Friedman's test (Friedman, 1937) makes no such assumption, working on ranks instead, and is the "
             "safer default with ordinal data, non-normal residuals, or unequal within-subject variances."
         )
@@ -8503,10 +10578,11 @@ class PsyStat(QMainWindow):
         if not dvs or not ivs: return
         
         try:
-            factor_term = " * ".join([f"C({iv})" for iv in ivs]) if self.anova_interact.isChecked() else " + ".join([f"C({iv})" for iv in ivs])
-            cov_term = " + " + " + ".join(covs) if covs else ""
+            factor_term = " * ".join([f"C({_q(iv)})" for iv in ivs]) if self.anova_interact.isChecked() else " + ".join([f"C({_q(iv)})" for iv in ivs])
+            cov_term = " + " + " + ".join(_q(c) for c in covs) if covs else ""
             
             data_sub = self.df[dvs + ivs + covs].dropna()
+            _assert_variation(data_sub, dvs + covs, min_n=4, what='the ANOVA')
             out = self.get_apa_css() + self.apa_banner()
             out += self.build_missing_data_note(self.df, dvs + ivs + covs, len(data_sub))
             timestamp = datetime.now().strftime("%H:%M:%S")
@@ -8520,13 +10596,13 @@ class PsyStat(QMainWindow):
                 # for both balanced and UNBALANCED designs.  Type II was previously used
                 # for the main-effects-only case, which can give different main-effect
                 # F-values from SPSS when cell sizes differ (unbalanced factorial).
-                sum_coded_ivs = [f"C({iv}, Sum)" for iv in ivs]
+                sum_coded_ivs = [f"C({_q(iv)}, Sum)" for iv in ivs]
                 if self.anova_interact.isChecked():
                     factor_term_sc = " * ".join(sum_coded_ivs)
                 else:
                     factor_term_sc = " + ".join(sum_coded_ivs)
-                cov_term_sc = " + " + " + ".join(covs) if covs else ""
-                formula = f"{dv} ~ {factor_term_sc}{cov_term_sc}"
+                cov_term_sc = " + " + " + ".join(_q(c) for c in covs) if covs else ""
+                formula = f"{_q(dv)} ~ {factor_term_sc}{cov_term_sc}"
                 model = smf.ols(formula, data=data_sub).fit()
                 aov = sm.stats.anova_lm(model, typ=3)
                 aov = aov.drop("Intercept", errors="ignore")
@@ -8540,9 +10616,9 @@ class PsyStat(QMainWindow):
                 out += f"<p><b>Dependent Variable Analyzed:</b> {dv}</p>"
                 out += "<table class='apa'><tr><th>Source</th><th>Sum of Sq.</th><th>df</th><th>F-value</th><th>p-value</th><th>Partial η²</th></tr>"
                 for row in aov.itertuples():
-                    source = row.Index
+                    source = _clean_term(row.Index).replace(' \u00d7 ', ' &times; ')
                     ss = self.fmt(row.sum_sq)
-                    df_v = self.fmt(row.df)
+                    df_v = str(int(round(row.df))) if abs(row.df - round(row.df)) < 1e-9 else self.fmt(row.df)
                     f_v = self.fmt(row.F) if hasattr(row, 'F') and not pd.isna(row.F) else ""
                     p_v = row._4 if hasattr(row, '_4') else np.nan
                     
@@ -8564,38 +10640,34 @@ class PsyStat(QMainWindow):
                 if covs:
                     out += "<h3>ANCOVA: Adjusted Group Means</h3>"
                     out += ("<div style='font-size:12.5px;color:#6B7280;margin:0 0 6px 0;'>"
-                            "Adjusted means hold covariates at their grand mean (equivalent to "
-                            "emmeans() in R). Raw means are shown for comparison.</div>")
-                    out += "<table class='apa'><tr><th>Group</th><th>N</th><th>Raw Mean</th><th>Adjusted Mean</th>"
+                            "Estimated marginal (adjusted) means: covariates held at their grand mean"
+                            + (", other factors averaged with equal weights" if len(ivs) > 1 else "")
+                            + " (identical to R <code>emmeans(model, ~ " + str(first_iv) + ")</code>). Raw means are shown for comparison.</div>")
+                    out += "<table class='apa'><tr><th>Group</th><th>N</th><th>Raw Mean</th><th>Adjusted Mean</th><th>SE</th><th>95% CI</th>"
                     for cov in covs:
                         out += f"<th>Covariate ({cov}) Mean</th>"
                     out += "</tr>"
                     try:
-                        cov_means = {cov: data_sub[cov].mean() for cov in covs}
+                        _emm = {r['level']: r for r in _emm_means(model, data_sub, first_iv, list(ivs), list(covs))}
                         for grp_val, grp_df in data_sub.groupby(first_iv):
-                            raw_m = grp_df[dv].mean()
-                            # Adjusted mean = predicted value at cov grand mean
-                            pred_row = {first_iv: grp_val}
-                            pred_row.update(cov_means)
-                            try:
-                                adj_m = float(model.predict(pd.DataFrame([pred_row]))[0])
-                            except Exception:
-                                adj_m = np.nan
-                            out += f"<tr><td><b>{grp_val}</b></td><td>{len(grp_df)}</td><td>{self.fmt(raw_m)}</td><td>{self.fmt(adj_m)}</td>"
+                            _e = _emm.get(grp_val)
+                            out += (f"<tr><td><b>{grp_val}</b></td><td>{len(grp_df)}</td><td>{self.fmt(grp_df[dv].mean())}</td>"
+                                    f"<td>{self.fmt(_e['emmean'] if _e else np.nan)}</td><td>{self.fmt(_e['se'] if _e else np.nan)}</td>"
+                                    f"<td>[{self.fmt(_e['lo'] if _e else np.nan)}, {self.fmt(_e['hi'] if _e else np.nan)}]</td>")
                             for cov in covs:
                                 out += f"<td>{self.fmt(grp_df[cov].mean())}</td>"
                             out += "</tr>"
                     except Exception as e:
-                        out += f"<tr><td colspan='4'>Could not compute adjusted means: {e}</td></tr>"
+                        out += f"<tr><td colspan='6'>Could not compute adjusted means: {e}</td></tr>"
                     out += "</table>"
 
                     # Homogeneity of regression slopes test
                     out += "<h3>Homogeneity of Regression Slopes (ANCOVA Assumption)</h3>"
                     try:
                         cov_inter_terms = " + ".join(
-                            [f"C({first_iv}):{cov}" for cov in covs]
+                            [f"C({_q(first_iv)}):{_q(cov)}" for cov in covs]
                         )
-                        formula_slopes = f"{dv} ~ C({first_iv}) + {' + '.join(covs)} + {cov_inter_terms}"
+                        formula_slopes = f"{_q(dv)} ~ C({_q(first_iv)}) + {' + '.join(_q(c) for c in covs)} + {cov_inter_terms}"
                         model_slopes = smf.ols(formula_slopes, data=data_sub).fit()
                         aov_slopes   = sm.stats.anova_lm(model_slopes, typ=3)
                         inter_keys   = [k for k in aov_slopes.index if ':' in k and first_iv in k]
@@ -8619,7 +10691,7 @@ class PsyStat(QMainWindow):
                 # APA write-up for the first factor's main effect (covers the common one-way case cleanly)
                 main_effect_row = None
                 for row_idx in aov.index:
-                    if row_idx == f"C({first_iv})":
+                    if _clean_term(row_idx) == str(first_iv):
                         main_effect_row = aov.loc[row_idx]
                         break
                 if main_effect_row is not None and 'Residual' in aov.index:
@@ -8638,48 +10710,29 @@ class PsyStat(QMainWindow):
                 # Levene's test for homogeneity of variance across the first factor's groups
                 # -- a standard prerequisite check for ANOVA, alongside the post-hoc tests below.
                 try:
-                    lev_groups = [g[dv].values for _, g in data_sub.groupby(first_iv) if len(g) > 0]
+                    lev_groups = [g[dv].values for _, g in data_sub.groupby(list(ivs) if len(ivs) > 1 else first_iv) if len(g) > 1]
                     if len(lev_groups) >= 2:
                         levene_stat, levene_p = stats.levene(*lev_groups, center='median')
                         lev_status = "Violated" if levene_p < 0.05 else "Pass"
                         lev_color = "#B85450" if levene_p < 0.05 else "#334155"
+                        out += (f"<div style='background:#F8F7F5; border-left:2px solid #C5C2BE; padding:8px 12px; margin:6px 0; font-size:13px;'>"
+                                f"<b>Levene's Test for Equality of Variances (Brown-Forsythe, median-centred)</b> (across <i>{' &times; '.join(ivs)}</i> "
+                                f"{'cells' if len(ivs) > 1 else 'groups'}): W = {self.fmt(levene_stat)}, {self.apa_p(levene_p)} &mdash; "
+                                f"<span style='color:{lev_color};'><b>{lev_status}</b></span> "
+                                f"({'variances differ; consider Welch / Games-Howell' if levene_p < 0.05 else 'equal variances assumption holds'}).</div>")
                         welch_note = ""
-                        # ENHANCEMENT: Auto-run Welch's one-way ANOVA when Levene's is violated (one-way only)
-                        if levene_p < 0.05 and len(ivs) == 1 and not covs:
+                        # Welch's heteroscedastic one-way ANOVA (R: oneway.test(var.equal = FALSE)), one-way designs only
+                        if len(ivs) == 1 and not covs and len(lev_groups) >= 2:
                             try:
-                                # Welch's ANOVA via scipy (one-way, unequal variances)
-                                welch_f, welch_p = stats.f_oneway(*lev_groups)
-                                # A more robust Welch's correction via scipy 1.9+
-                                try:
-                                    welch_res = stats.alexandergovern(*lev_groups)
-                                    welch_note = (
-                                        f"<div style='background:#F8F7F5; border-left:2px solid #C5C2BE; "
-                                        f"padding:8px 12px; margin:6px 0; font-size:13px;'>"
-                                        f"<b>Alexander-Govern Test</b> (Welch-type, robust to unequal variances): "
-                                        f"A = {self.fmt(welch_res.statistic)}, {self.apa_p(welch_res.pvalue)} — "
-                                        f"This is the recommended alternative when Levene's test is violated for one-way ANOVA.</div>"
-                                    )
-                                except (AttributeError, Exception):
-                                    welch_note = (
-                                        f"<div style='background:#F8F7F5; border-left:2px solid #C5C2BE; "
-                                        f"padding:8px 12px; margin:6px 0; font-size:13px;'>"
-                                        f"<b>Welch's F</b> (robust to unequal variances): "
-                                        f"F = {self.fmt(welch_f)}, {self.apa_p(welch_p)} — "
-                                        f"Reported as a robustness check since Levene's test was violated.</div>"
-                                    )
+                                _wf, _wdf1, _wdf2, _wp = _welch_anova(lev_groups)
+                                welch_note = (
+                                    f"<div style='background:#F8F7F5; border-left:2px solid #C5C2BE; "
+                                    f"padding:8px 12px; margin:6px 0; font-size:13px;'>"
+                                    f"<b>Welch's ANOVA</b> (robust to unequal variances; R <code>oneway.test</code>): "
+                                    f"<i>F</i>({_wdf1}, {_wdf2:.2f}) = {self.fmt(_wf)}, {self.apa_p(_wp)}"
+                                    + (" &mdash; recommended because Levene's test is violated." if levene_p < 0.05 else ".") + "</div>")
                             except Exception:
-                                pass
-                        out += (
-                            f"<div style='background:#F9FAFB; border-left:4px solid {lev_color}; padding:8px 12px; "
-                            f"margin:10px 0; font-size:13px;'>"
-                            f"<b>Levene's Test for Equality of Variances</b> (across <i>{first_iv}</i> groups): "
-                            f"W = {self.fmt(levene_stat)}, {self.apa_p(levene_p)} &mdash; "
-                            f"<span style='color:{lev_color}; font-weight:bold;'>{lev_status}</span> "
-                            f"(p &gt; .05 indicates the groups have approximately equal variances, the assumption "
-                            f"underlying the standard F-test used above)."
-                            + (" If violated, consider the Welch-type test shown below or the Kruskal-Wallis option." if levene_p < 0.05 else "")
-                            + f"</div>"
-                        )
+                                welch_note = ""
                         if welch_note:
                             out += welch_note
                 except Exception:
@@ -8711,10 +10764,9 @@ class PsyStat(QMainWindow):
                 
                 out += "<h2>Post-Hoc Pairwise Comparisons</h2>"
                 post_hoc_run = False
-                # Decide which post-hoc to run: Games-Howell when Levene violated (1 factor, no covariates)
-                _levene_violated = 'levene_p' in dir() and levene_p < 0.05 if False else False
+                # Games-Howell when Levene's test is violated (one factor, no covariates), Tukey HSD otherwise
                 try:
-                    _levene_violated = (levene_p < 0.05) if 'levene_p' in locals() and not np.isnan(levene_p) else False
+                    _levene_violated = bool(levene_p < 0.05) if ('levene_p' in locals() and np.isfinite(levene_p)) else False
                 except Exception:
                     _levene_violated = False
 
@@ -8723,77 +10775,56 @@ class PsyStat(QMainWindow):
                     if len(uniq_groups) > 2:
                         post_hoc_run = True
                         out += f"<h3>Pairwise comparisons for {dv} across {iv}</h3>"
-                        if _levene_violated and not covs:  # Games-Howell for any factor count
-                            # Games-Howell (does not assume equal variances)
+                        if (covs or len(ivs) > 1):
+                            try:
+                                _rows = _emm_pairwise_tukey(model, data_sub, iv, list(ivs), list(covs))
+                                out += ("<div style='font-size:12.5px;color:#6B7280;margin:0 0 6px 0;'>Model-based comparisons of estimated marginal means "
+                                        "(equivalent to R <code>emmeans</code> + Tukey adjustment): covariates held at their means, other factors "
+                                        "averaged with equal weights, model error term.</div>")
+                                out += ("<table class='apa'><tr><th>Group 1</th><th>Group 2</th><th>Mean Diff (Group 2 &minus; Group 1)</th><th>SE</th>"
+                                        "<th>t</th><th>p-value (Tukey adj.)</th><th>95% CI [Lower, Upper]</th></tr>")
+                                for _r in _rows:
+                                    _bp = f"<span class='sig'>{self.fmt(_r['p'], True)}</span>" if _r['p'] < 0.05 else self.fmt(_r['p'], True)
+                                    out += (f"<tr><td>{_r['group1']}</td><td>{_r['group2']}</td><td>{self.fmt(_r['diff'])}</td><td>{self.fmt(_r['se'])}</td>"
+                                            f"<td>{self.fmt(_r['t'])}</td><td>{_bp}</td><td>[{self.fmt(_r['lo'])}, {self.fmt(_r['hi'])}]</td></tr>")
+                                out += "</table>"
+                            except Exception as _e:
+                                out += f"<p style='color:#B85450;font-size:12px;'>Could not compute model-based comparisons: {_e}</p>"
+                            continue
+                        if _levene_violated:
+                            _gh = _games_howell(data_sub[dv].values, data_sub[iv].values)
                             out += ("<div style='background:#F8F7F5;border-left:2px solid #C5C2BE;"
                                     "padding:6px 12px;margin:6px 0;font-size:12.5px;'>"
                                     "ℹ Levene's test was violated — showing <b>Games-Howell</b> "
-                                    "post-hoc (does not assume equal variances).</div>")
-                            try:
-                                # BUG FIX: was `_pg = None` (dead assignment) which caused
-                                # AttributeError on _pg.pairwise_gameshowell. The correct
-                                # pattern is _get_pingouin() — used everywhere else in the file.
-                                _pg = _get_pingouin()
-                                if _pg is None:
-                                    raise ImportError("pingouin not installed")
-                                _gh = _pg.pairwise_gameshowell(data=data_sub, dv=dv, between=iv)
-                                out += ("<table class='apa'><tr><th>Group A</th><th>Group B</th>"
-                                        "<th>Mean Diff</th><th>SE</th><th>t</th>"
-                                        "<th>p-value (adj.)</th><th>Effect size (d)</th></tr>")
-                                for _, row in _gh.iterrows():
-                                    _bp = (f"<span class='sig'>{self.fmt(row['pval'], True)}</span>"
-                                           if row['pval'] < 0.05 else self.fmt(row['pval'], True))
-                                    out += (f"<tr><td>{row['A']}</td><td>{row['B']}</td>"
-                                            f"<td>{self.fmt(row['mean(A)']-row['mean(B)'])}</td>"
-                                            f"<td>{self.fmt(row.get('se', np.nan))}</td>"
-                                            f"<td>{self.fmt(row.get('t', np.nan))}</td>"
-                                            f"<td>{_bp}</td>"
-                                            f"<td>{self.fmt(row.get('hedges', row.get('cohen-d', np.nan)))}</td></tr>")
-                                out += "</table>"
-                            except ImportError:
-                                # pingouin not installed: fall back to Tukey and surface a clear note
-                                _levene_violated = False
-                                out += ("<div style='background:#FEF3C7;border-left:3px solid #F59E0B;"
-                                        "padding:6px 12px;margin:6px 0;font-size:12.5px;'>"
-                                        "⚠ <b>Games-Howell unavailable</b> — <code>pingouin</code> is not "
-                                        "installed. Falling back to Tukey HSD. "
-                                        "Install with: <code>pip install pingouin</code></div>")
-                            except Exception:
-                                # Other failure (e.g. data shape issue) — fall back to Tukey silently
-                                _levene_violated = False
-                        if not _levene_violated:
-                            # Tukey HSD (assumes equal variances)
-                            tukey = pairwise_tukeyhsd(endog=data_sub[dv],
-                                                      groups=data_sub[iv], alpha=0.05)
-                            tukey_df = pd.DataFrame(
-                                data=tukey._results_table.data[1:],
-                                columns=tukey._results_table.data[0]
-                            )
-                            # Render as styled APA table (not raw pandas to_html)
+                                    "post-hoc comparisons (Welch SE and df per pair; do not assume equal variances).</div>")
                             out += ("<table class='apa'><tr><th>Group 1</th><th>Group 2</th>"
-                                    "<th>Mean Diff</th><th>p-value (adj.)</th>"
+                                    "<th>Mean Diff (Group 2 &minus; Group 1)</th><th>SE</th><th>t</th><th>df</th>"
+                                    "<th>p-value (Games-Howell adj.)</th><th>95% CI [Lower, Upper]</th><th>Hedges' g</th></tr>")
+                            for _r in _gh:
+                                _bp = (f"<span class='sig'>{self.fmt(_r['p'], True)}</span>" if _r['p'] < 0.05 else self.fmt(_r['p'], True))
+                                out += (f"<tr><td>{_r['group1']}</td><td>{_r['group2']}</td><td>{self.fmt(_r['diff'])}</td>"
+                                        f"<td>{self.fmt(_r['se'])}</td><td>{self.fmt(_r['t'])}</td><td>{self.fmt(_r['df'])}</td>"
+                                        f"<td>{_bp}</td><td>[{self.fmt(_r['lo'])}, {self.fmt(_r['hi'])}]</td><td>{self.fmt(_r['hedges_g'])}</td></tr>")
+                            out += "</table>"
+                            out += ("<div style='font-size:12px;color:#6B7280;margin:4px 0 10px 0;'>"
+                                    "<i>Note.</i> Games-Howell (1976) controls the familywise error rate without assuming equal variances or equal "
+                                    "group sizes (R: <code>rstatix::games_howell_test</code>).</div>")
+                        else:
+                            _tk = _tukey_hsd(data_sub[dv].values, data_sub[iv].values)
+                            out += ("<table class='apa'><tr><th>Group 1</th><th>Group 2</th>"
+                                    "<th>Mean Diff (Group 2 &minus; Group 1)</th><th>SE</th><th>p-value (Tukey adj.)</th>"
                                     "<th>95% CI [Lower, Upper]</th><th>Reject H₀?</th></tr>")
-                            for _, row in tukey_df.iterrows():
-                                _p_val_col = 'p-adj' if 'p-adj' in tukey_df.columns else 'reject'
-                                _p_adj = row.get('p-adj', np.nan)
-                                _sig   = str(row.get('reject', '')).lower() == 'true'
-                                _bp    = (f"<span class='sig'>{self.fmt(_p_adj, True)}</span>"
-                                          if _sig else self.fmt(_p_adj, True))
-                                _ci_lo = row.get('lower', np.nan)
-                                _ci_hi = row.get('upper', np.nan)
-                                _reject_str = ("<span style='color:#334155;font-weight:700;'>Yes</span>"
-                                               if _sig else "No")
-                                out += (f"<tr><td>{row.get('group1','')}</td>"
-                                        f"<td>{row.get('group2','')}</td>"
-                                        f"<td>{self.fmt(row.get('meandiff', np.nan))}</td>"
-                                        f"<td>{_bp}</td>"
-                                        f"<td>[{self.fmt(_ci_lo)}, {self.fmt(_ci_hi)}]</td>"
+                            for _r in _tk:
+                                _sig = _r['p'] < 0.05
+                                _bp = (f"<span class='sig'>{self.fmt(_r['p'], True)}</span>" if _sig else self.fmt(_r['p'], True))
+                                _reject_str = ("<span style='color:#334155;font-weight:700;'>Yes</span>" if _sig else "No")
+                                out += (f"<tr><td>{_r['group1']}</td><td>{_r['group2']}</td><td>{self.fmt(_r['diff'])}</td>"
+                                        f"<td>{self.fmt(_r['se'])}</td><td>{_bp}</td><td>[{self.fmt(_r['lo'])}, {self.fmt(_r['hi'])}]</td>"
                                         f"<td>{_reject_str}</td></tr>")
                             out += "</table>"
-                        out += ("<div style='font-size:12px;color:#6B7280;margin:4px 0 10px 0;'>"
-                                "<i>Note.</i> Tukey HSD controls the familywise error rate across all pairwise "
-                                "comparisons. p-adj = Tukey-corrected p-value. "
-                                "CI excludes 0 when H₀ is rejected.</div>")
+                            out += ("<div style='font-size:12px;color:#6B7280;margin:4px 0 10px 0;'>"
+                                    "<i>Note.</i> Tukey HSD (Tukey-Kramer for unequal group sizes) controls the familywise error rate across all "
+                                    "pairwise comparisons (R: <code>TukeyHSD(aov(...))</code>). CI excludes 0 when H₀ is rejected.</div>")
                 if not post_hoc_run:
                     out += ("<p style='color:#6B7280;'><i>No post-hoc tests run — "
                             "no factor had more than 2 distinct groups.</i></p>")
@@ -8812,7 +10843,7 @@ class PsyStat(QMainWindow):
                     "<p style='font-size:13px;'>Replace <code>your_data</code> with your actual data frame name.</p>"
                     "<h3>R (ez package — recommended for ANOVA)</h3>"
                     "<pre style='background:#F3F4F6; border:1px solid #D1D5DB; border-radius:6px; "
-                    "padding:14px; font-size:13px; font-family:Consolas,monospace; white-space:pre-wrap;'>"
+                    "padding:14px; font-size:13px; font-family:Consolas,Menlo,'DejaVu Sans Mono',monospace; white-space:pre-wrap;'>"
                     f"library(ez)\n\n"
                     f"# Add a participant ID column if not already present\nyour_data$ID &lt;- 1:nrow(your_data)\n\n"
                     f"# Between-subjects ANOVA\nezANOVA(\n"
@@ -8826,7 +10857,7 @@ class PsyStat(QMainWindow):
                     + "</pre>"
                     "<h3>Python (pingouin — simplest)</h3>"
                     "<pre style='background:#F3F4F6; border:1px solid #D1D5DB; border-radius:6px; "
-                    "padding:14px; font-size:13px; font-family:Consolas,monospace; white-space:pre-wrap;'>"
+                    "padding:14px; font-size:13px; font-family:Consolas,Menlo,'DejaVu Sans Mono',monospace; white-space:pre-wrap;'>"
                     f"import pingouin as pg\n\n"
                     f"# Between-subjects ANOVA\nresult = pg.anova(\n"
                     f"  data    = your_data,\n"
@@ -8855,7 +10886,7 @@ class PsyStat(QMainWindow):
                         pass
             
             else:
-                dv_str = " + ".join(dvs)
+                dv_str = " + ".join(_q(d) for d in dvs)
                 formula = f"{dv_str} ~ {factor_term}{cov_term}"
                 manova = MANOVA.from_formula(formula, data=data_sub)
                 res = manova.mv_test()
@@ -8876,7 +10907,7 @@ class PsyStat(QMainWindow):
                             p_v = row['Pr > F']
                             
                             p_str = "" if pd.isna(p_v) else (f"<span class='sig'>{self.fmt(p_v, True)}</span>" if p_v<0.05 else self.fmt(p_v, True))
-                            out += f"<tr><td style='text-align:left;'><b>{effect}</b></td><td style='text-align:left;'>{stat_name}</td><td>{val}</td><td>{f_v}</td><td>{ndf}</td><td>{ddf}</td><td>{p_str}</td></tr>"
+                            out += f"<tr><td style='text-align:left;'><b>{_clean_term(effect)}</b></td><td style='text-align:left;'>{stat_name}</td><td>{val}</td><td>{f_v}</td><td>{ndf}</td><td>{ddf}</td><td>{p_str}</td></tr>"
                 
                 out += "</table><div class='interpret'><i>Note.</i> <b>Interpretation (Hair et al., 2010):</b> MANOVA tests whether mean differences among groups on a combination of DVs are likely to have occurred by chance. A significant Wilks' Lambda or Pillai's Trace (p < .05) indicates the groups differ significantly on the combined dependent variables.</div>"
                 
@@ -8886,10 +10917,14 @@ class PsyStat(QMainWindow):
                     for curr_iv in ivs:
                         if len(data_sub[curr_iv].unique()) > 2:
                             post_hoc_run = True
-                            tukey = pairwise_tukeyhsd(endog=data_sub[curr_dv], groups=data_sub[curr_iv], alpha=0.05)
                             out += f"<h3>Dependent Variable: {curr_dv} across {curr_iv} groups</h3>"
-                            tukey_df = pd.DataFrame(data=tukey._results_table.data[1:], columns=tukey._results_table.data[0])
-                            out += tukey_df.to_html(classes='apa', index=False)
+                            out += ("<table class='apa'><tr><th>Group 1</th><th>Group 2</th><th>Mean Diff (Group 2 &minus; Group 1)</th>"
+                                    "<th>SE</th><th>p-value (Tukey adj.)</th><th>95% CI [Lower, Upper]</th></tr>")
+                            for _r in _tukey_hsd(data_sub[curr_dv].values, data_sub[curr_iv].values):
+                                _bp = (f"<span class='sig'>{self.fmt(_r['p'], True)}</span>" if _r['p'] < 0.05 else self.fmt(_r['p'], True))
+                                out += (f"<tr><td>{_r['group1']}</td><td>{_r['group2']}</td><td>{self.fmt(_r['diff'])}</td><td>{self.fmt(_r['se'])}</td>"
+                                        f"<td>{_bp}</td><td>[{self.fmt(_r['lo'])}, {self.fmt(_r['hi'])}]</td></tr>")
+                            out += "</table>"
                 if not post_hoc_run:
                     out += "<p style='color:#6B7280;'><i>No post-hoc tests run because no categorical factor had more than 2 distinct groups.</i></p>"
 
@@ -8923,6 +10958,7 @@ class PsyStat(QMainWindow):
 
         try:
             data = self.df[measures].dropna().reset_index(drop=True)
+            _assert_variation(data, measures, min_n=3, what='the repeated-measures ANOVA')
             timestamp = datetime.now().strftime("%H:%M:%S")
             out = self.get_apa_css() + self.apa_banner() + f"<h2>Repeated Measures: {' → '.join(measures)}</h2>"
             out += self.build_missing_data_note(self.df, measures, len(data))
@@ -8983,10 +11019,32 @@ class PsyStat(QMainWindow):
                         p_gg      = _pgc('p-GG-corr', 'p_GG_corr')
 
                         out += "<h2>Repeated-Measures ANOVA</h2>"
-                        out += "<table class='apa'><tr><th>Source</th><th>F-value</th><th>df (Num)</th><th>df (Den)</th><th>p-value (uncorrected)</th></tr>"
+                        out += ("<table class='apa'><tr><th>Source</th><th>F-value</th><th>df (Num)</th><th>df (Den)</th>"
+                                "<th>p-value (uncorrected)</th><th>Partial &eta;&sup2;</th><th>Generalised &eta;&sup2;</th></tr>")
                         p_str = f"<span class='sig'>{self.apa_p(p_val)}</span>" if p_val < 0.05 else self.apa_p(p_val)
-                        out += f"<tr><td style='text-align:left;'>{', '.join(measures)}</td><td>{self.fmt(f_val)}</td><td>{self.fmt(df1)}</td><td>{self.fmt(df2)}</td><td>{p_str}</td></tr>"
+                        _ss_eff, _ss_err = _pgc('SS'), None
+                        try:
+                            _ss_err = float(pg_result.iloc[1]['SS'])
+                        except Exception:
+                            pass
+                        _np2 = (_ss_eff / (_ss_eff + _ss_err)) if (_ss_eff is not None and _ss_err is not None) else None
+                        _ng2 = _pgc('ng2')
+                        _fi = lambda v: str(int(round(v))) if v is not None and abs(v - round(v)) < 1e-9 else self.fmt(v)
+                        out += (f"<tr><td style='text-align:left;'>{', '.join(measures)}</td><td>{self.fmt(f_val)}</td><td>{_fi(df1)}</td><td>{_fi(df2)}</td>"
+                                f"<td>{p_str}</td><td>{self.fmt(_np2) if _np2 is not None else '—'}</td><td>{self.fmt(_ng2) if _ng2 is not None else '—'}</td></tr>")
                         out += "</table>"
+                        # Sphericity-corrected tests (Greenhouse-Geisser and Huynh-Feldt, as car::Anova / afex in R)
+                        _eg = _pgc('eps')
+                        if _eg is not None and df1 and df2:
+                            _kk, _nn = int(round(df1)) + 1, int(round(df2 / df1)) + 1
+                            _hf = (_nn * (_kk - 1) * _eg - 2) / ((_kk - 1) * (_nn - 1 - (_kk - 1) * _eg))
+                            _rows = [("Greenhouse-Geisser", min(_eg, 1.0)), ("Huynh-Feldt", min(max(_hf, _eg), 1.0))]
+                            out += ("<table class='apa'><tr><th>Correction</th><th>&epsilon;</th><th>df (Num)</th><th>df (Den)</th><th>F-value</th><th>p-value (corrected)</th></tr>")
+                            for _nm, _e in _rows:
+                                _pc = float(stats.f.sf(f_val, df1 * _e, df2 * _e))
+                                out += (f"<tr><td style='text-align:left;'>{_nm}</td><td>{self.fmt(_e)}</td><td>{self.fmt(df1 * _e)}</td><td>{self.fmt(df2 * _e)}</td>"
+                                        f"<td>{self.fmt(f_val)}</td><td>{self.apa_p(_pc)}</td></tr>")
+                            out += "</table>"
 
                         # Sphericity section
                         if p_spher is not None:
@@ -9053,7 +11111,8 @@ class PsyStat(QMainWindow):
                     fr_stat, fr_p = stats.friedmanchisquare(*arrays)
                     out += "<h2>Friedman Test (Non-Parametric)</h2>"
                     fr_p_str = f"<span class='sig'>{self.apa_p(fr_p)}</span>" if fr_p < 0.05 else self.apa_p(fr_p)
-                    out += f"<p>χ²({len(measures)-1}, N = {len(data)}) = {self.fmt(fr_stat)}, {fr_p_str}</p>"
+                    out += (f"<p>χ²({len(measures)-1}, N = {len(data)}) = {self.fmt(fr_stat)}, {fr_p_str}, "
+                            f"Kendall's <i>W</i> = {self.fmt(fr_stat / (len(data) * (len(measures) - 1)))}</p>")
                     out += (
                         "<div class='interpret'><i>Note.</i> The Friedman test (Friedman, 1937) is the non-parametric "
                         "equivalent of repeated-measures ANOVA: it ranks each subject's scores across conditions "
@@ -9201,9 +11260,11 @@ class PsyStat(QMainWindow):
         
         try:
             data = self.df[[dv] + all_ivs].dropna()
+            _assert_variation(data, [dv] + all_ivs, min_n=len(all_ivs) + 3, what='the regression')
             Y = data[dv]
 
             # Pre-screening outlier removal (Cook's D > 4/N) when requested
+            _outlier_notice = ''
             if "Linear" in reg_type and hasattr(self, 'reg_remove_outliers') and self.reg_remove_outliers.isChecked():
                 try:
                     import statsmodels.api as _sm
@@ -9226,7 +11287,7 @@ class PsyStat(QMainWindow):
                     if _n_removed > 0:
                         data = data[~_outlier_mask].reset_index(drop=True)
                         Y = data[dv]
-                        out += (f"<div style='background:#FEF3C7; border-left:4px solid #D97706; padding:8px 12px; "
+                        _outlier_notice = (f"<div style='background:#FEF3C7; border-left:4px solid #D97706; padding:8px 12px; "
                                 f"margin:8px 0; font-size:13px; color:#78350F;'>"
                                 f"⚠ <b>Outlier removal:</b> {_n_removed} case(s) with Cook's D > {_threshold:.4f} "
                                 f"were excluded before fitting. N analysed = {len(data)}.</div>")
@@ -9236,7 +11297,7 @@ class PsyStat(QMainWindow):
             timestamp = datetime.now().strftime("%H:%M:%S")
             total_n_reg = len(self.df[[dv] + all_ivs])
             clean_n_reg = len(data)
-            out = self.get_apa_css() + self.apa_banner() + f"<h2>Model Summary ({reg_type.split('(')[0].strip()})</h2>"
+            out = self.get_apa_css() + self.apa_banner() + f"<h2>Model Summary ({reg_type.split('(')[0].strip()})</h2>" + _outlier_notice
             out += (
                 f"<div style='background:#F8F7F5; border-left:2px solid #C5C2BE; padding:8px 12px; "
                 f"margin:10px 0; font-size:13px; color:#1B5E3B;'>"
@@ -9263,8 +11324,8 @@ class PsyStat(QMainWindow):
                     _dv2 = data[_vc].values.astype(float)
                     _nv, _mv = len(_dv2), _dv2.mean()
                     _sdv = _dv2.std(ddof=1) if _nv>1 else 0.0
-                    _skv = float(_sc_reg.skew(_dv2)) if _nv>2 else float('nan')
-                    _kuv = float(_sc_reg.kurtosis(_dv2)) if _nv>3 else float('nan')
+                    _skv = float(_sc_reg.skew(_dv2, bias=False)) if _nv>2 else float('nan')
+                    _kuv = float(_sc_reg.kurtosis(_dv2, bias=False)) if _nv>3 else float('nan')
                     _role = 'Outcome (Y)' if _vc == dv else 'Predictor (X)'
                     out += (f"<tr><td>{_vc}</td><td>{_role}</td><td>{_nv}</td>"
                             f"<td>{_mv:.3f}</td><td>{float(np.median(_dv2)):.3f}</td>"
@@ -9527,30 +11588,32 @@ class PsyStat(QMainWindow):
                 
                 # ── Append syntax inline at the bottom of Results (no separate tab) ──
                 _block_args = []
-                if b1: _block_args.append(f"block1 = c({', '.join(repr(v) for v in b1)})")
-                if b2: _block_args.append(f"block2 = c({', '.join(repr(v) for v in b2)})")
-                if b3: _block_args.append(f"block3 = c({', '.join(repr(v) for v in b3)})")
+                _acc = []
+                for _bi, _bv in enumerate([b1, b2, b3], 1):
+                    if _bv:
+                        _acc = _acc + list(_bv)
+                        _block_args.append(f"model{_bi} &lt;- lm({dv} ~ {' + '.join(_acc)}, data = your_data)")
                 _r_preds  = " + ".join(all_ivs)
-                _py_preds = '", "'.join(all_ivs)
+                _py_preds = "', '".join(all_ivs)
                 out += (
                     "<h2>Reproducible Syntax</h2>"
                     "<p style='font-size:13px; color:#374151;'>Copy these commands to reproduce this "
                     "analysis in R or Python. Replace <code>your_data</code> with your data frame name.</p>"
                     "<h3>R (base + lm)</h3>"
                     "<pre style='background:#F3F4F6; border:1px solid #D1D5DB; border-radius:6px; "
-                    "padding:14px; font-size:13px; font-family:Consolas,monospace; white-space:pre-wrap;'>"
+                    "padding:14px; font-size:13px; font-family:Consolas,Menlo,'DejaVu Sans Mono',monospace; white-space:pre-wrap;'>"
                     f"# Linear Regression — PsyStat equivalent\n"
                     f"model &lt;- lm({dv} ~ {_r_preds}, data = your_data)\n"
                     f"summary(model)\n"
                     + (f"\n# Hierarchical (blockwise) R² change\n"
-                       f"{''.join(_block_args)}\n"
-                       f"# Fit models per block and compare with anova(model1, model2)\n"
+                       f"{chr(10).join(_block_args)}\n"
+                       f"anova({', '.join('model' + str(i) for i in range(1, len(_block_args) + 1))})   # F change test\n"
                        if (b2 or b3) else "")
                     + (f"\n# Standardized beta coefficients\nlibrary(lm.beta)\nlm.beta(model)\n" if all_ivs else "")
                     + "</pre>"
                     "<h3>Python (statsmodels)</h3>"
                     "<pre style='background:#F3F4F6; border:1px solid #D1D5DB; border-radius:6px; "
-                    "padding:14px; font-size:13px; font-family:Consolas,monospace; white-space:pre-wrap;'>"
+                    "padding:14px; font-size:13px; font-family:Consolas,Menlo,'DejaVu Sans Mono',monospace; white-space:pre-wrap;'>"
                     f"import statsmodels.api as sm\n\n"
                     f"X = sm.add_constant(your_data[['{_py_preds}']])\n"
                     f"model = sm.OLS(your_data['{dv}'], X).fit()\n"
@@ -9700,7 +11763,7 @@ class PsyStat(QMainWindow):
                 if Y.nunique() < 3:
                     raise ValueError("Multinomial Logistic Regression requires the Dependent Variable to have 3 or more categories. For exactly 2 categories, use 'Logistic Regression (Binary Y)' instead.")
 
-                y_cat = Y.astype('category')
+                y_cat = pd.Series(pd.Categorical(Y, categories=sorted(Y.unique()), ordered=True), index=Y.index)
                 categories = list(y_cat.cat.categories)
                 y_codes = y_cat.cat.codes  # 0-indexed integer codes; statsmodels treats the lowest code as the reference category
                 ref_category = categories[0]
@@ -9762,11 +11825,22 @@ class PsyStat(QMainWindow):
                 # the one regression branch in this app that must NOT call sm.add_constant().
                 X_ord = data[all_ivs]
                 from statsmodels.miscmodels.ordinal_model import OrderedModel  # deferred import
-                model = OrderedModel(y_cat, X_ord, distr='logit').fit(method='bfgs', disp=0)
+                _om = OrderedModel(y_cat, X_ord, distr='logit')
+                model = _om.fit(method='bfgs', disp=0, maxiter=2000, gtol=1e-8)
+                final_model = model
+                _n_ord = len(y_cat)
+                _cnt = y_cat.value_counts().reindex(categories).values.astype(float)
+                _ll0_ord = float(np.sum(_cnt * np.log(_cnt / _n_ord)))
+                _lr_ord = 2 * (model.llf - _ll0_ord)
+                _lr_p_ord = float(stats.chi2.sf(_lr_ord, len(all_ivs)))
 
                 n_thresholds = len(categories) - 1
                 out += "<table class='apa'><tr><th>Metric</th><th>Value</th></tr>"
-                out += f"<tr><td>Log-Likelihood</td><td>{self.fmt(final_model.llf)}</td></tr>"
+                out += f"<tr><td>N</td><td>{_n_ord}</td></tr>"
+                out += f"<tr><td>Log-Likelihood (null, thresholds only)</td><td>{self.fmt(_ll0_ord)}</td></tr>"
+                out += f"<tr><td>Log-Likelihood (fitted)</td><td>{self.fmt(final_model.llf)}</td></tr>"
+                out += f"<tr><td>Model &chi;&sup2; (df = {len(all_ivs)})</td><td>{self.fmt(_lr_ord)}, {self.apa_p(_lr_p_ord)}</td></tr>"
+                out += f"<tr><td>AIC</td><td>{self.fmt(final_model.aic)}</td></tr>"
                 out += f"<tr><td>Category Order (low → high)</td><td>{' &lt; '.join(str(c) for c in categories)}</td></tr>"
                 out += "</table>"
                 out += (
@@ -9789,11 +11863,18 @@ class PsyStat(QMainWindow):
                     out += f"<tr><td style='text-align:left;'>{row}</td><td>{self.fmt(b)}</td><td>{self.fmt(odds)}</td><td>{self.fmt(se)}</td><td>{self.fmt(z_val)}</td><td>{bp}</td></tr>"
                 out += "</table>"
 
-                out += "<h3>Threshold (Cutpoint) Parameters</h3><table class='apa'><tr><th>Threshold</th><th>Value</th></tr>"
-                threshold_params = final_model.params.index[len(all_ivs):]
-                for i, t_name in enumerate(threshold_params):
-                    if i < n_thresholds:
-                        out += f"<tr><td style='text-align:left;'>{categories[i]} | {categories[i+1]}</td><td>{self.fmt(final_model.params[t_name])}</td></tr>"
+                out += "<h3>Threshold (Cutpoint) Parameters</h3><table class='apa'><tr><th>Threshold</th><th>Value</th><th>SE</th></tr>"
+                # statsmodels stores the first cut-point and log-increments; convert to the usual cut-points (as R's polr)
+                _pv = np.asarray(final_model.params, dtype=float)
+                _k = len(all_ivs)
+                def _cuts(pv):
+                    th = pv[_k:]
+                    return np.concatenate([[th[0]], th[0] + np.cumsum(np.exp(th[1:]))])
+                _cv = _cuts(_pv)
+                _J = _sem_num_jac(lambda v: _cuts(v), _pv)
+                _cse = np.sqrt(np.clip(np.diag(_J @ np.asarray(final_model.cov_params()) @ _J.T), 0, None))
+                for i in range(min(n_thresholds, len(_cv))):
+                    out += f"<tr><td style='text-align:left;'>{categories[i]} | {categories[i+1]}</td><td>{self.fmt(_cv[i])}</td><td>{self.fmt(_cse[i])}</td></tr>"
                 out += "</table>"
                 out += (
                     "<div class='interpret'><i>Note.</i> <b>Interpretation:</b> This is a proportional-odds model: "
@@ -9808,7 +11889,10 @@ class PsyStat(QMainWindow):
                 if Y.nunique() != 2:
                     raise ValueError("Logistic regression requires the Dependent Variable to be Binary (exactly 2 unique values).")
 
-                y_mapped = (Y == Y.unique()[1]).astype(int)
+                # Event coding as in R / SPSS: the higher (second sorted) value is modelled, i.e. P(Y = level 2),
+                # independent of the order in which the values appear in the data.
+                _logit_levels = sorted(Y.unique())
+                y_mapped = (Y == _logit_levels[1]).astype(int)
                 X2 = sm.add_constant(data[all_ivs])
                 final_model = sm.Logit(y_mapped, X2).fit(disp=0)
 
@@ -9840,6 +11924,7 @@ class PsyStat(QMainWindow):
                 # ── Model fit summary table ────────────────────────────────────
                 out += "<table class='apa'><tr><th>Metric</th><th>Value</th></tr>"
                 out += f"<tr><td>N</td><td>{_n_lg}</td></tr>"
+                out += f"<tr><td>Outcome modelled</td><td>P({dv} = {_logit_levels[1]}); reference category: {dv} = {_logit_levels[0]}</td></tr>"
                 out += f"<tr><td>Log-Likelihood (null model, −2LL₀)</td><td>{self.fmt(-2*_ll0_lg)}</td></tr>"
                 out += f"<tr><td>Log-Likelihood (fitted model, −2LL)</td><td>{self.fmt(-2*_llm_lg)}</td></tr>"
                 out += f"<tr><td>Model χ² (df = {len(all_ivs)})</td><td>{self.fmt(-2*(_ll0_lg-_llm_lg))}, {self.apa_p(final_model.llr_pvalue)}</td></tr>"
@@ -9898,7 +11983,7 @@ class PsyStat(QMainWindow):
                     _ct = pd.crosstab(y_mapped, _pred_ct,
                                       rownames=['Observed'], colnames=['Predicted'])
                     _cats = sorted(y_mapped.unique())
-                    _cat0 = Y.unique()[0]; _cat1 = Y.unique()[1]
+                    _cat0, _cat1 = _logit_levels[0], _logit_levels[1]
                     # Overall accuracy
                     _acc = (_pred_ct == y_mapped.values).mean()
                     out += (f"<h2>Classification Table (Cut-off = 0.5)</h2>"
@@ -9995,26 +12080,47 @@ class PsyStat(QMainWindow):
                 finally:
                     QApplication.restoreOverrideCursor()
                 
-                X2 = data[all_ivs]
-                X2_std = (X2 - X2.mean()) / X2.std()
-                
-                if "Ridge" in reg_type: model = Ridge(alpha=1.0)
-                else: model = Lasso(alpha=0.1)
-                
-                model.fit(X2_std, Y)
-                r2 = model.score(X2_std, Y)
-                
-                out += "<table class='apa'><tr><th>Metric</th><th>Value</th></tr>"
-                out += f"<tr><td>R-squared</td><td>{self.fmt(r2)}</td></tr>"
-                out += f"<tr><td>Regularization Parameter (Alpha)</td><td>{model.alpha}</td></tr>"
-                out += "</table>"
-                
-                out += "<h2>Penalized Coefficients (Standardized Predictors)</h2><table class='apa'><tr><th>Predictor</th><th>Coefficient</th></tr>"
-                out += f"<tr><td style='text-align:left;'>Constant (Intercept)</td><td>{self.fmt(model.intercept_)}</td></tr>"
-                for i, col in enumerate(all_ivs):
-                    out += f"<tr><td style='text-align:left;'>{col}</td><td>{self.fmt(model.coef_[i])}</td></tr>"
-                out += "</table><div class='interpret'><i>Note.</i> <b>Note:</b> Penalized regressions (Ridge/Lasso) shrink coefficients to reduce overfitting and handle high multicollinearity. They do <b>not</b> produce standard p-values or standard errors. Variables forced to 0 (in Lasso) are entirely excluded from the model.</div>"
+                _alpha_en = 0.0 if "Ridge" in reg_type else 1.0
+                _Xv, _yv = data[all_ivs].to_numpy(dtype=float), Y.to_numpy(dtype=float)
+                _cv = _glmnet_cv(_Xv, _yv, _alpha_en)
+                _Xs, _yc, _mx, _sx, _my = _glmnet_std(_Xv, _yv)
+                _n_pen = len(_yv)
 
+                def _fit_at(lam):
+                    bs = _glmnet_beta(_Xs, _yc, lam, _alpha_en)
+                    bo = bs / _sx
+                    return bs, bo, _my - float(bo @ _mx)
+                _bs_min, _bo_min, _ic_min = _fit_at(_cv['lam_min'])
+                _bs_1se, _bo_1se, _ic_1se = _fit_at(_cv['lam_1se'])
+                _res_min = _yv - (_ic_min + _Xv @ _bo_min)
+                r2 = 1 - float(np.sum(_res_min ** 2) / np.sum((_yv - _yv.mean()) ** 2))
+                _nz_min, _nz_1se = int(np.sum(_bs_min != 0)), int(np.sum(_bs_1se != 0))
+                _ols = np.linalg.lstsq(np.column_stack([np.ones(_n_pen), _Xv]), _yv, rcond=None)[0]
+
+                out += "<table class='apa'><tr><th>Metric</th><th>Value</th></tr>"
+                out += f"<tr><td>N</td><td>{_n_pen}</td></tr>"
+                out += f"<tr><td>Penalty</td><td>{'Ridge (L2), glmnet alpha = 0' if _alpha_en == 0 else 'Lasso (L1), glmnet alpha = 1'}</td></tr>"
+                out += f"<tr><td>&lambda; selected by 10-fold cross-validation: &lambda;<sub>min</sub> / &lambda;<sub>1se</sub></td><td>{_cv['lam_min']:.4f} / {_cv['lam_1se']:.4f}</td></tr>"
+                out += f"<tr><td>CV mean squared error at &lambda;<sub>min</sub> (SE)</td><td>{self.fmt(_cv['cvm'][_cv['imin']])} ({self.fmt(_cv['cvse'][_cv['imin']])})</td></tr>"
+                out += f"<tr><td>R&sup2; at &lambda;<sub>min</sub> (training data)</td><td>{self.fmt(r2)}</td></tr>"
+                out += f"<tr><td>Non-zero coefficients at &lambda;<sub>min</sub> / &lambda;<sub>1se</sub></td><td>{_nz_min} / {_nz_1se}</td></tr>"
+                out += "</table>"
+
+                out += ("<h2>Penalized Coefficients</h2><table class='apa'><tr><th>Predictor</th><th>&lambda;<sub>min</sub>: B (original scale)</th>"
+                        "<th>&lambda;<sub>min</sub>: standardised &beta;</th><th>&lambda;<sub>1se</sub>: B (original scale)</th>"
+                        "<th>&lambda;<sub>1se</sub>: standardised &beta;</th><th>OLS B (for reference)</th></tr>")
+                out += (f"<tr><td style='text-align:left;'>Constant (Intercept)</td><td>{self.fmt(_ic_min)}</td><td>—</td>"
+                        f"<td>{self.fmt(_ic_1se)}</td><td>—</td><td>{self.fmt(_ols[0])}</td></tr>")
+                for i, col in enumerate(all_ivs):
+                    out += (f"<tr><td style='text-align:left;'>{col}</td><td>{self.fmt(_bo_min[i])}</td><td>{self.fmt(_bs_min[i])}</td>"
+                            f"<td>{self.fmt(_bo_1se[i])}</td><td>{self.fmt(_bs_1se[i])}</td><td>{self.fmt(_ols[i+1])}</td></tr>")
+                out += ("</table><div class='interpret'><i>Note.</i> Predictors are standardised internally (population SD) and the penalty "
+                        "&lambda; is chosen by 10-fold cross-validation (seeded, so results are reproducible); the objective is "
+                        "glmnet's: 1/(2n)&middot;RSS + &lambda;&middot;penalty, so coefficients agree with R's <code>glmnet</code> at the same &lambda;. "
+                        "&lambda;<sub>1se</sub> is the most regularised model within one standard error of the CV minimum. "
+                        "Penalised estimates are biased by design; no standard errors, CIs or p-values are reported (they are not "
+                        "valid for lasso/ridge estimates without post-selection methods).</div>")
+            
             if "Linear" not in reg_type:
                 # Non-linear models: emit a single Results tab (Tab 1 of ≤3)
                 t_main = QTextEdit(); t_main.setReadOnly(True); t_main.setHtml(out)
@@ -10175,6 +12281,7 @@ class PsyStat(QMainWindow):
 
         try:
             data = self.df[all_vars].dropna()
+            _assert_variation(data, all_vars, min_n=len(all_vars) + 3, what='the mediation analysis')
             if len(data) < 10:
                 raise ValueError("Not enough complete observations (need at least 10).")
             dropped_n_med = total_n_med - len(data)
@@ -10627,16 +12734,9 @@ class PsyStat(QMainWindow):
         self.tabs.addWidget(tab)
         
     def run_catpca(self):
-        self._lock_run_btn('_btn_run_catpca', 'Running…')
-        QTimer.singleShot(50, lambda: self._unlock_run_btn('_btn_run_catpca', '▶ Run CATPCA'))
+        self._lock_run_btn('_btn_run_catpca', 'Running\u2026')
+        QTimer.singleShot(50, lambda: self._unlock_run_btn('_btn_run_catpca', '\u25b6 Run CATPCA'))
         if self.df is None: return
-        _lazy_load_prince()
-        if not PRINCE_AVAILABLE:
-            self.catpca_tabs.addTab(
-                QTextEdit("Missing dependency: please run  pip install prince  then restart PsyStat."),
-                "Error"
-            )
-            return
         selected = [item.text() for item in self.catpca_vars.selectedItems()]
         if len(selected) < 3: return
 
@@ -10646,120 +12746,92 @@ class PsyStat(QMainWindow):
         try:
             if drop_missing:
                 data = self.df[selected].dropna()
+                _assert_variation(data, selected, min_n=len(selected) + 2, what='CATPCA')
             else:
-                data = self.df[selected].fillna("Missing")
+                data = self.df[selected].copy()
+                for _c in selected:
+                    if data[_c].isna().any():
+                        data[_c] = data[_c].astype(object).where(data[_c].notna(), "Missing")
+            if len(data) < len(selected) + 2:
+                raise ValueError("Too few cases for this analysis.")
+            if k >= len(selected):
+                raise ValueError("The number of dimensions must be smaller than the number of variables.")
 
-            # ── Per-variable scaling level detection ──────────────────────────
-            # Auto-detect: object/category → Nominal; int ≤10 unique → Ordinal;
-            # otherwise → Numeric.  self.catpca_scaling_overrides (dict) allows
-            # per-variable UI overrides (planned widget; defaults to empty dict).
+            # Per-variable scaling level: text/category -> Nominal; integer-valued with <= 10 levels -> Ordinal; otherwise Numeric
             overrides = getattr(self, 'catpca_scaling_overrides', {})
             scaling = {}
             for col in selected:
                 if col in overrides:
                     scaling[col] = overrides[col]
-                elif _is_text_col(data[col]) or str(data[col].dtype) == 'category':
+                elif _is_text_col(data[col]) or str(data[col].dtype) in ('category', 'object'):
                     scaling[col] = 'Nominal'
                 elif ((pd.api.types.is_integer_dtype(data[col]) or
                        (pd.api.types.is_float_dtype(data[col]) and bool(np.all(np.mod(data[col].dropna().values, 1) == 0))))
                       and data[col].nunique() <= 10):
-                    scaling[col] = 'Ordinal'      # integer-valued with few levels (e.g. Likert), also when stored as float because of missing values
+                    scaling[col] = 'Ordinal'
                 else:
                     scaling[col] = 'Numeric'
 
-            num_cols = [c for c, lv in scaling.items() if lv == 'Numeric']
-            cat_cols = [c for c, lv in scaling.items() if lv != 'Numeric']
-
-            # ── Algorithm selection ───────────────────────────────────────────
-            if len(cat_cols) == 0:
-                # every selected variable is numeric: prince's FAMD refuses ("PCA should be used"), so use PCA,
-                # which is what categorical PCA reduces to when all variables have linear (numeric) scaling.
-                model = prince.PCA(n_components=k, n_iter=10, rescale_with_mean=True, rescale_with_std=True, random_state=42)
-                model = model.fit(data)
-                row_coords = model.row_coordinates(data)
-                col_coords = model.column_coordinates_
-                eigenvalues = list(model.eigenvalues_)
-                explained   = list(model.percentage_of_variance_)
-                method_label = "Principal Component Analysis (all variables numeric)"
-                df_fit = data.copy()
-            elif len(num_cols) == 0:
-                df_enc = data.copy()
-                df_enc[cat_cols] = df_enc[cat_cols].astype(str)
-                model = prince.MCA(n_components=k, n_iter=10, random_state=42)
-                model = model.fit(df_enc)
-                row_coords = model.row_coordinates(df_enc)
-                col_coords = model.column_coordinates(df_enc)
-                eigenvalues = list(model.eigenvalues_)
-                explained   = list(model.percentage_of_variance_)
-                method_label = "Multiple Correspondence Analysis (MCA)"
-                df_fit = df_enc
-            else:
-                df_mixed = data.copy()
-                df_mixed[cat_cols] = df_mixed[cat_cols].astype(str)
-                model = prince.FAMD(n_components=k, n_iter=10, random_state=42)
-                model = model.fit(df_mixed)
-                row_coords = model.row_coordinates(df_mixed)
-                col_coords = model.column_coordinates(df_mixed)
-                eigenvalues = list(model.eigenvalues_)
-                explained   = list(model.percentage_of_variance_)
-                method_label = "Factor Analysis of Mixed Data (FAMD)"
-                df_fit = df_mixed
-
-            # ── Cronbach's Alpha per dimension ────────────────────────────────
-            # Formula: α_d = (p/(p-1)) × (1 − p/λ_d)  (ten Berge & Hofstee, 1999)
-            p = len(selected)
-            cronbach_alphas = []
-            for dim_col in row_coords.columns:
-                scores = row_coords[dim_col].values
-                lam = float(np.var(scores, ddof=0) * len(scores))
-                if lam == 0 or p <= 1:
-                    cronbach_alphas.append(float('nan'))
-                else:
-                    cronbach_alphas.append(round((p / (p - 1)) * (1.0 - p / lam), 4))
+            res = _catpca(data, scaling, k)
+            eig = res['eigenvalues']
+            m_var = len(selected)
+            explained = [float(e) / m_var * 100 for e in eig[:k]]
+            method_label = ("Categorical PCA by optimal scaling (PRINCALS alternating least squares; "
+                            "all-numeric input reduces to ordinary PCA)")
+            # Cronbach's alpha per dimension (ten Berge & Hofstee, 1999 / SPSS CATPCA): alpha = m (lambda - 1) / ((m - 1) lambda)
+            cronbach_alphas = [(m_var * (float(e) - 1.0) / ((m_var - 1) * float(e))) if e > 0 else float('nan') for e in eig[:k]]
+            row_scores = res['scores']
 
             timestamp = datetime.now().strftime("%H:%M:%S")
             out = self.get_apa_css() + self.apa_banner() + "<h2>CATPCA Summary</h2>"
-            out += f"<p><b>Method:</b> {method_label}</p>"
+            out += f"<p><b>Method:</b> {method_label}. N = {len(data)}; converged in {res['iterations']} iterations.</p>"
 
-            # Variable scaling summary
-            out += "<h3>Variable Scaling Levels</h3><table class='apa'><tr><th>Variable</th><th>Scaling Level</th></tr>"
-            for col in selected:
-                out += f"<tr><td style='text-align:left;'>{col}</td><td>{scaling[col]}</td></tr>"
+            out += "<h3>Variable Scaling Levels</h3><table class='apa'><tr><th>Variable</th><th>Scaling Level</th><th>Categories</th></tr>"
+            for j, col in enumerate(selected):
+                out += f"<tr><td style='text-align:left;'>{col}</td><td>{scaling[col]}</td><td>{len(res['cats'][j])}</td></tr>"
             out += "</table>"
 
-            # Model summary — eigenvalues + Cronbach's Alpha (matches SPSS Model Summary table)
-            out += "<h3>Model Summary</h3><table class='apa'><tr><th>Dimension</th><th>Eigenvalue</th><th>% of Variance</th><th>Cumulative %</th><th>Cronbach's &alpha;</th></tr>"
+            out += ("<h3>Model Summary</h3><table class='apa'><tr><th>Dimension</th><th>Eigenvalue (VAF)</th><th>% of Variance</th>"
+                    "<th>Cumulative %</th><th>Cronbach's &alpha;</th></tr>")
             cum_var = 0.0
             for i in range(k):
                 cum_var += explained[i]
                 alpha_i = cronbach_alphas[i]
-                alpha_str = self.fmt(alpha_i) if not (isinstance(alpha_i, float) and np.isnan(alpha_i)) else "—"
-                alpha_color = "#B85450" if isinstance(alpha_i, float) and not np.isnan(alpha_i) and alpha_i < 0 else "inherit"
-                out += (f"<tr><td>Dimension {i+1}</td><td>{self.fmt(eigenvalues[i])}</td>"
-                        f"<td>{self.fmt(explained[i])}%</td><td>{self.fmt(cum_var)}%</td>"
-                        f"<td style='color:{alpha_color};'>{alpha_str}</td></tr>")
-            out += "</table>"
-            out += ("<div class='interpret'><i>Note.</i> Cronbach's &alpha; per dimension follows ten Berge &amp; Hofstee (1999): "
-                    "&alpha; = (p/(p&minus;1)) &times; (1 &minus; p/&lambda;). A negative value means the eigenvalue is smaller than "
-                    "the number of variables — that dimension should not be retained. Matches SPSS CATPCA Model Summary.</div>")
+                alpha_color = "#B85450" if (not np.isnan(alpha_i) and alpha_i < 0) else "inherit"
+                out += (f"<tr><td>Dimension {i+1}</td><td>{self.fmt(eig[i])}</td><td>{self.fmt(explained[i])}%</td>"
+                        f"<td>{self.fmt(cum_var)}%</td><td style='color:{alpha_color};'>{self.fmt(alpha_i)}</td></tr>")
+            out += (f"<tr><td><b>Total</b></td><td>{self.fmt(float(np.sum(eig[:k])))}</td><td>{self.fmt(cum_var)}%</td><td>&nbsp;</td><td>&nbsp;</td></tr></table>")
+            out += ("<div class='interpret'><i>Note.</i> Eigenvalues are the variance accounted for (VAF) by each dimension in the optimally "
+                    "quantified variables (total = number of variables). Cronbach's &alpha; per dimension = m(&lambda;&minus;1) / ((m&minus;1)&lambda;) "
+                    "(ten Berge &amp; Kiers, 1991); it is negative when &lambda; &lt; 1, i.e. that dimension should not be retained.</div>")
 
-            # Category Quantifications (column coordinates) — SPSS equivalent
-            out += "<h3>Category Quantifications</h3><table class='apa'><tr><th>Variable / Category</th>"
+            out += "<h3>Component Loadings</h3><table class='apa'><tr><th>Variable</th>"
             for i in range(k): out += f"<th>Dimension {i+1}</th>"
             out += "</tr>"
-            for idx_label, coord_row in col_coords.iterrows():
-                out += f"<tr><td style='text-align:left;'>{idx_label}</td>"
+            for j, col in enumerate(selected):
+                out += f"<tr><td style='text-align:left;'>{col}</td>"
                 for i in range(k):
-                    val = coord_row.iloc[i] if i < len(coord_row) else np.nan
-                    bold_val = f"<b>{self.fmt(val)}</b>" if not np.isnan(float(val)) and abs(float(val)) > 0.4 else self.fmt(val)
-                    out += f"<td>{bold_val}</td>"
+                    v = float(res['loadings'][j, i])
+                    out += f"<td>{('<b>' + self.fmt(v) + '</b>') if abs(v) >= 0.4 else self.fmt(v)}</td>"
                 out += "</tr>"
-            out += "</table><div class='interpret'><i>Note.</i> Category Quantifications are the optimal numeric values assigned to each category, equivalent to SPSS CATPCA \"Category Quantifications\". Loadings &ge; .40 are bolded.</div>"
+            out += "</table><div class='interpret'><i>Note.</i> Loadings are correlations between the quantified variables and the dimensions; |loading| &ge; .40 is bolded.</div>"
+
+            out += "<h3>Category Quantifications</h3><table class='apa'><tr><th>Variable</th><th>Category</th><th>Frequency</th><th>Quantification</th></tr>"
+            for j, col in enumerate(selected):
+                if scaling[col] == 'Numeric':
+                    out += f"<tr><td style='text-align:left;'>{col}</td><td colspan='3'><i>numeric scaling: the standardised observed values are used</i></td></tr>"
+                    continue
+                for ci, cat in enumerate(res['cats'][j]):
+                    out += (f"<tr><td style='text-align:left;'>{col if ci == 0 else ''}</td><td>{cat}</td><td>{int(res['freqs'][j][ci])}</td>"
+                            f"<td>{self.fmt(float(res['quant'][j][ci]))}</td></tr>")
+            out += ("</table><div class='interpret'><i>Note.</i> Quantifications are the optimal scores of the categories (standardised to mean 0, SD 1). "
+                    "For ordinal variables they are constrained to be non-decreasing in the category order (monotone regression); "
+                    "nominal variables are unconstrained.</div>")
 
             tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
             self.catpca_tabs.addTab(tv, f"Results ({timestamp})")
 
-            # Biplot using column (category) coordinates for Dim 1 vs Dim 2
+            # Biplot: object scores and variable loading vectors (dimensions 1 and 2)
             if MATPLOTLIB_AVAILABLE and k >= 2:
                 fig = Figure(figsize=(7, 6))
                 ax = fig.add_subplot(111)
@@ -10767,29 +12839,20 @@ class PsyStat(QMainWindow):
                     fig.patch.set_facecolor('#1F2937'); ax.set_facecolor('#374151')
                     ax.xaxis.label.set_color('white'); ax.yaxis.label.set_color('white')
                     ax.title.set_color('white'); ax.tick_params(colors='white')
-
                 ax.axhline(0, color='#9CA3AF', linestyle='--')
                 ax.axvline(0, color='#9CA3AF', linestyle='--')
-
-                # Plot object scores (individuals) as small grey dots
-                ax.scatter(row_coords.iloc[:, 0], row_coords.iloc[:, 1],
-                           color='#9CA3AF', s=12, alpha=0.4, zorder=1)
-
-                # Plot category quantifications as labelled arrows
-                for idx_label, coord_row in col_coords.iterrows():
-                    x, y = float(coord_row.iloc[0]), float(coord_row.iloc[1])
-                    ax.arrow(0, 0, x, y, head_width=0.03, head_length=0.05,
-                             fc='#334155', ec='#334155', alpha=0.7, zorder=2)
-                    ax.text(x * 1.12, y * 1.12, str(idx_label),
-                            color='#334155' if self.is_dark_mode else '#1B5E3B',
+                sc_ = row_scores[:, :2]
+                scale_ = 1.0 / max(np.abs(sc_).max(), 1e-9)
+                ax.scatter(sc_[:, 0] * scale_, sc_[:, 1] * scale_, color='#9CA3AF', s=12, alpha=0.4, zorder=1)
+                for j, col in enumerate(selected):
+                    x, y = float(res['loadings'][j, 0]), float(res['loadings'][j, 1])
+                    ax.arrow(0, 0, x, y, head_width=0.03, head_length=0.05, fc='#334155', ec='#334155', alpha=0.8, zorder=2)
+                    ax.text(x * 1.1, y * 1.1, col, color='#334155' if self.is_dark_mode else '#1B5E3B',
                             ha='center', va='center', fontsize=8, fontweight='bold', zorder=3)
-
-                all_vals = np.abs(col_coords.values.astype(float))
-                limit = float(np.nanmax(all_vals)) + 0.3 if all_vals.size > 0 else 1.5
-                ax.set_xlim(-limit, limit); ax.set_ylim(-limit, limit)
+                ax.set_xlim(-1.15, 1.15); ax.set_ylim(-1.15, 1.15)
                 ax.set_xlabel(f"Dimension 1 ({self.fmt(explained[0])}% variance)")
                 ax.set_ylabel(f"Dimension 2 ({self.fmt(explained[1])}% variance)")
-                ax.set_title(f"CATPCA Biplot — {method_label}")
+                ax.set_title("CATPCA Biplot (loadings and scaled object scores)")
                 fig.tight_layout(pad=1.5)
                 chart = self.make_zoomable_chart(fig)
                 self.catpca_tabs.addTab(chart, f"Biplot ({timestamp})")
@@ -10831,8 +12894,21 @@ class PsyStat(QMainWindow):
         self.lca_method.addItems(["Latent Profile Analysis (Gaussian Mixture)", "K-Means Clustering", "Hierarchical Clustering"])
         self.lca_k = QSpinBox(); self.lca_k.setRange(2, 20); self.lca_k.setValue(3)
         
+        self.lca_cov = QComboBox()
+        self.lca_cov.addItems([_LPA_MODEL_LABELS[m] for m in _LPA_MODELS])
+        self.lca_cov.setCurrentIndex(_LPA_MODELS.index('EEI'))     # tidyLPA's default: equal variances, no within-class correlations (stable)
+        self.lca_cov.setToolTip(
+            "Covariance structure of the Gaussian mixture (LPA only); names follow R's mclust.\n"
+            "Equal (E) = shared across classes, Varying (V) = free per class; spherical/diagonal models assume\n"
+            "uncorrelated indicators within a class (local independence), full models allow within-class correlations.\n"
+            "Default EEI (as in tidyLPA): the most parsimonious, stable structure. Unconstrained models (VVV) often split off a tiny\n"
+            "'outlier' class; use the comparison table (BIC) before choosing a less constrained structure.")
+        self.lca_compare_all = QCheckBox("Also compare all six covariance structures (BIC table, as mclust)")
+        self.lca_compare_all.setChecked(False)
         form.addRow("Extraction Method:", self.lca_method)
         form.addRow("Number of Classes/Clusters (k):", self.lca_k)
+        form.addRow("Covariance structure (LPA):", self.lca_cov)
+        form.addRow("", self.lca_compare_all)
         lgl.addLayout(form)
         
         btn = QPushButton("▶ Run Latent Profile / Cluster Analysis")
@@ -10872,6 +12948,7 @@ class PsyStat(QMainWindow):
 
         try:
             raw_data = self.df[selected].dropna()
+            _assert_variation(raw_data, selected, min_n=len(selected) + 2, what='the cluster analysis')
             total_n  = len(self.df[selected])
             clean_n  = len(raw_data)
 
@@ -10892,11 +12969,11 @@ class PsyStat(QMainWindow):
                 labels = model.fit_predict(z_data)
                 probs  = None
             else:   # Latent Profile Analysis (Gaussian Mixture)
-                model  = GaussianMixture(n_components=k, covariance_type='full',
-                                         random_state=42, n_init=10)
-                model.fit(z_data)
-                labels = model.predict(z_data)
-                probs  = model.predict_proba(z_data)
+                _cov_model = self.lca_cov.currentText().split(" ")[0]
+                _lpa_main = _fit_lpa(z_data.to_numpy(dtype=float), k, _cov_model, n_starts=40)
+                model  = _lpa_main
+                labels = _lpa_main['labels']
+                probs  = _lpa_main['resp']
 
             # Add class labels (1-based) and raw data
             result_df          = raw_data.copy()
@@ -10917,18 +12994,12 @@ class PsyStat(QMainWindow):
             if is_lpa:
                 for ki in range(max(2, k - 1), k + 3):
                     try:
-                        gm = GaussianMixture(n_components=ki, covariance_type='full',
-                                             random_state=42, n_init=10)
-                        gm.fit(z_data)
-                        labs_ki = gm.predict(z_data)
-                        probs_ki = gm.predict_proba(z_data)
-                        aic_ki  = gm.aic(z_data)
-                        bic_ki  = gm.bic(z_data)
-                        # Adjusted BIC (aBIC = BIC using n/24 sample correction)
-                        n_params = ki * len(selected) + ki   # rough: means + mixing props
-                        abic_ki = -2 * gm.score(z_data) * n_total + n_params * np.log((n_total + 2) / 24)
-                        # Entropy
-                        ent_ki = 1 - np.sum(-probs_ki * np.log(probs_ki + 1e-12)) / (n_total * np.log(ki))
+                        _fk = _lpa_main if ki == k else _fit_lpa(z_data.to_numpy(dtype=float), ki, _cov_model, n_starts=40)
+                        _info_ki = _fk
+                        labs_ki = _fk['labels']
+                        probs_ki = _fk['resp']
+                        aic_ki, bic_ki, abic_ki = _fk['aic'], _fk['bic'], _fk['abic']
+                        ent_ki = _fk['entropy']
                         # Mean posterior probability diagonal
                         pp_diag = []
                         for c in range(ki):
@@ -10938,7 +13009,9 @@ class PsyStat(QMainWindow):
                         mean_pp = np.mean(pp_diag) if pp_diag else np.nan
                         fit_rows.append({
                             'k': ki, 'AIC': aic_ki, 'BIC': bic_ki, 'aBIC': abic_ki,
-                            'Entropy': ent_ki, 'Mean Posterior Prob': mean_pp,
+                            'Entropy': ent_ki, 'Mean Posterior Prob': mean_pp, 'LL': float(_fk['ll']),
+                            'Replic': f"{_info_ki['n_replicated']}/{_info_ki['n_valid'] if _info_ki['n_valid'] else _info_ki['n_starts']}",
+                            'Fallback': _info_ki['degenerate_fallback'], 'MinN': _info_ki['min_class'],
                             '_selected': ki == k
                         })
                     except Exception:
@@ -11041,7 +13114,7 @@ class PsyStat(QMainWindow):
                 f"Total N: <b>{total_n}</b> &nbsp;|&nbsp; "
                 f"Complete cases: <b>{clean_n}</b>"
                 + (f" &nbsp;|&nbsp; <b>{total_n - clean_n} excluded</b> (missing data)." if clean_n < total_n else ".")
-                + f" &nbsp;|&nbsp; Method: <b>{method}</b> &nbsp;|&nbsp; Classes extracted: <b>{k}</b>."
+                + f" &nbsp;|&nbsp; Method: <b>{method}</b>" + (f" &nbsp;|&nbsp; Covariance structure: <b>{_cov_model}</b> (mclust notation)" if is_lpa else "") + f" &nbsp;|&nbsp; Classes extracted: <b>{k}</b>."
                 + (f" Extraction on z-standardised data; profiles reported on raw scale." if is_lpa else "")
                 + "</div>"
             )
@@ -11055,19 +13128,56 @@ class PsyStat(QMainWindow):
                         "<b>Mean posterior probability ≥ .70</b> is acceptable (Nagin, 2005). "
                         "The highlighted row is the model you selected. Consider both statistical "
                         "fit and interpretability when choosing k.</div>")
-                out += ("<table class='apa'><tr><th>k</th><th>AIC</th><th>BIC</th><th>aBIC</th>"
-                        "<th>Entropy</th><th>Mean Post. Prob.</th></tr>")
+                out += ("<table class='apa'><tr><th>k</th><th>Log-lik.</th><th>AIC</th><th>BIC</th><th>aBIC</th>"
+                        "<th>Entropy</th><th>Mean Post. Prob.</th><th>Smallest class (n)</th><th>Best solution reproduced (starts)</th></tr>")
                 for row in fit_rows:
                     style = "background:#EFF3F8; font-weight:bold;" if row['_selected'] else ""
                     flag  = " ← selected" if row['_selected'] else ""
                     ent_col = (f"<span style='color:#334155; font-weight:bold;'>{self.fmt(row['Entropy'])}</span>"
                                if row['Entropy'] >= 0.80
                                else f"<span style='color:#B85450;'>{self.fmt(row['Entropy'])}</span>")
-                    out += (f"<tr style='{style}'><td>{row['k']}{flag}</td>"
+                    out += (f"<tr style='{style}'><td>{row['k']}{flag}</td><td>{self.fmt(row['LL'])}</td>"
                             f"<td>{self.fmt(row['AIC'])}</td><td>{self.fmt(row['BIC'])}</td>"
                             f"<td>{self.fmt(row['aBIC'])}</td><td>{ent_col}</td>"
-                            f"<td>{self.fmt(row['Mean Posterior Prob'])}</td></tr>")
+                            f"<td>{self.fmt(row['Mean Posterior Prob'])}</td><td>{row['MinN']}</td>"
+                            f"<td>{row['Replic']}{' <span style=color:#B85450;>(degenerate)</span>' if row['Fallback'] else ''}</td></tr>")
                 out += "</table>"
+                out += ("<div class='interpret'><i>Note.</i> Mixtures with free covariance matrices (e.g. mclust's <code>VVV</code>) have an unbounded likelihood: a class of a few cases can "
+                        "collapse onto a subspace and fit &lsquo;perfectly&rsquo;. PsyStat therefore runs EM from many starts to a tight tolerance, <b>rejects singular or "
+                        "tiny classes</b> (fewer than p+1 cases or a near-singular covariance), and reports how many starts reproduced the best solution; a low "
+                        "count means the solution is unstable and k (or the covariance structure) should be reconsidered. Results can differ from R's "
+                        "<code>mclust</code>, which starts from hierarchical clustering and does not report this: compare the log-likelihoods of "
+                        "<i>non-degenerate</i> solutions rather than the labels.</div>")
+                if self.lca_compare_all.isChecked():
+                    try:
+                        _ks = list(range(max(2, k - 1), k + 3))
+                        _Zv = z_data.to_numpy(dtype=float)
+                        _grid = {}
+                        for _m in _LPA_MODELS:
+                            for _kk in _ks:
+                                try:
+                                    _g = _fit_lpa(_Zv, _kk, _m, n_starts=40)
+                                    _grid[(_m, _kk)] = (-_g['bic'], _g['degenerate_fallback'], _g['n_replicated'], _g['n_valid'])
+                                except Exception:
+                                    _grid[(_m, _kk)] = (np.nan, True, 0, 0)
+                        _best = max((v[0], key) for key, v in _grid.items() if np.isfinite(v[0]) and not v[1])[1] if any(np.isfinite(v[0]) and not v[1] for v in _grid.values()) else None
+                        out += ("<h3>BIC by Covariance Structure and Number of Classes (mclust scale: larger = better)</h3>"
+                                "<table class='apa'><tr><th>Structure</th>" + "".join(f"<th>k = {_kk}</th>" for _kk in _ks) + "</tr>")
+                        for _m in _LPA_MODELS:
+                            out += f"<tr><td style='text-align:left;'><b>{_m}</b></td>"
+                            for _kk in _ks:
+                                _v = _grid[(_m, _kk)]
+                                _txt = "—" if not np.isfinite(_v[0]) else self.fmt(_v[0])
+                                if _v[1] and np.isfinite(_v[0]): _txt += "*"
+                                if _best == (_m, _kk): _txt = f"<b style='color:#1B5E3B;'>{_txt}</b>"
+                                out += f"<td>{_txt}</td>"
+                            out += "</tr>"
+                        out += ("</table><div class='interpret'><i>Note.</i> BIC is on <code>mclust</code>'s scale (2&middot;logL &minus; npar&middot;ln n): <b>larger is better</b>. "
+                                "The best non-degenerate combination is bold. &lsquo;&mdash;&rsquo; = no valid fit; * = only degenerate (singular) solutions were found. "
+                                "The six structures are the closed-form <code>mclust</code> models EII, VII, EEI, VVI, EEE and VVV; "
+                                "the remaining mclust models (e.g. EVE, VEV) are not implemented.</div>")
+                    except Exception as _e:
+                        out += f"<p style='color:#B85450;'>Could not compare covariance structures: {_e}</p>"
 
             # Class sizes
             out += "<h3>Class Sizes</h3>"
@@ -11134,8 +13244,9 @@ class PsyStat(QMainWindow):
 
                 ax.axhline(0, color=grid_c, linewidth=1.0, linestyle='--', zorder=2)
                 ax.set_xticks(x_pos)
-                ax.set_xticklabels(selected, rotation=30 if len(selected) > 5 else 0,
-                                   ha='right' if len(selected) > 5 else 'center',
+                _long = len(selected) > 5 or max(len(str(v)) for v in selected) * len(selected) > 48
+                ax.set_xticklabels(selected, rotation=30 if _long else 0,
+                                   ha='right' if _long else 'center',
                                    fontsize=10, color=fg)
                 ax.set_ylabel("Standardised Mean (z-score)", fontsize=11, color=fg)
                 ax.set_xlabel("Indicator Variable", fontsize=11, color=fg)
@@ -11146,12 +13257,9 @@ class PsyStat(QMainWindow):
                 ax.grid(True, axis='y', linestyle='--', alpha=0.4, color=grid_c)
                 ax.legend(fontsize=9, facecolor=bg_fig, edgecolor=grid_c, labelcolor=fg, loc='best')
 
-                note_ax = ax.text(
-                    0.01, -0.18,
-                    "Note: Y-axis shows z-standardised class means. Lines above 0 = above average; below 0 = below average.",
-                    transform=ax.transAxes, fontsize=9, color=fg, style='italic'
-                )
-                fig.tight_layout(pad=2.0)
+                fig.text(0.5, 0.012, "Note: Y-axis shows z-standardised class means. Lines above 0 = above average; below 0 = below average.",
+                         ha='center', va='bottom', fontsize=8.5, color=fg, style='italic', wrap=True)
+                fig.tight_layout(pad=2.0, rect=(0, 0.05, 1, 1))
                 chart = self.make_zoomable_chart(fig)
                 self.lca_tabs.addTab(chart, f"Profile Plot ({timestamp})")
 
@@ -11269,19 +13377,56 @@ class PsyStat(QMainWindow):
         if not y_var: return
         
         try:
-            data = self.df[y_var].dropna().values
-            model = ExponentialSmoothing(data, trend='add', seasonal=None, initialization_method="estimated")
-            fit = model.fit()
-            forecast = fit.forecast(steps)
-            
+            data = self.df[y_var].dropna().values.astype(float)
+            if np.nanstd(data) == 0: raise ValueError('The series is constant, so no trend model can be fitted.')
+            if len(data) < 10:
+                raise ValueError("At least 10 observations are needed to fit a Holt linear-trend model.")
+            # Holt's linear trend as an innovations state-space model ETS(A,A,N) -- the same model as R's forecast::ets(y, "AAN"),
+            # estimated by exact maximum likelihood (so AIC / AICc / BIC are proper likelihood-based criteria).
+            from statsmodels.stats.diagnostic import acorr_ljungbox
+            fit = _ets_aan_fit(data)
+            _alpha, _beta = fit['alpha'], fit['beta']          # beta as reported by R's forecast::ets (beta = alpha * beta*)
+            _beta_star = _beta / _alpha if _alpha > 0 else float('nan')   # Holt's original trend smoothing parameter
+            _pn = {'initial_level': fit['l0'], 'initial_trend': fit['b0']}
+            _n = len(data)
+            _res = np.asarray(fit['resid'], dtype=float)
+            _sig2 = float(np.sum(_res ** 2) / (_n - 4))      # residual variance as forecast::ets (n - number of parameters)
+            _fc_mean = np.array([fit['level'] + h * fit['trend'] for h in range(1, steps + 1)], dtype=float)
+            _zc = stats.norm.ppf(0.975)
+            _se = np.array([np.sqrt(_sig2 * (1 + sum((_alpha + j * _beta) ** 2 for j in range(1, h)))) for h in range(1, steps + 1)])
+            forecast = _fc_mean
+            _lo, _hi = _fc_mean - _zc * _se, _fc_mean + _zc * _se
+            _fit_vals = np.asarray(fit['fitted'], dtype=float)
+            _err = data - _fit_vals
+            _rmse = float(np.sqrt(np.mean(_err ** 2))); _mae = float(np.mean(np.abs(_err)))
+            _mape = float(100 * np.mean(np.abs(_err / data))) if np.all(data != 0) else float('nan')
+            _mase = float(np.mean(np.abs(_err)) / np.mean(np.abs(np.diff(data))))
+            _lag = int(min(10, _n // 5)) or 1
+            _lb = acorr_ljungbox(_res, lags=[_lag], return_df=True)
+            _lbp = float(_lb['lb_pvalue'].iloc[0]); _lbs = float(_lb['lb_stat'].iloc[0])
+
             timestamp = datetime.now().strftime("%H:%M:%S")
-            out = self.get_apa_css() + self.apa_banner() + "<h2>Exponential Smoothing Forecast Model</h2>"
+            out = self.get_apa_css() + self.apa_banner() + "<h2>Holt Linear-Trend Exponential Smoothing &mdash; ETS(A,A,N)</h2>"
             out += "<table class='apa'><tr><th>Metric</th><th>Value</th></tr>"
-            out += f"<tr><td style='text-align:left;'>AIC</td><td>{self.fmt(fit.aic)}</td></tr>"
-            out += f"<tr><td style='text-align:left;'>BIC</td><td>{self.fmt(fit.bic)}</td></tr>"
-            out += f"<tr><td style='text-align:left;'>Smoothing Level (α)</td><td>{self.fmt(fit.params.get('smoothing_level', np.nan))}</td></tr>"
-            out += f"<tr><td style='text-align:left;'>Smoothing Trend (β)</td><td>{self.fmt(fit.params.get('smoothing_trend', np.nan))}</td></tr>"
-            out += "</table><div class='interpret'><i>Note.</i> <b>Interpretation:</b> This algorithm uses Holt's linear trend method (identical to base defaults in SPSS/Minitab) to project future data points by analyzing recent levels and trends. Lower AIC/BIC values indicate a better fitting model.</div>"
+            out += f"<tr><td style='text-align:left;'>N (observations)</td><td>{_n}</td></tr>"
+            out += f"<tr><td style='text-align:left;'>Smoothing Level (&alpha;)</td><td>{self.fmt(_alpha)}</td></tr>"
+            out += f"<tr><td style='text-align:left;'>Smoothing Trend (&beta; = &alpha;&middot;&beta;*, as R <code>ets</code>)</td><td>{self.fmt(_beta)}</td></tr>"
+            out += f"<tr><td style='text-align:left;'>Smoothing Trend (&beta;*, Holt)</td><td>{self.fmt(_beta_star)}</td></tr>"
+            out += f"<tr><td style='text-align:left;'>Initial level / trend</td><td>{self.fmt(_pn['initial_level'])} / {self.fmt(_pn['initial_trend'])}</td></tr>"
+            out += f"<tr><td style='text-align:left;'>Log-likelihood</td><td>{self.fmt(fit['llf'])}</td></tr>"
+            out += f"<tr><td style='text-align:left;'>AIC / AICc / BIC</td><td>{self.fmt(fit['aic'])} / {self.fmt(fit['aicc'])} / {self.fmt(fit['bic'])}</td></tr>"
+            out += f"<tr><td style='text-align:left;'>RMSE / MAE / MAPE (%) / MASE</td><td>{self.fmt(_rmse)} / {self.fmt(_mae)} / {self.fmt(_mape)} / {self.fmt(_mase)}</td></tr>"
+            out += f"<tr><td style='text-align:left;'>Ljung-Box test on residuals (lag {_lag})</td><td>Q = {self.fmt(_lbs)}, {self.apa_p(_lbp)}</td></tr>"
+            out += "</table>"
+            out += "<h3>Forecast</h3><table class='apa'><tr><th>Step</th><th>Forecast</th><th>95% Prediction Interval</th></tr>"
+            for h in range(steps):
+                out += f"<tr><td>{h + 1}</td><td>{self.fmt(_fc_mean[h])}</td><td>[{self.fmt(_lo[h])}, {self.fmt(_hi[h])}]</td></tr>"
+            out += "</table>"
+            out += ("<div class='interpret'><i>Note.</i> Holt's linear-trend method fitted as the innovations state-space model ETS(A,A,N) by maximum likelihood, "
+                    "i.e. the same model as R's <code>forecast::ets(y, model = 'AAN', damped = FALSE)</code>. The (&alpha;, &beta;) search is global within the same admissible region as <code>ets</code> (initial states profiled out), so estimates agree with R whenever R's optimiser reaches the optimum; <code>ets</code> sometimes stops at a slightly worse local optimum. "
+                    "AIC/AICc/BIC are likelihood-based and comparable only across models fitted to the same series by the same method (R's <code>ets</code> reports a "
+                    "criterion on a different scale). Prediction intervals assume normal innovations; a significant Ljung-Box test indicates remaining "
+                    "autocorrelation, so the model (e.g. seasonality or ARIMA terms) should be revised. MASE &lt; 1 means the model beats the naive one-step forecast.</div>")
             
             tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
             self.fore_tabs.addTab(tv, f"Forecast Stats ({timestamp})")
@@ -11297,6 +13442,7 @@ class PsyStat(QMainWindow):
                 
                 ax.plot(hist_x, data, label="Historical Data", color='#CBD5E1' if self.is_dark_mode else 'black')
                 ax.plot(fore_x, forecast, label="Forecast", color='#B85450', linestyle='--', marker='o', markersize=4)
+                ax.fill_between(fore_x, _lo, _hi, color='#B85450', alpha=0.18, label="95% prediction interval")
                 ax.set_title(f"Forecast of {y_var} ({steps} periods)")
                 ax.legend(facecolor='#374151' if self.is_dark_mode else 'white', labelcolor='white' if self.is_dark_mode else 'black')
                 fig.tight_layout(pad=1.5)
@@ -11321,31 +13467,35 @@ class PsyStat(QMainWindow):
             return
             
         try:
-            data = self.df[vars].dropna()
-            if data.empty:
+            data_all = self.df[vars].astype(float).dropna(how='all')
+            if data_all.empty:
                 raise ValueError("Dataset is empty after dropping missing values.")
-                
+            data = data_all.dropna()
             i_parts = [f"1*{v}" for v in vars]
             s_parts = [f"{idx}*{v}" for idx, v in enumerate(vars)]
             syn = f"i =~ {' + '.join(i_parts)}\ns =~ {' + '.join(s_parts)}"
-            
-            model = ModelMeans(syn)
-            model.fit(data)
-            stats = calc_stats(model)
-            ins = model.inspect()
-            
-            std_model = ModelMeans(syn)
-            df_std = (data - data.mean()) / data.std().replace(0, 1)
-            std_model.fit(df_std)
-            std_ins = std_model.inspect()
-            
-            html = self.generate_sem_html_report(model, stats, ins, std_ins, len(data), data_df=data, fit_unavailable=True)
-            html += ("<div style='background:#FEF3C7; border-left:4px solid #D97706; padding:10px 14px; margin:12px 0; "
-                     "font-size:13px; color:#78350F;'><b>Note on model fit:</b> global fit indices (&chi;&sup2;, CFI, TLI, RMSEA, SRMR) "
-                     "are not reported for latent growth models in this version, because the fit statistics computed for a model with a "
-                     "mean structure are not reliable. Interpret the estimated intercept and slope (means, variances, covariance); "
-                     "to evaluate global fit use <code>lavaan::growth()</code> in R.</div>")
-            html += self.generate_standardized_residuals_html(model)
+
+            # Linear latent growth model fitted like lavaan::growth(..., estimator = "MLR", missing = "fiml"): latent means free,
+            # observed intercepts fixed at 0, residual variances free; all cases with at least one observed wave are used (FIML).
+            start_df = data if len(data) >= len(vars) + 3 else data_all.fillna(data_all.mean())
+            model = Model(syn)
+            model.fit(start_df, tol=1e-10)
+            ins0 = model.inspect()
+            _obs = list(model.vars['observed']); _lat = set(model.vars['latent'])
+            res = _sem_run(ins0, _obs, data_all[_obs].values, estimator='MLR', fiml=True, latent_means=True)
+            fit_info = res['fit']
+            ins = _sem_update_table(ins0, res, _obs)
+            try:
+                _sa, _sl = _cfa_standardize(ins, _obs, _lat)
+            except Exception:
+                _sa, _sl = None, None
+            stats_dummy = pd.DataFrame([{'chi2': fit_info['chisq'], 'DoF': fit_info['df']}])
+            html = self.generate_sem_html_report(model, stats_dummy, ins, pd.DataFrame(), int(fit_info['N']), data_df=data_all,
+                                                 estimator_label="Maximum Likelihood, robust (MLR: sandwich SE + Yuan-Bentler scaled \u03c7\u00b2), FIML",
+                                                 metric_raw=True, std_all_df=_sa, std_lv_df=_sl, fit_info=fit_info)
+            html += ("<div class='interpret'><i>Note.</i> Linear growth model: intercept factor loadings fixed to 1, slope loadings fixed to 0, 1, 2, ... "
+                     "(time scores = wave index; equally spaced waves assumed). Equivalent to <code>lavaan::growth(model, estimator = 'MLR', missing = 'fiml')</code>.</div>")
+            html += self.generate_standardized_residuals_html(model, resid=(res['h1Sig'], res['Sig_hat'], _obs))
             
             timestamp = datetime.now().strftime("%H:%M:%S")
             tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(html)
@@ -11368,7 +13518,7 @@ class PsyStat(QMainWindow):
                 
                 time_pts = np.arange(len(vars))
                 implied = int_i + time_pts * int_s
-                obs = data.mean().values
+                obs = data_all.mean().values
                 
                 ax.plot(time_pts, obs, 'o-', color='#334155', label="Observed Means", linewidth=2, markersize=8)
                 ax.plot(time_pts, implied, 's--', color='#B85450', label="Implied Growth Trajectory", linewidth=2.5)
@@ -11396,7 +13546,7 @@ class PsyStat(QMainWindow):
         cw = QWidget()
         cl = QVBoxLayout(cw)
         cl.setAlignment(Qt.AlignmentFlag.AlignTop)
-        if not FA_AVAILABLE: 
+        if False:
             lbl = QLabel("Missing module: factor_analyzer")
             lbl.setWordWrap(True); lbl.setMinimumWidth(10)
             cl.addWidget(lbl)
@@ -11413,13 +13563,15 @@ class PsyStat(QMainWindow):
         lbl_ext = QLabel("Extraction Method:")
         lbl_ext.setWordWrap(True); lbl_ext.setMinimumWidth(10)
         cl.addWidget(lbl_ext)
-        self.efa_ext = QComboBox(); self.efa_ext.addItems(["minres (MINRES / PAF)", "ml (Maximum Likelihood)", "principal (PCA)"])
+        self.efa_ext = QComboBox(); self.efa_ext.addItems(["minres (minimum residual, psych default)", "ml (Maximum Likelihood)", "pa (Principal Axis Factoring)",
+                               "uls (Unweighted Least Squares)", "wls (Weighted Least Squares)", "gls (Generalized Least Squares)",
+                               "principal (Principal Components, psych::principal)"])
         cl.addWidget(self.efa_ext)
         
         lbl_rot = QLabel("Rotation Method:")
         lbl_rot.setWordWrap(True); lbl_rot.setMinimumWidth(10)
         cl.addWidget(lbl_rot)
-        self.efa_rot = QComboBox(); self.efa_rot.addItems(["promax", "oblimin", "varimax", "none"])
+        self.efa_rot = QComboBox(); self.efa_rot.addItems(list(_EFA_ROTATIONS))
         cl.addWidget(self.efa_rot)
         
         form = QFormLayout()
@@ -11440,7 +13592,7 @@ class PsyStat(QMainWindow):
         self.tabs.addWidget(tab)
 
     def run_efa(self):
-        if not FA_AVAILABLE or self.df is None: return
+        if self.df is None: return
         self._lock_run_btn('_btn_run_efa', 'Running…')
         QTimer.singleShot(50, lambda: self._unlock_run_btn('_btn_run_efa', '▶ Run EFA'))
         items = [i.text() for i in self.efa_vars.selectedItems()]
@@ -11457,16 +13609,6 @@ class PsyStat(QMainWindow):
                 f"EFA requires at least 3 items. You selected {len(items)}.\n\n"
                 "Please add more items and try again.")
             return
-        # Lazy-load factor_analyzer on first run (shows wait cursor during import)
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            if not _lazy_load_fa():
-                QApplication.restoreOverrideCursor()
-                QMessageBox.critical(self, "Module Missing", "factor_analyzer could not be loaded.")
-                return
-        finally:
-            QApplication.restoreOverrideCursor()
-
         # Non-blocking indicator — factor extraction (especially ML) can be slow
         self.statusBar().showMessage(
             f"⏳ Running EFA ({len(items)} items) — please wait…", 0)
@@ -11474,6 +13616,7 @@ class PsyStat(QMainWindow):
 
         try:
             df_efa = self.df[items].dropna()
+            _assert_variation(df_efa, items, min_n=len(items) + 1, what='the factor analysis')
             # ENHANCEMENT: Validate N > p (more cases than variables required for EFA)
             n_cases, n_items = df_efa.shape
             if n_cases <= n_items:
@@ -11486,23 +13629,24 @@ class PsyStat(QMainWindow):
                 QMessageBox.warning(self, "Small Sample Warning",
                     f"N = {n_cases} complete cases is very small for EFA (recommended: N ≥ 100–200). "
                     "Factor solutions may be unstable. Results should be interpreted with caution.")
-            data = df_efa.to_numpy() 
-            _, kmo = calculate_kmo(data)
-            chi, p_val = calculate_bartlett_sphericity(data)
-            
+            data = df_efa.to_numpy(dtype=float)
+            R_efa = np.corrcoef(data, rowvar=False)
+            if not np.all(np.isfinite(R_efa)):
+                raise ValueError("The correlation matrix contains undefined values (a selected item has zero variance).")
+            kmo, _kmo_i = _efa_kmo(R_efa)
+            chi, p_val = _efa_bartlett(R_efa, n_cases)
+
             n_fac = self.efa_fac.value()
             ext = self.efa_ext.currentText().split(" ")[0]
-            rot = self.efa_rot.currentText() if self.efa_rot.currentText() != "none" else None
+            rot = self.efa_rot.currentText()
             sup = self.efa_sup.value()
-            
-            tmp = FactorAnalyzer(rotation=None, method=ext); tmp.fit(data)
-            ev, _ = tmp.get_eigenvalues()
-            if n_fac == 0: n_fac = sum(ev > 1)
-                
-            fa = FactorAnalyzer(n_factors=n_fac, rotation=rot, method=ext)
-            fa.fit(data)
+
+            ev = np.sort(np.linalg.eigvalsh(R_efa))[::-1]       # eigenvalues of the correlation matrix (psych: e.values)
+            if n_fac == 0:
+                n_fac = max(int(np.sum(ev > 1)), 1)
+            fa = _EFAResult(R_efa, n_fac, fm=ext, rotate=rot, n_obs=n_cases, items=items)
             loadings = pd.DataFrame(fa.loadings_, index=items, columns=[f"Factor {i+1}" for i in range(n_fac)])
-            
+
             # --- 1. Assumption & Scree Plot Merge ---
             out1 = self.get_apa_css() + self.apa_banner() + "<h2>Analysis Summary</h2>"
             out1 += self.build_missing_data_note(self.df, items, len(df_efa))
@@ -11514,12 +13658,17 @@ class PsyStat(QMainWindow):
             out1 += f"<p><b>KMO (Sampling Adequacy):</b> {self.fmt(kmo)} (Ideal > 0.60) - {kmo_stat}</p>"
             out1 += f"<p><b>Bartlett's Test of Sphericity:</b> Approx. Chi-Square = {self.fmt(chi)}, {self.apa_p(p_val)}</p>"
             
-            var_exp = fa.get_factor_variance() 
-            out1 += "<h2>2. Total Variance Explained</h2><table class='apa'><tr><th>Factor</th><th>Eigenvalue</th><th>% of Variance</th><th>Cumulative %</th></tr>"
+            var_exp = fa.get_factor_variance()
+            out1 += ("<h2>2. Total Variance Explained</h2><table class='apa'><tr><th>Factor</th><th>Initial eigenvalue (correlation matrix)</th>"
+                     "<th>SS loadings</th><th>% of Variance</th><th>Cumulative %</th></tr>")
             for i in range(n_fac):
-                out1 += f"<tr><td>Factor {i+1}</td><td>{self.fmt(ev[i])}</td><td>{self.fmt(var_exp[1][i]*100)}%</td><td>{self.fmt(var_exp[2][i]*100)}%</td></tr>"
+                out1 += (f"<tr><td>Factor {i+1}</td><td>{self.fmt(ev[i])}</td><td>{self.fmt(var_exp[0][i])}</td>"
+                         f"<td>{self.fmt(var_exp[1][i]*100)}%</td><td>{self.fmt(var_exp[2][i]*100)}%</td></tr>")
             out1 += "</table>"
-            
+            if fa.oblique:
+                out1 += ("<p style='font-size:12px;color:#6B7280;'><i>Note.</i> With an oblique rotation the factors overlap, so SS loadings are "
+                         "computed as in <code>psych::fa</code> (diag(Phi &middot; L'L)) and the percentages are not strictly additive.</p>")
+
             w_assump = QWidget(); l_assump = QVBoxLayout(w_assump)
             tv1 = QTextEdit(); tv1.setReadOnly(True); tv1.setHtml(out1)
             
@@ -11625,22 +13774,8 @@ class PsyStat(QMainWindow):
                 else:
                     item_dominant_factor[item] = None
 
-            # ── Sign convention: flip each factor so majority of above-threshold
-            # loadings are positive. Factor orientation is mathematically arbitrary
-            # (multiplying a column by -1 gives an equivalent solution), but showing
-            # mostly negative loadings is confusing to users. SPSS/JASP apply the same
-            # convention automatically.
-            for j in range(n_fac):
-                col_vals = [fa.loadings_[idx, j] for idx in range(len(items))
-                            if abs(fa.loadings_[idx, j]) >= sup]
-                if col_vals and sum(1 for v in col_vals if v < 0) > len(col_vals) / 2:
-                    fa.loadings_[:, j] *= -1  # flip this factor's sign
-                    # Also flip structure matrix column if it exists
-                    try:
-                        if hasattr(fa, 'structure_') and fa.structure_ is not None:
-                            fa.structure_[:, j] *= -1
-                    except Exception:
-                        pass
+            # Sign / order convention follows psych::fa: each factor is signed so its loadings sum to a positive value,
+            # and factors are ordered by their (rotated) sums of squared loadings.
 
             # For cross-loading detection use the structure matrix when available
             # (oblique rotations: pattern ≠ structure; orthogonal: they're equal).
@@ -11679,8 +13814,9 @@ class PsyStat(QMainWindow):
                     f"transparency but are not bolded. "
                     f"<b>h² (Communality):</b> Proportion of item variance explained by the extracted factors. "
                     f"<b>Uniqueness:</b> Variance not shared with the factors.<br>"
-                    f"<b>Comparison to R (psych):</b> Minor differences (&plusmn;0.01) from R's "
-                    f"<code>psych::fa</code> are normal due to optimizer differences.</div>")
+                    f"<b>Comparison to R (psych):</b> extraction, rotation, sign and factor order follow "
+                    f"<code>psych::fa</code> (<code>psych::principal</code> for PCA) with GPArotation criteria; loadings, communalities "
+                    f"and factor correlations should agree with R to at least 4 decimals when the same correlation matrix is analysed.</div>")
 
             # ── Reliability: winner-takes-all item assignment ──────────────────
             # Items are assigned to their dominant factor only; cross-loaders are NOT
@@ -11716,12 +13852,9 @@ class PsyStat(QMainWindow):
                     "when loadings differ across items.</i></p>")
             mat += ("<div style='background:#F3F4F6; border-left:4px solid #6B7280; padding:8px 12px; "
                     "margin:10px 0; font-size:12px; color:#374151;'>"
-                    "<b>Comparison Note (SPSS Parity):</b> Extraction method <i>minres</i> (Minimum Residual) "
-                    "is mathematically equivalent to SPSS's Principal Axis Factoring (PAF). Minor differences in "
-                    "communalities or loadings at the 4th decimal place (typically &lt; 0.01) are expected due to "
-                    "differences between the SLSQP optimiser used here and SPSS's proprietary iterative PAF routines. "
-                    "These are <b>not errors</b> — they reflect convergence tolerance differences across platforms and "
-                    "do not affect substantive interpretation."
+                    "<b>Note on SPSS:</b> <i>minres</i> (psych's default) and SPSS's Principal Axis Factoring are different "
+                    "estimators and give slightly different loadings; choose <i>pa</i> to use principal-axis iteration "
+                    "(psych::fa fm = 'pa')."
                     "</div>")
             
             if n_fac > 1:
@@ -11746,49 +13879,28 @@ class PsyStat(QMainWindow):
 
             # ── EFA reproducible syntax tab ────────────────────────────────────
             _efa_items_r   = ', '.join(f'"{v}"' for v in items)
-            _efa_ext_r     = {"minres (MINRES / PAF)": "pa", "ml (Maximum Likelihood)": "ml",
-                               "principal (PCA)": "pc"}.get(self.efa_ext.currentText(), "pa")
-            _efa_rot_r     = {"promax": "promax", "oblimin": "oblimin",
-                               "varimax": "varimax", "none": "none"}.get(self.efa_rot.currentText(), "promax")
-            _efa_items_py  = '", "'.join(items)
-            _efa_ext_py    = {"minres (MINRES / PAF)": "minres", "ml (Maximum Likelihood)": "ml",
-                               "principal (PCA)": "principal"}.get(self.efa_ext.currentText(), "minres")
-            _efa_rot_py    = None if self.efa_rot.currentText() == "none" else self.efa_rot.currentText()
+            if ext == 'principal':
+                _efa_call = (f"fa_result <- principal(\n  r        = data_efa,\n  nfactors = {n_fac},\n  rotate   = '{rot}',\n"
+                             f"  use      = 'complete.obs'\n)\n")
+            else:
+                _efa_call = (f"fa_result <- fa(\n  r        = data_efa,\n  nfactors = {n_fac},\n  fm       = '{ext}',\n"
+                             f"  rotate   = '{rot}',\n  use      = 'complete.obs'   # listwise deletion, as in PsyStat\n)\n")
             _syn2_html = self.get_apa_css() + self.apa_banner() + (
                 "<h2>Reproducible Syntax</h2>"
-                "<p style='font-size:13px;'>Copy these commands to reproduce this EFA in R or Python. "
+                "<p style='font-size:13px;'>Copy these commands to reproduce this EFA in R. "
                 "Replace <code>your_data</code> with your actual data frame.</p>"
-                "<h3>R (psych package)</h3>"
+                "<h3>R (psych + GPArotation)</h3>"
                 "<pre style='background:#F3F4F6; border:1px solid #D1D5DB; border-radius:6px; "
-                "padding:14px; font-size:13px; font-family:Consolas,monospace; white-space:pre-wrap;'>"
-                f"library(psych)\n\n"
+                "padding:14px; font-size:13px; font-family:Consolas,Menlo,'DejaVu Sans Mono',monospace; white-space:pre-wrap;'>"
+                f"library(psych)\nlibrary(GPArotation)\n\n"
                 f"# Select items\nitems &lt;- c({_efa_items_r})\ndata_efa &lt;- your_data[, items]\n\n"
-                f"# Run EFA\nfa_result &lt;- fa(\n"
-                f"  r       = data_efa,\n"
-                f"  nfactors = {n_fac},\n"
-                f"  fm      = '{_efa_ext_r}',\n"
-                f"  rotate  = '{_efa_rot_py if _efa_rot_py else 'none'}',\n"
-                f"  scores  = 'regression'\n"
-                f")\nprint(fa_result, cut = {sup}, sort = TRUE)\n"
-                f"fa.diagram(fa_result)  # Path diagram\n"
+                f"# Run EFA\n" + _efa_call.replace('<', '&lt;') +
+                f"print(fa_result, cut = {sup}, sort = TRUE)\n"
                 "</pre>"
-                "<h3>Python (factor_analyzer)</h3>"
-                "<pre style='background:#F3F4F6; border:1px solid #D1D5DB; border-radius:6px; "
-                "padding:14px; font-size:13px; font-family:Consolas,monospace; white-space:pre-wrap;'>"
-                f"from factor_analyzer import FactorAnalyzer\n"
-                f"from factor_analyzer.factor_analyzer import calculate_kmo, calculate_bartlett_sphericity\nimport pandas as pd\n\n"
-                f"items = ['{_efa_items_py}']\n"
-                f"data_efa = your_data[items].dropna().to_numpy()\n\n"
-                f"# Assumption checks\n_, kmo = calculate_kmo(data_efa)\nchi, p = calculate_bartlett_sphericity(data_efa)\nprint(f'KMO = {{kmo:.3f}}, Bartlett p = {{p:.4f}}')\n\n"
-                f"# Run EFA\nfa = FactorAnalyzer(n_factors={n_fac}, rotation={repr(_efa_rot_py)}, method='{_efa_ext_py}')\n"
-                f"fa.fit(data_efa)\n"
-                f"import numpy as np, pandas as pd\n"
-                f"loadings = pd.DataFrame(fa.loadings_, index=items)\n"
-                f"print(loadings.round(3))\n"
-                "</pre>"
-                "<div class='interpret'><i>Note.</i> These commands use the same extraction method, rotation, "
-                "and number of factors as selected in PsyStat. Minor numerical differences (&lt;0.01) "
-                "between platforms are expected due to optimizer tolerance differences and are not errors.</div>"
+                "<div class='interpret'><i>Note.</i> PsyStat reproduces psych's algorithms (extraction, GPArotation criteria, "
+                "Kaiser-normalised promax, sign and ordering rules), so loadings, communalities, factor correlations and "
+                "SS loadings agree with this R code. KMO and Bartlett's test correspond to <code>psych::KMO()</code> and "
+                "<code>psych::cortest.bartlett()</code>.</div>"
             )
             _syn2_tv = QTextEdit(); _syn2_tv.setReadOnly(True); _syn2_tv.setHtml(_syn2_html)
             self.efa_tabs.addTab(_syn2_tv, f"Syntax ({timestamp})")
@@ -11822,8 +13934,8 @@ class PsyStat(QMainWindow):
         
         ex_box = QTextEdit()
         ex_box.setReadOnly(True)
-        ex_box.setStyleSheet("background-color: #F3F4F6; color: #4B5563; font-family: Consolas;")
-        if self.is_dark_mode: ex_box.setStyleSheet("background-color: #1F2937; color: #9CA3AF; font-family: Consolas;")
+        ex_box.setStyleSheet("background-color: #F3F4F6; color: #4B5563; font-family: Consolas, Menlo, 'DejaVu Sans Mono', monospace;")
+        if self.is_dark_mode: ex_box.setStyleSheet("background-color: #1F2937; color: #9CA3AF; font-family: Consolas, Menlo, 'DejaVu Sans Mono', monospace;")
         ex_box.setPlainText("# Use '=~' to assign indicators to a Latent factor\nAnxiety =~ item1 + item2 + item3\nDepression =~ item4 + item5 + item6")
         # Size the box to fit its actual 3-line example exactly, rather than letting a
         # generic QTextEdit expand and eat space the syntax editor below needs more.
@@ -11840,7 +13952,7 @@ class PsyStat(QMainWindow):
         cl.addWidget(lbl_syn)
         
         self.cfa_syntax = QTextEdit()
-        self.cfa_syntax.setFont(QFont("Consolas", 12))
+        self.cfa_syntax.setFont(_mono_font(12))
         self.cfa_syntax.setMinimumHeight(150)
         cl.addWidget(self.cfa_syntax)
 
@@ -11857,19 +13969,20 @@ class PsyStat(QMainWindow):
         ])
         self.cfa_estimator_combo.setToolTip(
             "ML: standard errors and \u03c7\u00b2 assume multivariate normality.\n\n"
-            "MLR: same ML estimates, but Huber-White sandwich standard errors and a Satorra-Bentler\n"
-            "scaled \u03c7\u00b2 (with scaled CFI / TLI / RMSEA). Use when the data show marked multivariate\n"
-            "non-normality (skew / kurtosis). Needs complete data (listwise deletion is used)."
+            "MLR: same ML estimates, but Huber-White sandwich standard errors and a Yuan-Bentler\n"
+            "scaled \u03c7\u00b2 (with scaled and robust CFI / TLI / RMSEA). Use when the data show marked multivariate\n"
+            "non-normality (skew / kurtosis). Uses the Yuan-Bentler (Mplus variant) scaled test, as lavaan does."
         )
         _md_lay.addRow("Estimator:", self.cfa_estimator_combo)
 
         self.cfa_metric_combo = QComboBox()
         self.cfa_metric_combo.addItems([
-            "Standardised — z-scored data (unstandardised = Std.all)",
+            "Standardised — variables z-scored before fitting",
             "Raw data — estimates in the original scale of the instrument",
         ])
         self.cfa_metric_combo.setToolTip(
-            "Standardised: variables are z-scored before fitting, so the unstandardised estimates equal Std.all.\n"
+            "Standardised: variables are z-scored before fitting (fit statistics are unchanged; the first loading of each\n"
+            "factor is still fixed to 1, so Estimate is not Std.all). To match lavaan on raw data choose Raw data.\n"
             "Raw data: the model is fitted to the data as entered; unstandardised estimates are in the\n"
             "instrument's own units (first loading of each factor fixed to 1, as in lavaan).\n"
             "Std.lv and Std.all are always reported alongside, computed from the model-implied covariances."
@@ -11878,14 +13991,13 @@ class PsyStat(QMainWindow):
 
         self.cfa_missing_combo = QComboBox()
         self.cfa_missing_combo.addItems([
-            "Listwise deletion — drop rows with any missing (all fit indices)",
-            "FIML — Full Information ML (uses all N; global fit indices unavailable)",
+            "Listwise deletion — drop rows with any missing (lavaan default)",
+            "FIML — Full Information ML (uses all N; same as lavaan missing = 'fiml')",
         ])
         self.cfa_missing_combo.setToolTip(
             "Listwise: drops any row with a missing value on model variables; gives \u03c7\u00b2, CFI, TLI, RMSEA, SRMR.\n"
             "FIML: uses every observation (including partial data) for the parameter estimates and SEs.\n"
-            "In this engine FIML does not provide global fit indices; run listwise to obtain them.\n"
-            "FIML cannot be combined with MLR here (MLR then uses listwise deletion)."
+            "FIML works with both ML and MLR and gives all fit indices (lavaan-equivalent)."
         )
         _md_lay.addRow("Missing data method:", self.cfa_missing_combo)
         self.cfa_ordinal_warn = QCheckBox("My indicators are ordinal (Likert ≤ 5 pts) — show warning")
@@ -11968,6 +14080,7 @@ class PsyStat(QMainWindow):
             total_n = len(self.df)
             model_df = self.df[cols_to_use]
             clean_df = model_df.dropna()
+            _assert_variation(clean_df, list(clean_df.columns), min_n=4, what='the CFA')
             clean_n = len(clean_df)
 
             if clean_df.empty:
@@ -11982,99 +14095,62 @@ class PsyStat(QMainWindow):
             want_fiml = 'FIML' in self.cfa_missing_combo.currentText()
             n_any = len(model_df.dropna(how='all'))
             has_missing = clean_n < n_any
-            use_fiml = want_fiml and has_missing and not use_mlr
+            # lavaan equivalence:  FIML  <->  cfa(..., missing = "fiml")   (mean structure, observed information)
+            #                      Listwise <-> cfa(...) on the complete cases (no mean structure)
+            use_fiml = bool(want_fiml)
 
-            # Data metric.  z-scoring is the classic workaround for semopy's unreliable native
-            # standardisation on non-unit scales; in raw mode the model is fitted to the data as
-            # entered and Std.lv / Std.all are computed from the model-implied covariances instead
-            # (verified identical to z-scored results).  Tight SLSQP tolerance: the default stops
-            # early on raw scales (chi-square was inflated before this was set).
+            # Data metric.  Raw: the model is fitted to the data as entered (lavaan default).  z-scored: every
+            # variable is standardised (available-case mean / SD) before fitting.  Std.lv / Std.all are always
+            # computed from the model-implied covariances, so both metrics give identical standardised solutions.
             def _prep(df_):
                 df_ = df_.astype(float)
                 if want_raw:
                     return df_
                 zs = df_.std(ddof=1).replace(0, 1)
                 return (df_ - df_.mean()) / zs
-            _fit_kw = dict(tol=1e-10)
 
-            fiml_used = False
-            fiml_failed = False
             num_df = _prep(model_df.dropna(how='all')) if use_fiml else _prep(clean_df)
-            if use_fiml:
-                try:
-                    model = Model(syn)
-                    model.fit(num_df, obj='FIML', **_fit_kw)
-                    fiml_used = True
-                except Exception:
-                    fiml_failed = True
-                    num_df = _prep(clean_df)
-            if not fiml_used:
-                model = Model(syn)
-                model.fit(num_df, **_fit_kw)
 
-            stats = calc_stats(model)
-            if fiml_used:
-                # semopy's chi2 / CFI / TLI / RMSEA are not valid after a FIML fit -> do not report them
-                stats = stats.copy()
-                for _c in ['chi2', 'chi2 p-value', 'chi2 Baseline', 'CFI', 'TLI', 'RMSEA', 'GFI', 'AGFI', 'NFI', 'AIC', 'BIC', 'LogLik']:
-                    if _c in stats.columns:
-                        stats[_c] = np.nan
-
-            ins     = model.inspect()
-            std_ins = pd.DataFrame()
+            # semopy is used ONLY to parse the lavaan syntax and to supply start values; every number that is
+            # reported (estimates, SE, chi-square, fit indices, information criteria) comes from PsyStat's own
+            # lavaan-equivalent ML / MLR / FIML engine (see _sem_run).
+            start_df = _prep(clean_df) if clean_n >= max(len(cols_to_use) + 3, 10) else num_df.fillna(num_df.mean())
+            model = Model(syn)
+            model.fit(start_df, tol=1e-10)
+            ins0 = model.inspect()
             _obs_list = list(model.vars['observed'])
             _lat_set  = set(model.vars['latent'])
+
+            res = _sem_run(ins0, _obs_list, num_df[_obs_list].values,
+                           estimator='MLR' if use_mlr else 'ML', fiml=use_fiml)
+            fit_info = res['fit']
+            ins = _sem_update_table(ins0, res, _obs_list)
+            std_ins = pd.DataFrame()
+            stats = pd.DataFrame([{'chi2': fit_info['chisq'], 'DoF': fit_info['df']}])
+            fiml_used = use_fiml
+            fiml_failed = False
+            robust_info, robust_err = None, None
             try:
                 _std_all_df, _std_lv_df = _cfa_standardize(ins, _obs_list, _lat_set)
             except Exception:
                 _std_all_df, _std_lv_df = None, None
-
-            # ── MLR: sandwich SE + Satorra-Bentler scaled test statistic and indices ─────────
-            robust_info, robust_err = None, None
-            if use_mlr:
-                try:
-                    _T  = float(stats['chi2'].values[0])
-                    _Tb = float(stats['chi2 Baseline'].values[0])
-                    robust_info = _cfa_robust(ins, _obs_list, num_df[_obs_list].values, _T, _Tb)
-                    ins = ins.copy()
-                    _est = pd.to_numeric(ins['Estimate'], errors='coerce').to_numpy(dtype=float)
-                    _se = robust_info['se']
-                    _z = np.where(np.isfinite(_se) & (_se > 0), _est / np.where(_se > 0, _se, np.nan), np.nan)
-                    from scipy.stats import norm as _norm_dist     # (the local name 'stats' holds semopy's fit table)
-                    _pv = 2 * _norm_dist.sf(np.abs(_z))
-                    ins['Std. Err'] = [float(s) if np.isfinite(s) else '-' for s in _se]
-                    ins['z-value']  = [float(v) if np.isfinite(v) else '-' for v in _z]
-                    ins['p-value']  = [float(v) if np.isfinite(v) else '-' for v in _pv]
-                    stats = stats.copy()
-                    stats['chi2'] = robust_info['T_scaled']
-                    stats['chi2 p-value'] = robust_info['p']
-                    stats['chi2 Baseline'] = robust_info['T_base_scaled']
-                    stats['CFI'] = robust_info['CFI']
-                    stats['TLI'] = robust_info['TLI']
-                    stats['RMSEA'] = robust_info['RMSEA']
-                    if 'NFI' in stats.columns and robust_info['T_base_scaled']:
-                        stats['NFI'] = (robust_info['T_base_scaled'] - robust_info['T_scaled']) / robust_info['T_base_scaled']
-                except Exception as _e_rb:
-                    robust_info, robust_err = None, f"{type(_e_rb).__name__}: {_e_rb}"
+            conv_warn = ''
+            if fit_info.get('gmax', 0) > 1e-5:
+                conv_warn = (f"<div style='background:#FEF3C7; border-left:4px solid #D97706; padding:10px 14px; margin:12px 0; "
+                             f"font-size:13px; color:#78350F;'><b>&#9888; Convergence:</b> the largest gradient element at the solution is "
+                             f"{fit_info['gmax']:.2e}; interpret the estimates with caution (check for Heywood cases or a "
+                             f"mis-specified model).</div>")
 
             # Prepend method note
-            if use_mlr and robust_info is not None:
-                _est_txt = "<b>Estimator: MLR</b> (ML estimates; Huber-White sandwich SE; Satorra-Bentler scaled &chi;&sup2;)"
-            elif use_mlr:
-                _est_txt = "<b>Estimator: ML</b> (MLR was requested but could not be computed - see warning below)"
+            if use_mlr:
+                _est_txt = (f"<b>Estimator: MLR</b> (ML estimates; Huber-White sandwich SE with observed information; "
+                            f"Yuan-Bentler scaled &chi;&sup2;, Mplus variant)")
             else:
-                _est_txt = "<b>Estimator: ML</b> (normal-theory SE)"
-            if fiml_used:
+                _est_txt = (f"<b>Estimator: ML</b> (normal-theory SE, {fit_info['information']} information)")
+            if use_fiml:
                 _miss_txt = (f"<b>Missing data: FIML</b> - all {len(num_df)} observations with at least one observed value "
-                             f"contributed. Global fit indices are not reported under FIML.")
-            elif want_fiml and use_mlr and has_missing:
-                _miss_txt = (f"<b>Missing data: listwise deletion</b> ({n_any - clean_n} rows excluded) - MLR is not "
-                             f"combined with FIML in this engine.")
-            elif fiml_failed:
-                _miss_txt = (f"<b>Missing data: listwise deletion</b> ({n_any - clean_n} rows excluded) - the FIML fit "
-                             f"did not converge, so listwise deletion was used instead.")
-            elif want_fiml and not has_missing:
-                _miss_txt = "<b>Missing data:</b> none on the model variables (FIML and ML are identical)."
+                             f"contributed ({fit_info['npatterns']} missing-data pattern(s); equivalent to lavaan "
+                             f"<code>missing = 'fiml'</code>).")
             else:
                 _miss_txt = (f"<b>Missing data: listwise deletion</b> ({total_n - clean_n} rows excluded)"
                              if total_n != clean_n else "<b>Missing data:</b> none on the model variables.")
@@ -12090,20 +14166,16 @@ class PsyStat(QMainWindow):
                 + _miss_txt
                 + "</div>"
             )
-            if not fiml_used:
+            if not use_fiml:
                 method_note += missing_note
-            if robust_err:
-                method_note += (
-                    "<div style='background:#FEF3C7; border-left:4px solid #D97706; padding:10px 14px; margin:12px 0; "
-                    "font-size:13px; color:#78350F;'><b>&#9888; Robust (MLR) estimation unavailable:</b> "
-                    + robust_err + "<br>Normal-theory ML results are shown instead.</div>")
+            method_note += conv_warn
 
             html = self.generate_sem_html_report(
-                model, stats, ins, std_ins, len(num_df), data_df=num_df,
-                estimator_label=("Maximum Likelihood, robust (MLR: sandwich SE + Satorra-Bentler scaled \u03c7\u00b2)"
-                                 if (use_mlr and robust_info is not None) else "Maximum Likelihood (ML)"),
-                metric_raw=want_raw, robust_info=robust_info, fit_unavailable=fiml_used,
-                std_all_df=_std_all_df, std_lv_df=_std_lv_df)
+                model, stats, ins, std_ins, int(fit_info['N']), data_df=num_df,
+                estimator_label=("Maximum Likelihood, robust (MLR: sandwich SE + Yuan-Bentler scaled \u03c7\u00b2)"
+                                 if use_mlr else "Maximum Likelihood (ML)"),
+                metric_raw=want_raw, robust_info=None, fit_unavailable=False,
+                std_all_df=_std_all_df, std_lv_df=_std_lv_df, fit_info=fit_info)
             # Append ordinal indicator warning if user flagged Likert items (Fix 6)
             _ordinal_warn_chk = getattr(self, 'cfa_ordinal_warn', None)
             if _ordinal_warn_chk is not None and _ordinal_warn_chk.isChecked():
@@ -12210,7 +14282,7 @@ class PsyStat(QMainWindow):
             html += "<div class='interpret' style='margin-top:15px; border-top: 1px dashed #9CA3AF; padding-top: 10px;'><i>Note.</i> <b>Model Fit Interpretation Guidelines (Hu & Bentler, 1999):</b><br>"
             html += "<b>Excellent Fit:</b> CFI &ge; .95, TLI &ge; .95, RMSEA &le; .06, SRMR &le; .08.<br>"
             html += "<b>Acceptable Fit:</b> CFI/TLI &ge; .90, RMSEA &le; .08, SRMR &le; .10.<br>"
-            html += "<b>Comparison to R (lavaan):</b> Minor differences in fit indices or standard errors compared to R's <code>lavaan</code> are mathematically normal. They stem from differences in the default optimization algorithms (SLSQP vs NLMINB).</div>"
+            html += "<b>Comparison to R (lavaan):</b> estimates, SEs, &chi;&sup2; and fit indices are computed with lavaan's formulas and should agree to ~4 decimals when the same estimator, missing-data method and (raw) data metric are used.</div>"
             
             tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(html)
             timestamp = datetime.now().strftime("%H:%M:%S")
@@ -12219,9 +14291,10 @@ class PsyStat(QMainWindow):
             # Modification Indices as their own clearly-labeled, easy-to-find tab
             # rather than buried at the bottom of the main results -- this is the
             # "what should I add to improve fit?" diagnostic researchers look for.
-            mi_html = self.get_apa_css() + self.apa_banner() + self.generate_standardized_residuals_html(model)
+            mi_html = self.get_apa_css() + self.apa_banner() + self.generate_standardized_residuals_html(
+                model, resid=(res['h1Sig'], res['Sig_hat'], _obs_list))
             mi_tv = QTextEdit(); mi_tv.setReadOnly(True); mi_tv.setHtml(mi_html)
-            self.cfa_tabs.addTab(mi_tv, f"Modification Indices ({timestamp})")
+            self.cfa_tabs.addTab(mi_tv, f"Residual Correlations ({timestamp})")
 
             self.cfa_tabs.setCurrentWidget(tv)
             self.statusBar().clearMessage()
@@ -12249,7 +14322,7 @@ class PsyStat(QMainWindow):
         lbl_syn.setWordWrap(True); lbl_syn.setMinimumWidth(10)
         cl.addWidget(lbl_syn)
         
-        self.sem_syntax = QTextEdit(); self.sem_syntax.setFont(QFont("Consolas", 14)); cl.addWidget(self.sem_syntax)
+        self.sem_syntax = QTextEdit(); self.sem_syntax.setFont(_mono_font(14)); cl.addWidget(self.sem_syntax)
         
         # Missing-data estimator selector (Fix 7)
         _sem_md_grp = QGroupBox("Missing Data & Estimator")
@@ -12258,14 +14331,19 @@ class PsyStat(QMainWindow):
         _sem_md_lay.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.sem_missing_combo = QComboBox()
         self.sem_missing_combo.addItems([
-            "Listwise deletion — drop rows with any missing (all fit indices)",
-            "FIML — Full Information ML (uses all N; global fit indices unavailable)",
+            "Listwise deletion — drop rows with any missing (lavaan default)",
+            "FIML — Full Information ML (uses all N; same as lavaan missing = 'fiml')",
         ])
         self.sem_missing_combo.setToolTip(
             "Listwise: drops rows with any missing on model variables; gives chi-square, CFI, TLI, RMSEA, SRMR.\n"
             "FIML: uses every observation (including partial data) for the estimates and standard errors.\n"
             "In this engine FIML does not provide global fit indices; run listwise to obtain them."
         )
+        self.sem_estimator_combo = QComboBox()
+        self.sem_estimator_combo.addItems(["ML - Maximum Likelihood (normal-theory SE)", "MLR - Robust ML (sandwich SE, Yuan-Bentler scaled \u03c7\u00b2)"])
+        self.sem_estimator_combo.setCurrentIndex(0)
+        self.sem_estimator_combo.setToolTip("ML: normal-theory standard errors and \u03c7\u00b2.\\nMLR: Huber-White sandwich SE and Yuan-Bentler scaled \u03c7\u00b2 with robust CFI/TLI/RMSEA (same as lavaan estimator = 'MLR').")
+        _sem_md_lay.addRow("Estimator:", self.sem_estimator_combo)
         _sem_md_lay.addRow("Missing data method:", self.sem_missing_combo)
         self.sem_ordinal_warn = QCheckBox("My indicators are ordinal (Likert ≤ 5 pts) — show warning")
         self.sem_ordinal_warn.setChecked(False)
@@ -12462,6 +14540,7 @@ class PsyStat(QMainWindow):
             for _c in model_df_sem.columns:
                 model_df_sem[_c] = pd.to_numeric(model_df_sem[_c], errors='coerce')
             clean_df_sem = model_df_sem.dropna()
+            _assert_variation(clean_df_sem, list(clean_df_sem.columns), min_n=4, what='the SEM')
             clean_n_sem = len(clean_df_sem)
 
             if clean_df_sem.empty:
@@ -12486,41 +14565,35 @@ class PsyStat(QMainWindow):
             def _z(df_):
                 df_ = df_.astype(float)
                 return (df_ - df_.mean()) / df_.std(ddof=1).replace(0, 1)
-            _sem_kw = dict(tol=1e-10)
+            _sem_use_mlr = self.sem_estimator_combo.currentIndex() == 1
+            _sem_use_fiml = bool(_sem_want_fiml)          # lavaan missing = "fiml": mean structure + observed information
+            num_df = model_df_sem.dropna(how='all') if _sem_use_fiml else clean_df_sem
+            num_df = num_df.astype(float)
+            start_df = clean_df_sem.astype(float) if clean_n_sem >= max(len(cols_to_use_sem) + 3, 10) else num_df.fillna(num_df.mean())
+            model = Model(syntax)
+            model.fit(start_df, tol=1e-10)
+            ins0 = model.inspect()
+            _sem_obs = list(model.vars['observed']); _sem_lat = set(model.vars['latent'])
+            # lavaan-equivalent ML / MLR / FIML engine (see _sem_run). Observed exogenous predictors are treated as random
+            # (lavaan fixed.x = FALSE): estimates, SEs and chi-square equal lavaan's default; only npar / logLik / AIC / BIC differ from fixed.x = TRUE.
+            res = _sem_run(ins0, _sem_obs, num_df[_sem_obs].values, estimator='MLR' if _sem_use_mlr else 'ML', fiml=_sem_use_fiml)
+            fit_info = res['fit']
+            ins = _sem_update_table(ins0, res, _sem_obs)
+            stats = pd.DataFrame([{'chi2': fit_info['chisq'], 'DoF': fit_info['df']}])
+            fiml_used_sem = _sem_use_fiml
+            _exo_obs = [v for v in _sem_obs if (ins0[(ins0['lval'] == v) & (ins0['op'] == '~')].empty and
+                                                (not ins0[(ins0['rval'] == v) & (ins0['op'] == '~') & (~ins0['lval'].isin(list(_sem_lat)))].empty))]
 
-            fiml_used_sem, fiml_failed_sem = False, False
-            num_df = _z(model_df_sem.dropna(how='all')) if _sem_use_fiml else _z(clean_df_sem)
             if _sem_use_fiml:
-                try:
-                    model = Model(syntax)
-                    model.fit(num_df, obj='FIML', **_sem_kw)
-                    fiml_used_sem = True
-                except Exception:
-                    fiml_failed_sem = True
-                    num_df = _z(clean_df_sem)
-            if not fiml_used_sem:
-                model = Model(syntax)
-                model.fit(num_df, **_sem_kw)
-
-            stats = calc_stats(model)
-            if fiml_used_sem:
-                stats = stats.copy()
-                for _c in ['chi2', 'chi2 p-value', 'chi2 Baseline', 'CFI', 'TLI', 'RMSEA', 'GFI', 'AGFI', 'NFI', 'AIC', 'BIC', 'LogLik']:
-                    if _c in stats.columns:
-                        stats[_c] = np.nan
-
-            if fiml_used_sem:
                 _sem_miss_txt = (f"<b>Missing data: FIML</b> - all {len(num_df)} observations with at least one observed value "
-                                 f"contributed. Global fit indices are not reported under FIML.")
-            elif fiml_failed_sem:
-                _sem_miss_txt = (f"<b>Missing data: listwise deletion</b> ({total_n_sem - clean_n_sem} rows excluded) - the FIML fit "
-                                 f"did not converge, so listwise deletion was used instead.")
-            elif _sem_want_fiml and not _sem_has_missing:
-                _sem_miss_txt = "<b>Missing data:</b> none on the model variables (FIML and ML are identical)."
+                                 f"contributed ({fit_info['npatterns']} missing-data pattern(s); lavaan <code>missing = 'fiml'</code>).")
             elif total_n_sem != clean_n_sem:
                 _sem_miss_txt = f"<b>Missing data: listwise deletion</b> ({total_n_sem - clean_n_sem} rows excluded)"
             else:
                 _sem_miss_txt = "<b>Missing data:</b> none on the model variables."
+            _fx_txt = (f" Observed exogenous predictors ({', '.join(_exo_obs)}) are treated as random, i.e. lavaan <code>fixed.x = FALSE</code> "
+                       f"(lavaan's default <code>fixed.x = TRUE</code> gives identical estimates, SEs and &chi;&sup2; but a smaller parameter count and "
+                       f"a conditional log-likelihood / AIC / BIC).") if _exo_obs else ""
             sem_method_note = (
                 f"<div style='background:#F8F7F5; border-left:2px solid #C5C2BE; padding:8px 12px; "
                 f"margin:10px 0; font-size:13px; color:#1B5E3B;'>"
@@ -12528,26 +14601,27 @@ class PsyStat(QMainWindow):
                 f"Variables in model: <b>{', '.join(cols_to_use_sem)}</b> &nbsp;|&nbsp; "
                 f"Total N: <b>{total_n_sem}</b> &nbsp;|&nbsp; "
                 f"Complete cases: <b>{clean_n_sem}</b> &nbsp;|&nbsp; "
-                f"<b>Estimator: ML</b> &nbsp;|&nbsp; " + _sem_miss_txt
-                + f" &nbsp;|&nbsp; <b>Variables standardized (z-scored)</b> before fitting — "
-                  f"unstandardized estimates equal Std.all (same as lavaan std.all)"
+                f"<b>Estimator: {'MLR' if _sem_use_mlr else 'ML'}</b> &nbsp;|&nbsp; " + _sem_miss_txt
+                + " &nbsp;|&nbsp; <b>Metric: raw (original scale)</b>." + _fx_txt
+                + " Equivalent R: <code>lavaan::sem(model, data, estimator = '" + ('MLR' if _sem_use_mlr else 'ML') + "'"
+                + (", missing = 'fiml'" if _sem_use_fiml else "") + (", fixed.x = FALSE" if _exo_obs else "") + ")</code>."
                 + "</div>"
             )
             if not fiml_used_sem:
                 sem_method_note += missing_note_sem
 
-            ins     = model.inspect()
-            std_ins = pd.DataFrame()
             try:
-                _sem_std_all, _sem_std_lv = _cfa_standardize(ins, list(model.vars['observed']), set(model.vars['latent']))
+                _sem_std_all, _sem_std_lv = _cfa_standardize(ins, _sem_obs, _sem_lat)
             except Exception:
                 _sem_std_all, _sem_std_lv = None, None
 
             timestamp = datetime.now().strftime("%H:%M:%S")
-            html = self.generate_sem_html_report(model, stats, ins, std_ins, len(num_df), data_df=num_df,
-                                                 fit_unavailable=fiml_used_sem,
-                                                 std_all_df=_sem_std_all, std_lv_df=_sem_std_lv)
-            html += self.generate_standardized_residuals_html(model)
+            html = self.generate_sem_html_report(model, stats, ins, pd.DataFrame(), int(fit_info['N']), data_df=num_df,
+                                                 estimator_label=("Maximum Likelihood, robust (MLR: sandwich SE + Yuan-Bentler scaled \u03c7\u00b2)"
+                                                                  if _sem_use_mlr else "Maximum Likelihood (ML)"),
+                                                 metric_raw=True, fit_unavailable=False,
+                                                 std_all_df=_sem_std_all, std_lv_df=_sem_std_lv, fit_info=fit_info)
+            html += self.generate_standardized_residuals_html(model, resid=(res['h1Sig'], res['Sig_hat'], _sem_obs))
             # Ordinal warning (Fix 7)
             _sem_ord = getattr(self, 'sem_ordinal_warn', None)
             if _sem_ord is not None and _sem_ord.isChecked():
@@ -13814,20 +15888,24 @@ via igraph is also widely used and may give different community assignments.</p>
                 self.lbl_mediation_note.setVisible(True)
                 return
 
+            # Effect-size range always follows the selected test (also in sensitivity mode, where the box is hidden), so a value
+            # left over from another test family (e.g. an odds ratio of 2.0 -> Pearson r) is never silently clamped and used.
+            es_min  = cfg.get("es_min",  0.01)
+            es_max  = cfg.get("es_max",  5.0)
+            es_val  = cfg.get("es_val",  0.30)
+            _es_old = self.p_es.value()
+            _test_changed = getattr(self, '_pwr_last_test', None) != t
+            self._pwr_last_test = t
+            self.p_es.setRange(es_min, es_max)
+            if _test_changed or not (es_min <= _es_old <= es_max):
+                self.p_es.setValue(es_val)
             # Effect size — always shown unless sensitivity (ES is the output)
             if not is_sensitivity:
                 es_lbl = cfg.get("es_label", "Effect Size:")
                 es_hint = cfg.get("es_hint", "")
-                es_min  = cfg.get("es_min",  0.01)
-                es_max  = cfg.get("es_max",  5.0)
-                es_val  = cfg.get("es_val",  0.30)
                 es_step = cfg.get("es_step", 0.05)
                 self.lbl_es.setText(es_lbl)
-                self.p_es.setRange(es_min, es_max)
                 self.p_es.setSingleStep(es_step)
-                # Only reset value when test changed, not on every mode toggle
-                if abs(self.p_es.value() - self.p_es.minimum()) < 0.001 or not (es_min <= self.p_es.value() <= es_max):
-                    self.p_es.setValue(es_val)
                 self.lbl_es_conv.setText(es_hint)
                 self.lbl_es.setVisible(True)
                 self.p_es.setVisible(True)
@@ -13973,14 +16051,12 @@ via igraph is also widely used and may give different community assignments.</p>
                 if N is None or N <= 1 or np.isnan(N):
                     return np.nan
                 if "Independent" in t:
-                    tails_t = 2 if self.p_tails.currentIndex() == 0 else 1
-                    a_eff = a if tails_t == 2 else a  # statsmodels uses alpha as one-sided already when alternative set
-                    return TTestIndPower().power(effect_size=effect_size, nobs1=N/2, alpha=a_eff,
-                                                 ratio=1.0, alternative='two-sided' if tails_t==2 else 'larger')
+                    # equal groups of N/2: delta = d * sqrt(N/4), df = N - 2
+                    if N <= 2: return np.nan
+                    return _t_power(effect_size * np.sqrt(N / 4.0), N - 2, a, self.p_tails.currentIndex() == 0)
                 elif "Paired" in t:
-                    tails_t = 2 if self.p_tails.currentIndex() == 0 else 1
-                    return TTestPower().power(effect_size=effect_size, nobs=N, alpha=a,
-                                              alternative='two-sided' if tails_t==2 else 'larger')
+                    # delta = dz * sqrt(N), df = N - 1
+                    return _t_power(effect_size * np.sqrt(N), N - 1, a, self.p_tails.currentIndex() == 0)
                 elif "ANOVA" in t and "One-Way" in t:
                     g = max(1, self.p_groups.value())
                     return FTestAnovaPower().power(effect_size=effect_size, nobs=N, alpha=a, k_groups=g)
@@ -14015,26 +16091,17 @@ via igraph is also widely used and may give different community assignments.</p>
                     p0 = self.p_logistic_p0.value()
                     r2_other = self.p_logistic_r2.value()
                     OR = effect_size   # for logistic, ES spinbox holds the odds ratio
-                    beta = np.log(OR)
+                    if OR <= 0: return np.nan
+                    beta = abs(np.log(OR))   # an OR below 1 is as detectable as its reciprocal
                     z_alpha = stats.norm.ppf(1 - a/2)
                     inner = N * p0 * (1 - p0) * (beta**2) * (1 - r2_other)
                     if inner < 0: return np.nan
                     z_stat = np.sqrt(inner) - z_alpha
                     return stats.norm.cdf(z_stat)
                 elif "Correlation" in t:
-                    # G*Power formula: Fisher's Z transformation
-                    # H0: rho=0, H1: rho=effect_size
-                    # Matches G*Power "Correlation: Bivariate normal model" exactly.
+                    # Exact power for a bivariate-normal sample (G*Power "Correlation: Bivariate normal model", exact distribution of r)
                     two_tailed = self.p_tails.currentIndex() == 0
-                    tails = 2 if two_tailed else 1
-                    z_r   = np.arctanh(effect_size)   # Fisher's Z of the true r
-                    se    = 1.0 / np.sqrt(N - 3)
-                    z_crit = stats.norm.ppf(1 - a / tails)
-                    # Power = P(Z > z_crit - z_r/se) + P(Z < -z_crit - z_r/se)  [two-tailed]
-                    power_val = 1 - stats.norm.cdf(z_crit - z_r / se)
-                    if two_tailed:
-                        power_val += stats.norm.cdf(-z_crit - z_r / se)
-                    return min(power_val, 1.0)
+                    return _corr_power_exact(abs(effect_size), N, a, two_tailed)
                 elif "Chi-Square" in t:
                     # FIX: use df from groups spinbox (df = n_bins - 1, so n_bins = df + 1)
                     df_chi = max(1, self.p_groups.value())
@@ -14048,22 +16115,37 @@ via igraph is also widely used and may give different community assignments.</p>
                     p0 = self.p_logistic_p0.value()
                     r2_other = self.p_logistic_r2.value()
                     OR = es_use   # ES spinbox holds the odds ratio for logistic
+                    if OR <= 0 or abs(np.log(OR)) < 1e-12: return np.nan
                     beta = np.log(OR)
                     z_alpha = stats.norm.ppf(1 - a/2)
                     z_power = stats.norm.ppf(pwr_val)
                     n_req = ((z_alpha + z_power)**2) / (p0 * (1 - p0) * beta**2) / max(1e-9, (1 - r2_other))
                     return np.ceil(n_req)
-                if "Independent" in t:
-                    tails_t = 2 if self.p_tails.currentIndex() == 0 else 1
-                    alt = "two-sided" if tails_t == 2 else "larger"
-                    return np.ceil(TTestIndPower().solve_power(effect_size=es_use, alpha=a, power=pwr_val, ratio=1.0, alternative=alt)) * 2
-                elif "Paired" in t:
-                    tails_t = 2 if self.p_tails.currentIndex() == 0 else 1
-                    alt = "two-sided" if tails_t == 2 else "larger"
-                    return np.ceil(TTestPower().solve_power(effect_size=es_use, alpha=a, power=pwr_val, alternative=alt))
+                if "Independent" in t or "Paired" in t:
+                    # smallest N (Independent: per-group n, total = 2n) whose power reaches the target
+                    two = self.p_tails.currentIndex() == 0
+                    if abs(es_use) < 1e-12: return np.nan
+                    if "Independent" in t:
+                        pw = lambda n: _t_power(es_use * np.sqrt(n / 2.0), 2 * n - 2, a, two)
+                        n_lo = 2
+                    else:
+                        pw = lambda n: _t_power(es_use * np.sqrt(n), n - 1, a, two)
+                        n_lo = 2
+                    if pw(n_lo) >= pwr_val: return float(n_lo * (2 if "Independent" in t else 1))
+                    n_hi = n_lo
+                    while pw(n_hi) < pwr_val:
+                        n_hi *= 2
+                        if n_hi > 1e8: return np.nan
+                    while n_hi - n_lo > 1:
+                        mid = (n_lo + n_hi) // 2
+                        if pw(mid) >= pwr_val: n_hi = mid
+                        else: n_lo = mid
+                    return float(n_hi * (2 if "Independent" in t else 1))
                 elif "ANOVA" in t and "One-Way" in t:
                     g = max(1, self.p_groups.value())
-                    return np.ceil(FTestAnovaPower().solve_power(effect_size=es_use, alpha=a, power=pwr_val, k_groups=g)) * g
+                    # statsmodels' nobs is the TOTAL sample size (df2 = nobs - k); round up to a balanced design (multiple of k)
+                    _n_tot = FTestAnovaPower().solve_power(effect_size=es_use, alpha=a, power=pwr_val, k_groups=g)
+                    return float(np.ceil(np.ceil(_n_tot) / g) * g)
                 elif "Two-Way" in t:
                     la, lb = max(2, self.p_factor_a.value()), max(2, self.p_factor_b.value())
                     total_cells = la * lb
@@ -14097,31 +16179,54 @@ via igraph is also widely used and may give different community assignments.</p>
                     except Exception:
                         return np.nan
                 elif "Correlation" in t:
-                    # Fisher's Z closed-form N formula (G*Power standard)
+                    # smallest integer N whose EXACT power reaches the target (start from the Fisher-z estimate, then adjust)
                     two_tailed = self.p_tails.currentIndex() == 0
                     tails = 2 if two_tailed else 1
-                    z_r    = np.arctanh(es_use)
-                    z_crit = stats.norm.ppf(1 - a / tails)
-                    z_pow  = stats.norm.ppf(pwr_val)
-                    n_req  = ((z_crit + z_pow) / z_r) ** 2 + 3
-                    return np.ceil(n_req)
+                    if not (0 < abs(es_use) < 1): return np.nan
+                    n0 = int(np.ceil(((stats.norm.ppf(1 - a / tails) + stats.norm.ppf(pwr_val)) / np.arctanh(abs(es_use))) ** 2 + 3))
+                    n = max(5, n0)
+                    while n < 100000 and _corr_power_exact(abs(es_use), n, a, two_tailed) < pwr_val:
+                        n += 1
+                    while n > 5 and _corr_power_exact(abs(es_use), n - 1, a, two_tailed) >= pwr_val:
+                        n -= 1
+                    return float(n)
                 elif "Chi-Square" in t:
                     df_chi = max(1, self.p_groups.value())
                     return np.ceil(GofChisquarePower().solve_power(effect_size=es_use, alpha=a, power=pwr_val, n_bins=df_chi + 1))
                 return np.nan
 
             def get_min_es_for_n(N, pwr_val):
-                """Sensitivity: solve for the minimum detectable effect size given fixed N and target power."""
-                def objective(effect_size):
-                    pw = get_power(N, effect_size)
-                    return (pw if not np.isnan(pw) else -1.0) - pwr_val
+                """Sensitivity: the smallest effect size whose power at the fixed N reaches the target. Power is monotone in the
+                effect size, so the root is bracketed on a fine grid (non-finite evaluations are skipped, never treated as 0 or 1)
+                and then refined with Brent's method. For logistic regression the effect size is an odds ratio > 1."""
+                if "Logistic" in t:
+                    grid = np.exp(np.linspace(np.log(1.0001), np.log(100.0), 400))
+                elif "Correlation" in t:
+                    grid = np.linspace(1e-4, 0.9999, 400)
+                else:
+                    grid = np.exp(np.linspace(np.log(1e-4), np.log(10.0), 400))
+                def pw(es_):
+                    try:
+                        v = get_power(N, float(es_))
+                        return float(v) if v is not None and np.isfinite(v) else np.nan
+                    except Exception:
+                        return np.nan
+                vals = np.array([pw(g) for g in grid])
+                ok = np.isfinite(vals)
+                hit = np.nonzero(ok & (vals >= pwr_val))[0]
+                if len(hit) == 0:
+                    return np.nan                 # even a very large effect cannot reach this power at this N
+                j = int(hit[0])
+                if j == 0:
+                    return float(grid[0])
+                below = np.nonzero(ok[:j] & (vals[:j] < pwr_val))[0]
+                if len(below) == 0:
+                    return float(grid[j])
+                lo, hi = float(grid[below[-1]]), float(grid[j])
                 try:
-                    lo, hi = 1e-4, 5.0
-                    if objective(hi) < 0:
-                        return np.nan  # even a huge effect size can't reach this power at this N
-                    return brentq(objective, lo, hi)
+                    return brentq(lambda e: pw(e) - pwr_val, lo, hi, xtol=1e-10)
                 except Exception:
-                    return np.nan
+                    return hi
 
             # ── G*Power-style results table helper ────────────────────────────
             def _nc_param(N, effect_size):
@@ -14140,6 +16245,10 @@ via igraph is also widely used and may give different community assignments.</p>
                     return np.arctanh(effect_size) * np.sqrt(N - 3)
                 elif "Chi-Square" in t:
                     return effect_size**2 * N
+                elif "Logistic" in t:
+                    if effect_size <= 0: return np.nan
+                    p0 = self.p_logistic_p0.value(); r2o = self.p_logistic_r2.value()
+                    return float(np.sqrt(max(0.0, N * p0 * (1 - p0) * np.log(effect_size) ** 2 * (1 - r2o))))
                 return np.nan
 
             def _critical_val(N, effect_size):
@@ -14161,9 +16270,25 @@ via igraph is also widely used and may give different community assignments.</p>
                         u = max(1, self.p_groups.value())
                         df1, df2 = u, N - u - 1
                         return stats.f.ppf(1 - a, df1, df2) if df2 > 0 else np.nan
+                    elif "Two-Way" in t:
+                        la, lb = max(2, self.p_factor_a.value()), max(2, self.p_factor_b.value())
+                        eff = self.p_twoway_effect.currentText()
+                        df1 = (la - 1) if "Factor A" in eff else (lb - 1) if "Factor B" in eff else (la - 1) * (lb - 1)
+                        df2 = N - la * lb
+                        return stats.f.ppf(1 - a, df1, df2) if df2 > 0 else np.nan
+                    elif "Interaction" in t:
+                        u_test = self.p_groups.value() or self.p_total_preds.value()
+                        df2 = N - self.p_total_preds.value() - 1
+                        return stats.f.ppf(1 - a, u_test, df2) if df2 > 0 else np.nan
                     elif "Correlation" in t:
+                        # critical |r| of the exact test (G*Power reports the critical r)
                         tails_t = 2 if self.p_tails.currentIndex() == 0 else 1
-                        return stats.norm.ppf(1 - a / tails_t)
+                        df = N - 2
+                        if df <= 0: return np.nan
+                        tc = stats.t.ppf(1 - a / tails_t, df)
+                        return tc / np.sqrt(tc ** 2 + df)
+                    elif "Logistic" in t:
+                        return stats.norm.ppf(1 - a / 2)
                     elif "Chi-Square" in t:
                         df = max(1, self.p_groups.value())
                         return stats.chi2.ppf(1 - a, df)
@@ -14224,6 +16349,7 @@ via igraph is also widely used and may give different community assignments.</p>
             )
 
             graph_x_var = "n"
+            es_class = ""          # Cohen category of the effect size (defined only for families with conventions)
             n_for_plot, p_for_plot = None, None
             mde = np.nan  # initialise so sensitivity mode can reference it later
 
@@ -14401,7 +16527,7 @@ via igraph is also widely used and may give different community assignments.</p>
                                               and self.p_tails.currentIndex() == 0) else "one-tailed"
                 apa_txt = (
                     f"A priori power analysis (G*Power; Faul et al., 2007) indicated that to detect a "
-                    f"{es_class.lower()} effect ({conv_label} = {es:.2f}) with {p*100:.0f}% power "
+                    f"{(es_class.lower() + ' ') if es_class else ''}effect ({conv_label} = {es:.2f}) with {p*100:.0f}% power "
                     f"using a {tails_lbl} {t.split('(')[0].strip()} at α = {a}, a total sample size of "
                     f"<b>N = {int(n_for_plot)}</b> was required."
                 )
@@ -14501,8 +16627,15 @@ via igraph is also widely used and may give different community assignments.</p>
                     sizes = [get_size_for_power(p_val) for p_val in powers_range]
                     valid_idx = [i for i, s in enumerate(sizes) if not (s is None or np.isnan(s))]
                     if valid_idx:
-                        xs = [sizes[i] for i in valid_idx]
-                        ys = [powers_range[i] for i in valid_idx]
+                        # Plot the ACHIEVED power at integer sample sizes (not the target power against a rounded-up N, which
+                        # draws a staircase at small N): same N range, y = power(N, effect size).
+                        _n_lo = max(3, int(np.floor(min(sizes[i] for i in valid_idx))))
+                        _n_hi = int(np.ceil(max(sizes[i] for i in valid_idx)))
+                        _grid = np.unique(np.round(np.linspace(_n_lo, _n_hi, 80)).astype(int))
+                        _pw = [get_power(int(_n), es) for _n in _grid]
+                        _ok = [k for k, v in enumerate(_pw) if v is not None and np.isfinite(v)]
+                        xs = [float(_grid[k]) for k in _ok]
+                        ys = [float(_pw[k]) for k in _ok]
                         ax.plot(xs, ys, color=curve_c, linewidth=2.5, zorder=3, label="Power curve")
                         # Shade the "acceptable power" zone (≥ 0.80)
                         xs_arr = np.array(xs); ys_arr = np.array(ys)
@@ -14671,8 +16804,8 @@ via igraph is also widely used and may give different community assignments.</p>
             "Bayesian Independent t-test (JZS BF₁₀)",
             "Bayesian Paired t-test (JZS BF₁₀)",
             "Bayesian Pearson Correlation (JZS BF₁₀)",
-            "Bayesian Linear Regression (BIC-BF₁₀)",
-            "Bayesian One-Way ANOVA (BIC-BF₁₀)",
+            "Bayesian Linear Regression (JZS BF₁₀)",
+            "Bayesian One-Way ANOVA (JZS BF₁₀)",
             "Bayesian Mediation (Bootstrap Posterior)",
         ])
         cl.addWidget(self.bayes_type)
@@ -14842,7 +16975,7 @@ via igraph is also widely used and may give different community assignments.</p>
             if "Independent" in analysis:
                 if not dv or not iv:
                     raise ValueError("Select a DV (continuous) and a grouping IV (2 groups).")
-                data = self.df[[dv, iv]].dropna()
+                data = self.df[[dv, iv]].dropna(); _assert_variation(data, [dv, iv], min_n=4, what='the Bayesian test')
                 groups = data[iv].unique()
                 if len(groups) != 2:
                     raise ValueError("Grouping variable must have exactly 2 groups.")
@@ -14895,7 +17028,7 @@ via igraph is also widely used and may give different community assignments.</p>
             elif "Paired" in analysis:
                 if not dv or not iv:
                     raise ValueError("Select two variables: DV (Time 1) and IV (Time 2).")
-                data = self.df[[dv, iv]].dropna()
+                data = self.df[[dv, iv]].dropna(); _assert_variation(data, [dv, iv], min_n=4, what='the Bayesian test')
                 g1, g2 = data[dv].values, data[iv].values
                 diff = g1 - g2
                 n_p = len(diff)
@@ -14935,7 +17068,7 @@ via igraph is also widely used and may give different community assignments.</p>
             elif "Correlation" in analysis:
                 if not dv or not iv:
                     raise ValueError("Select two continuous variables (DV and IV).")
-                data = self.df[[dv, iv]].dropna()
+                data = self.df[[dv, iv]].dropna(); _assert_variation(data, [dv, iv], min_n=4, what='the Bayesian test')
                 corr_res = pg.corr(data[dv], data[iv], method='pearson')
                 r_val = float(corr_res['r'].values[0])
                 p_val = float(corr_res['p_val'].values[0])
@@ -14977,7 +17110,7 @@ via igraph is also widely used and may give different community assignments.</p>
                         f"&rho; = {self.fmt(bc['median'])}, 95% CrI {crI(*bc['hdi'])}, BF<sub>10</sub> = {_bayes_fmt_bf(bf10)}, "
                         f"BF<sub>01</sub> = {_bayes_fmt_bf(bf01)}.</div>")
 
-            # ── 4. BAYESIAN LINEAR REGRESSION (BIC bridge) ────────────────
+            # ── 4. BAYESIAN LINEAR REGRESSION (exact JZS) ────────────────
             elif "Regression" in analysis:
                 if not dv or not iv:
                     raise ValueError("Select a DV and at least one predictor (IV).")
@@ -14995,31 +17128,33 @@ via igraph is also widely used and may give different community assignments.</p>
 
                 # Wagenmakers (2007) BIC-BF approximation
                 bf10_bic = np.exp((bic_null - bic_full) / 2)
+                _nB, _pB = len(data), len(all_preds)
+                bf10_jzs = _jzs_bf_lm(m_full.rsquared, _nB, _pB)      # exact JZS (BayesFactor::lmBF)
 
                 out += (f"<h3>Bayesian Linear Regression: {dv} ~ {' + '.join(all_preds)}</h3>"
                         f"<table class='apa'>"
                         f"<tr><th>Model</th><th>R²<sup>*</sup></th><th>Adj. R²<sup>*</sup></th>"
-                        f"<th>BIC</th><th>ΔBIC</th><th>BF<sub>10</sub></th><th>BF<sub>01</sub></th><th>Evidence</th></tr>"
+                        f"<th>BIC</th><th>ΔBIC</th><th>BF<sub>10</sub> (JZS)</th><th>BF<sub>01</sub></th><th>Evidence</th><th>BF<sub>10</sub> (BIC approx.)</th></tr>"
                         f"<tr><td>Null (intercept only)</td><td>—</td><td>—</td>"
-                        f"<td>{self.fmt(bic_null)}</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>"
+                        f"<td>{self.fmt(bic_null)}</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>"
                         f"<tr><td>Full model</td>"
                         f"<td>{self.fmt(m_full.rsquared)}</td>"
                         f"<td>{self.fmt(m_full.rsquared_adj)}</td>"
                         f"<td>{self.fmt(bic_full)}</td>"
                         f"<td>{self.fmt(bic_null-bic_full)}</td>"
-                        f"{bf_cells(bf10_bic)}"
-                        f"<td style='color:{bf_color(bf10_bic)};'>{bf_label(bf10_bic)}</td></tr>"
+                        f"{bf_cells(bf10_jzs)}"
+                        f"<td style='color:{bf_color(bf10_jzs)};'>{bf_label(bf10_jzs)}</td><td>{_bayes_fmt_bf(bf10_bic)}</td></tr>"
                         f"</table>")
                 out += ("<div style='font-size:12px;color:#6B7280;margin:2px 0 10px 0;'><i>Note.</i> "
                         "<sup>*</sup>R² is a frequentist descriptive statistic, shown for reference only. "
-                        "<b>Prior:</b> the BIC approximation implies a unit-information prior on the regression coefficients "
-                        "(Raftery, 1995; Wagenmakers, 2007).</div>")
+                        "<b>Prior:</b> JZS (Zellner-Siow) mixture of g-priors with scale <i>r</i> = &radic;2/4 on the standardised coefficients "
+                        "(Liang et al., 2008; Rouder &amp; Morey, 2012) &mdash; identical to <code>BayesFactor::lmBF</code>. The BIC-based factor (Wagenmakers, 2007) is shown for reference only.</div>")
 
                 # Predictor BFs (individual)
                 out += "<h3>Individual Predictor Bayes Factors</h3>"
                 out += ("<table class='apa'><tr><th>Predictor</th><th>β (std.)<sup>*</sup></th>"
                         "<th><i>t</i><sup>*</sup></th><th><i>p</i><sub>freq</sub><sup>*</sup></th>"
-                        "<th>BF<sub>10</sub> (JZS, from <i>t</i>)</th><th>BF<sub>01</sub></th><th>Evidence</th></tr>")
+                        "<th>BF<sub>10</sub> (JZS; full vs. model without predictor)</th><th>BF<sub>01</sub></th><th>Evidence</th></tr>")
                 for pred in all_preds:
                     b  = m_full.params[pred]
                     t_v= m_full.tvalues[pred]
@@ -15027,7 +17162,12 @@ via igraph is also widely used and may give different community assignments.</p>
                     std_b = b*(data[pred].std()/Y.std()) if Y.std()>0 else np.nan
                     # Individual predictor BF via JZS approximation from t-statistic
                     try:
-                        bf_pred = float(pg.bayesfactor_ttest(t_v, len(data), paired=False, r=r_prior))
+                        _red = [q for q in all_preds if q != pred]
+                        if _red:
+                            _mr = sm.OLS(Y, sm.add_constant(data[_red])).fit()
+                            bf_pred = bf10_jzs / _jzs_bf_lm(_mr.rsquared, _nB, len(_red))
+                        else:
+                            bf_pred = bf10_jzs
                     except Exception:
                         bf_pred = np.nan
                     bp_v = f"<b>{self.fmt(p_v, True)}</b>" if p_v < 0.05 else self.fmt(p_v, True)
@@ -15038,27 +17178,27 @@ via igraph is also widely used and may give different community assignments.</p>
                             f"<td style='color:{bf_color(bf_pred)};'>{bf_label(bf_pred)}</td></tr>")
                 out += "</table>"
                 out += (f"<div class='interpret'><i>Note.</i> "
-                        f"Overall BF<sub>10</sub> = {self.fmt(bf10_bic)} via BIC approximation "
-                        f"(Wagenmakers, 2007; Raftery, 1995): BF<sub>10</sub> ≈ exp(ΔBIC/2). "
-                        f"Predictor BF<sub>10</sub> uses a JZS prior (Cauchy, <i>r</i> = {r_prior:g}) applied to each coefficient's <i>t</i> statistic (an approximation; Rouder &amp; Morey, 2012). "
-                        f"BF<sub>01</sub> = 1 / BF<sub>10</sub>. {_bayes_narrative(bf10_bic)} "
+                        f"Overall BF<sub>10</sub> (JZS) = {self.fmt(bf10_jzs)}; BIC approximation = {self.fmt(bf10_bic)}. "
+                        f"Each predictor's BF<sub>10</sub> compares the full model with the model omitting that predictor (as <code>BayesFactor::lmBF</code> model comparison). "
+                        f"BF<sub>01</sub> = 1 / BF<sub>10</sub>. {_bayes_narrative(bf10_jzs)} "
                         f"<sup>*</sup>Standardised &beta;, <i>t</i> and <i>p</i> are frequentist and shown for reference only. "
-                        f"Overall result: {_lc1(bf_label(bf10_bic))}. "
+                        f"Overall result: {_lc1(bf_label(bf10_jzs))}. "
                         f"R² = {self.fmt(m_full.rsquared)} ({['small','medium','large'][[0.02,0.13,0.26].index(min([0.02,0.13,0.26], key=lambda x: abs(x-m_full.rsquared)))]} effect, Cohen, 1988).</div>")
 
-            # ── 5. BAYESIAN ONE-WAY ANOVA (BIC bridge) ───────────────────
+            # ── 5. BAYESIAN ONE-WAY ANOVA (exact JZS) ───────────────────
             elif "ANOVA" in analysis:
                 if not dv or not iv:
                     raise ValueError("Select a DV (continuous) and a grouping IV (≥ 2 groups).")
                 import statsmodels.formula.api as smf
-                data = self.df[[dv, iv]].dropna()
+                data = self.df[[dv, iv]].dropna(); _assert_variation(data, [dv, iv], min_n=4, what='the Bayesian test')
 
-                m_null = smf.ols(f'{dv} ~ 1', data=data).fit()
-                m_full = smf.ols(f'{dv} ~ C({iv})', data=data).fit()
+                m_null = smf.ols(f'{_q(dv)} ~ 1', data=data).fit()
+                m_full = smf.ols(f'{_q(dv)} ~ C({_q(iv)})', data=data).fit()
 
                 bic_null = m_null.bic
                 bic_full = m_full.bic
                 bf10_bic = np.exp((bic_null - bic_full) / 2)
+                bf10_jzs = _jzs_bf_anova(data[iv].values, data[dv].values)      # exact JZS (BayesFactor::anovaBF)
 
                 # Classical F for completeness
                 from statsmodels.stats.anova import anova_lm
@@ -15073,39 +17213,24 @@ via igraph is also widely used and may give different community assignments.</p>
                         f"<table class='apa'>"
                         f"<tr><th><i>F</i>({int(m_full.df_model)},{int(m_full.df_resid)})<sup>*</sup></th>"
                         f"<th><i>p</i><sub>freq</sub><sup>*</sup></th><th>η²<sup>*</sup></th>"
-                        f"<th>BIC (null)</th><th>BIC (model)</th>"
-                        f"<th>BF<sub>10</sub></th><th>BF<sub>01</sub></th><th>Evidence</th></tr>"
+                        f"<th>BF<sub>10</sub> (BIC approx.)</th>"
+                        f"<th>BF<sub>10</sub> (JZS)</th><th>BF<sub>01</sub></th><th>Evidence</th></tr>"
                         f"<tr>"
                         f"<td>{self.fmt(F_val)}</td>"
                         f"<td><b>{self.fmt(p_val, True)}</b></td>"
                         f"<td>{self.fmt(eta2)}</td>"
-                        f"<td>{self.fmt(bic_null)}</td>"
-                        f"<td>{self.fmt(bic_full)}</td>"
-                        f"{bf_cells(bf10_bic)}"
-                        f"<td style='color:{bf_color(bf10_bic)};'>{bf_label(bf10_bic)}</td></tr>"
+                        f"<td>{_bayes_fmt_bf(bf10_bic)}</td>"
+                        f"{bf_cells(bf10_jzs)}"
+                        f"<td style='color:{bf_color(bf10_jzs)};'>{bf_label(bf10_jzs)}</td></tr>"
                         f"</table>")
                 out += FREQ_NOTE
                 out += (f"<div class='interpret'><i>Note.</i> "
-                        f"<b>Prior:</b> the BIC approximation implies a unit-information prior (Raftery, 1995). "
-                        f"BF<sub>01</sub> = 1 / BF<sub>10</sub>. {_bayes_narrative(bf10_bic)} "
-                        f"BF<sub>10</sub> = {self.fmt(bf10_bic)} via BIC approximation "
-                        f"(Wagenmakers, 2007), which approximates the Rouder et al. (2012) "
-                        f"JZS ANOVA Bayes Factor. "
+                        f"<b>Prior:</b> JZS prior on the standardised effects with fixed-effects scale <i>r</i> = 1/2 (Rouder et al., 2012; identical to <code>BayesFactor::anovaBF</code>). "
+                        f"BF<sub>01</sub> = 1 / BF<sub>10</sub>. {_bayes_narrative(bf10_jzs)} "
+                        f"BF<sub>10</sub> (JZS) = {self.fmt(bf10_jzs)}; the cruder BIC approximation (Wagenmakers, 2007) gives {self.fmt(bf10_bic)} and can differ markedly. "
                         f"η² = {self.fmt(eta2)} "
                         f"({'small' if eta2<0.06 else 'medium' if eta2<0.14 else 'large'} effect, Cohen, 1988). "
-                        f"Overall: {_lc1(bf_label(bf10_bic))}.</div>")
-                out += (
-                    "<div style='background:#F0FDF4;border-left:4px solid #059669;"
-                    "padding:8px 12px;margin:8px 0;font-size:12.5px;color:#14532D;'>"
-                    "<b>ℹ BIC Approximation Note:</b> Regression and ANOVA Bayes Factors are computed via "
-                    "the BIC approximation (BF ≈ exp(ΔBIC/2)), which is less accurate than exact JZS integrals "
-                    "especially when N &lt; 50 or many predictors are compared. "
-                    "For exact BFs use R: <code style='background:#DCFCE7;padding:1px 4px;border-radius:3px;'>"
-                    "BayesFactor::regressionBF()</code> or <code style='background:#DCFCE7;padding:1px 4px;"
-                    "border-radius:3px;'>BayesFactor::anovaBF()</code>. "
-                    "Bayesian t-tests and correlations use exact numerical integration (cross-checked against pingouin, whose Bayes factors are themselves tested against JASP)."
-                    "</div>"
-                )
+                        f"Overall: {_lc1(bf_label(bf10_jzs))}.</div>")
 
             # ── 6. BAYESIAN MEDIATION (bootstrapped posterior) ───────────
             elif "Mediation" in analysis:
@@ -15249,9 +17374,8 @@ def _psystat_selftest(log_path=None):
                  f"python {sys.version.split()[0]} | {sys.platform}")
     # 1. lazily loaded libraries
     check("load pingouin", lambda: _get_pingouin() is not None)
-    for label, fn in (("factor_analyzer", _lazy_load_fa), ("semopy", _lazy_load_sem), ("networkx", _lazy_load_nx),
-                      ("statsmodels", _lazy_load_statsmodels), ("prince", _lazy_load_prince),
-                      ("scikit-learn", _lazy_load_sklearn)):
+    for label, fn in (("semopy", _lazy_load_sem), ("networkx", _lazy_load_nx),
+                      ("statsmodels", _lazy_load_statsmodels), ("scikit-learn", _lazy_load_sklearn)):
         check(f"load {label}", fn)
     check("load power module", lambda: _lazy_load_power() is not False)
     # 2. bundled documents and example datasets
@@ -15267,14 +17391,22 @@ def _psystat_selftest(log_path=None):
     check("scipy t-test", lambda: stats.ttest_ind(X["a"], X["d"]))
     check("pingouin correlation + Bayes factor", lambda: (_get_pingouin().corr(X["a"], X["b"]),
                                                           _get_pingouin().bayesfactor_ttest(2.5, 40, 40)))
-    check("statsmodels OLS / smoothing", lambda: (sm.OLS(X["b"], sm.add_constant(X[["a"]])).fit(),
-                                                  ExponentialSmoothing(X["a"].cumsum().values, trend="add").fit()))
-    check("semopy CFA", lambda: calc_stats(_fit_tiny_cfa(X)))
-    check("factor_analyzer EFA", lambda: FactorAnalyzer(2, rotation="oblimin").fit(X))
-    check("prince PCA", lambda: prince.PCA(n_components=2, random_state=1).fit(X))
+    check("statsmodels OLS", lambda: sm.OLS(X["b"], sm.add_constant(X[["a"]])).fit())
+    check("ETS(A,A,N) smoothing engine", lambda: _ets_aan_fit(X["a"].cumsum().values))
+    check("semopy model parser", lambda: calc_stats(_fit_tiny_cfa(X)))
+
+    def _cfa_engine():
+        syn = "f1 =~ a + b + c\nf2 =~ d + e + f"
+        m_ = Model(syn); m_.fit(X, tol=1e-8); ins_ = m_.inspect(); obs_ = list(m_.vars['observed'])
+        r_ = _sem_run(ins_, obs_, X[obs_].values, estimator='MLR', fiml=True)
+        assert np.isfinite(r_['fit']['chisq']) and r_['fit']['df'] == 8, r_['fit']['df']
+    check("lavaan-equivalent CFA/SEM engine (MLR + FIML)", _cfa_engine)
+    check("latent profile mixture engine", lambda: _fit_lpa(X.values, 2, 'VVV', n_starts=6))
+    check("psych-equivalent EFA", lambda: _EFAResult(np.corrcoef(X, rowvar=False), 2, 'minres', 'oblimin'))
+    check("CATPCA (optimal scaling)", lambda: _catpca(X.round(0).astype(int).clip(-2, 2), {c: 'Ordinal' for c in X.columns}, 2))
     check("scikit-learn graphical lasso", lambda: __import__("sklearn.covariance", fromlist=["graphical_lasso"]).graphical_lasso(
         np.corrcoef(X.values, rowvar=False), alpha=0.1))
-    check("scikit-learn KMeans / GMM", lambda: (KMeans(2, n_init=3, random_state=1).fit(X), GaussianMixture(2, random_state=1).fit(X)))
+    check("scikit-learn KMeans", lambda: KMeans(2, n_init=3, random_state=1).fit(X))
     check("networkx communities", lambda: list(nx.algorithms.community.greedy_modularity_communities(nx.karate_club_graph())))
     def _plot():
         from matplotlib.figure import Figure
@@ -15340,7 +17472,7 @@ if __name__ == '__main__':
     sys.excepthook = _psystat_excepthook
     
     # Optional: Apply a modern font globally
-    font = QFont("Segoe UI", 10)
+    font = _ui_font(10)
     app.setFont(font)
     
     window = PsyStat()

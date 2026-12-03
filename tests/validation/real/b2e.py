@@ -1,0 +1,5 @@
+exec(open('rt.py').read())
+def show(t, a=0, n=1500): print(t[a:a+n].replace("\n"," | "))
+load('mtcars.csv'); sel(w.med_ivs,['wt']); combo(w.med_m,'hp'); combo(w.med_y,'mpg'); sel(w.med_covs,[]); w.med_n_boot.setValue(10000)
+t = run(w.run_mediation, w.med_tabs); print("## MED"); show(t, 0, 2600)
+load('bfi_na.csv'); sel(w.item_vars,['N1','N2','N3','N4','N5']); t = run(w.run_item_analysis, w.item_tabs if hasattr(w,'item_tabs') else w.ia_tabs); print("## ITEM"); show(t,0,2600)

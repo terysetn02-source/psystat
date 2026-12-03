@@ -58,10 +58,9 @@ def test_cfa_ml_mlr_raw_and_fiml(window, examples):
         window.run_cfa()
         t = _flat(window.cfa_tabs, n)
         assert expect in t and "Latent Variables" in t
-        if miss == 0:
-            assert "CFI" in t
-        else:
-            assert "not reported for FIML" in t
+        assert "CFI" in t                                       # reported for FIML too since 2.0 (FIML-corrected robust indices)
+        if miss == 1:
+            assert "Log-likelihood" in t
 
 
 def test_network_ebicglasso_and_communities(window, examples):
@@ -118,7 +117,6 @@ def test_repeated_measures_has_sphericity(window, examples):
 
 
 def test_catpca_numeric_items(window, examples):
-    pytest.importorskip("prince")
     s = examples["survey"]
     _load(window, s)
     items = [c for c in s.columns if c[:2] in ("si", "ic", "pr", "wb") and c[2:].isdigit()]
