@@ -32,8 +32,11 @@ check(m,'Kruskal H',rx(t,r'H\(2\) = ([\d.]+)'),r['kw'])
 for (a,b,key) in [('ctrl','trt1','tukey_trt1_ctrl'),('ctrl','trt2','tukey_trt2_ctrl'),('trt1','trt2','tukey_trt2_trt1')]:
     cc = cells(t,a,4,after_marker='Post-Hoc Pairwise'); 
     L = lines(t); j=[i for i,l in enumerate(L) if l=='Post-Hoc Pairwise Comparisons'][0]
-    for i in range(j,len(L)-3):
-        if L[i]==a and L[i+1]==b: checkp(m,'Tukey p '+a+'-'+b,L[i+3],r[key]); break
+    # locate the p-value column from the table header instead of a fixed offset (the table has Group 1, Group 2, Mean Diff, SE, p, ...)
+    h0 = next(i for i in range(j,len(L)) if L[i]=='Group 1')
+    po = next(i for i in range(h0,len(L)) if L[i].startswith('p-value')) - h0
+    for i in range(j,len(L)-po):
+        if L[i]==a and L[i+1]==b: checkp(m,'Tukey p '+a+'-'+b,L[i+po],r[key]); break
 # ======== Two-way ToothGrowth
 d = pd.read_csv('toothgrowth.csv'); d['dosef'] = d['dose'].astype(str); w.df = d; w.update_global_dropdowns()
 sel(w.anova_dv,['len']); sel(w.anova_iv,['supp','dosef']); sel(w.anova_covar,[]); w.anova_interact.setChecked(True); w.anova_kw.setChecked(False)
