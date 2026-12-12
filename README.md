@@ -123,7 +123,7 @@ PsyStat is designed for teaching and for routine research analyses. It does not 
 
 If you use PsyStat in published research, please cite it (GitHub's **"Cite this repository"** button uses [`CITATION.cff`](CITATION.cff)):
 
-> Setiawan, T. (2026). *PsyStat: A statistical analysis application for psychology and the social sciences* (Version 2.0.0) [Computer software]. https://github.com/terysetn02-source/psystat
+> Setiawan, T. (2026). PsyStat: A statistical analysis application for psychology and the social sciences (Version v2.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24784926
 
 Please also cite the statistical methods you used (the manual lists references for each module).
 
