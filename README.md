@@ -134,3 +134,4 @@ PsyStat is released under the [MIT License](LICENSE). It builds on NumPy, pandas
 ## Author
 
 **Tery Setiawan**, Universitas Kristen Maranatha & Radboud University.
+[![DOI](https://zenodo.org/badge/github/1316698083.svg)](https://doi.org/10.5281/zenodo.21702055)
