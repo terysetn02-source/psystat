@@ -13,15 +13,14 @@ abstract: >-
   regression, mediation, exploratory and confirmatory factor analysis, structural equation modeling, psychometric
   network analysis, power analysis and Bayesian analysis, with APA-style output.
 authors:
-- family-names: Setiawan
+  - family-names: Setiawan
     given-names: Tery
     affiliation: "Universitas Kristen Maranatha; Radboud University"
-    orcid: "https://orcid.org/0000-0003-1813-9097"
 keywords:
-- statistics
-- psychology
-- social science
-- structural equation modeling
-- network analysis
-- Bayesian analysis
-- desktop application
+  - statistics
+  - psychology
+  - social science
+  - structural equation modeling
+  - network analysis
+  - Bayesian analysis
+  - desktop application
