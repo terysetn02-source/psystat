@@ -4,6 +4,7 @@ title: "PsyStat: A statistical analysis application for psychology and the socia
 type: software
 version: "2.0.0"
 date-released: "2026-11-19"
+doi: "10.5281/zenodo.24784926"
 license: MIT
 repository-code: "https://github.com/terysetn02-source/psystat"
 url: "https://github.com/terysetn02-source/psystat"
