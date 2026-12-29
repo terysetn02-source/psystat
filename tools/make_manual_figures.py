@@ -17,6 +17,7 @@ import pandas as pd
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from PyQt6.QtWidgets import QComboBox, QListWidget, QMessageBox
 
+sys.path.insert(0, ROOT)                          # psystat_io and psystat_report
 spec = importlib.util.spec_from_file_location("psystat_app", os.path.join(ROOT, "psystat.py"))
 ps = importlib.util.module_from_spec(spec); spec.loader.exec_module(ps)
 app = ps.QApplication.instance() or ps.QApplication(sys.argv[:1])

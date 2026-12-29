@@ -744,12 +744,11 @@ GLOBAL_WINDOWS = set()
 # ==========================================
 # TOP NAVIGATION BAR (replaces the old left sidebar)
 # ==========================================
-class NavTopButton(QWidget):
+class NavTopButton(QPushButton):
     """
-    A single item in the two-row top navigation bar. Built as a custom QWidget
-    (not QToolButton) to avoid Qt's internal icon-vs-text sizing competition that
-    caused icons to collapse to near-zero height when both an icon AND label text
-    were requested in a constrained height. Instead we use an explicit VBox:
+    A single item in the two-row top navigation bar: a real button (keyboard focus, Space/Enter, screen-reader name
+    and state) whose icon and two-line text are child labels, because Qt lets a button's own icon collapse when the
+    bar is made small:
         - QLabel(icon pixmap) on top  — 32×32px, reliable fixed size
         - QLabel(text) on bottom      — 28px tall to comfortably hold 2 text lines
     The icon is now smaller (32 vs 44px) and the font larger (12 vs 10px) so
@@ -759,7 +758,9 @@ class NavTopButton(QWidget):
     def __init__(self, index, label, icon_pixmap=None, parent=None):
         super().__init__(parent)
         self.nav_index = index
-        self._checked = False
+        self.setCheckable(True)
+        self.setAccessibleName(label)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         # Minimum height is kept very small (1 px) so the QSplitter can drag
         # the nav panel all the way up without being blocked by a hard floor.
         # The preferred/natural height stays ~86 px (icon 34 + label 38 + padding),
@@ -802,31 +803,14 @@ class NavTopButton(QWidget):
             "line-height: 1.4; padding: 0px 2px;"
         )
         v.addWidget(self.text_label)
+        for lbl in (self.icon_label, self.text_label):
+            lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
-        self._update_style()
+    def sizeHint(self):
+        return self.layout().sizeHint()          # QPushButton would only measure its own (empty) text
 
-    def setChecked(self, checked):
-        self._checked = checked
-        self._update_style()
-
-    def isChecked(self):
-        return self._checked
-
-    def _update_style(self):
-        self.setProperty("checked", "true" if self._checked else "false")
-        self.style().unpolish(self)
-        self.style().polish(self)
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            super().mousePressEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            # Emit via parent's handler
-            if hasattr(self, '_click_callback'):
-                self._click_callback(self.nav_index)
-        super().mouseReleaseEvent(event)
+    def minimumSizeHint(self):
+        return QSize(60, 1)
 
 # ==========================================
 # JASP-STYLE DRAG & DROP VARIABLE WIDGETS
@@ -2959,6 +2943,7 @@ def _sna_addrow(form, label, widget):
         lb.setWordWrap(True)
         lb.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         form.addRow(lb)
+        widget.setAccessibleName(label.strip(" :"))
     form.addRow(widget)
 
 
@@ -3989,6 +3974,12 @@ def _clean_term(label):
     return t.replace(':', ' \u00d7 ')
 
 
+def _chart_name(fig):
+    """Spoken name of a chart: its titles."""
+    titles = [t for t in [fig.get_suptitle()] + [ax.get_title() for ax in fig.axes] if t]
+    return "Chart: " + "; ".join(titles) if titles else "Chart"
+
+
 def _score_answers(answers, key):
     """1 where an answer equals the key, else 0. Numbers match by value (1 = 1.0); text ignores case and outer spaces."""
     number = pio.parse_number(key)
@@ -4074,6 +4065,27 @@ def _corr_power_exact(rho, n, alpha=0.05, two_sided=True):
 
 
 class PsyStat(QMainWindow):
+    NAV_ITEMS = [
+        "Data Management",
+        "Data Visualization",
+        "Descriptives & Crosstabs",
+        "Item Analysis & CVI",
+        "Correlation",
+        "Compare Means",
+        "Analysis of Variance",
+        "Regression",
+        "Mediation Analysis",
+        "Categorical PCA (CATPCA)",
+        "Cluster & Profile Analysis (LCA)",
+        "Forecasting (Time Series)",
+        "Exploratory (EFA)",
+        "Confirmatory (CFA)",
+        "SEM (Graph & Syntax)",
+        "Network Analysis",
+        "Power Analysis",
+        "Bayesian Analysis",
+    ]
+
     def __init__(self):
         super().__init__()
         self.setWindowTitle("PsyStat - Statistical Environment")
@@ -4119,26 +4131,7 @@ class PsyStat(QMainWindow):
         self.main_layout.setContentsMargins(0, 0, 0, 0)
         self.main_layout.setSpacing(0)
 
-        self.nav_items = [
-            "Data Management", 
-            "Data Visualization",
-            "Descriptives & Crosstabs", 
-            "Item Analysis & CVI",
-            "Correlation",
-            "Compare Means", 
-            "Analysis of Variance", 
-            "Regression", 
-            "Mediation Analysis",
-            "Categorical PCA (CATPCA)",
-            "Cluster & Profile Analysis (LCA)",
-            "Forecasting (Time Series)",
-            "Exploratory (EFA)", 
-            "Confirmatory (CFA)",
-            "SEM (Graph & Syntax)",
-            "Network Analysis",
-            "Power Analysis",
-            "Bayesian Analysis",
-        ]
+        self.nav_items = list(self.NAV_ITEMS)
 
         # --- Two-row top navigation bar. Each of the 17 module buttons is a
         # NavTopButton: a custom QWidget with a 34px matplotlib icon above a
@@ -4164,7 +4157,7 @@ class PsyStat(QMainWindow):
         for i, item in enumerate(self.nav_items):
             icon_pixmap = generate_nav_icon(item, dark=self.is_dark_mode, size_px=48, dpi=100)
             btn = NavTopButton(i, item, icon_pixmap)
-            btn._click_callback = self.display_tab
+            btn.clicked.connect(lambda _checked, index=i: self.display_tab(index))
             self.nav_buttons.append(btn)
             row, col = divmod(i, COLS)
             nav_grid.addWidget(btn, row, col)
@@ -4212,7 +4205,7 @@ class PsyStat(QMainWindow):
         self.apa_mode_btn.setStyleSheet(
             "QPushButton { background:#F8F7F5; color:#334155; font-weight:600; "
             "border:1.5px solid #334155; border-radius:5px; padding:2px 12px; font-size:12px; }"
-            "QPushButton:hover { background:#1E293B; }"
+            "QPushButton:hover { background:#E2E8F0; }"
         )
         self.apa_mode_btn.clicked.connect(self.toggle_apa_mode)
         apa_bar_layout.addWidget(self.apa_mode_btn)
@@ -4269,8 +4262,12 @@ class PsyStat(QMainWindow):
         self.init_power_tab()
         self.init_bayes_tab()   # NEW: Bayesian Analysis module
 
+        self.inter_var1.setAccessibleName("First variable to multiply")
+        self.inter_var2.setAccessibleName("Second variable to multiply")
+        self._name_controls()
         self.apply_modern_theme()
         self.display_tab(0)
+        self.data_table.setFocus()
 
         # --- Crash recovery / autosave ---
         self.autosave_timer = QTimer(self)
@@ -5503,10 +5500,23 @@ class PsyStat(QMainWindow):
         self.undo_action.setEnabled(False)
         edit_menu.addAction(self.undo_action)
         self.redo_action = QAction("Redo", self)
-        self.redo_action.setShortcut("Ctrl+Y")
+        self.redo_action.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
         self.redo_action.triggered.connect(self.redo_data)
         self.redo_action.setEnabled(False)
         edit_menu.addAction(self.redo_action)
+
+        go_menu = menubar.addMenu("Analyze")
+        run_action = QAction("Run Current Module", self)
+        run_action.setShortcut("Ctrl+Return")
+        run_action.triggered.connect(self.run_current_module)
+        go_menu.addAction(run_action)
+        go_menu.addSeparator()
+        for i, item in enumerate(self.NAV_ITEMS):
+            act = QAction(item.replace("&", "&&"), self)
+            if i < 9:
+                act.setShortcut(f"Ctrl+{i + 1}")
+            act.triggered.connect(lambda _checked, index=i: self.display_tab(index))
+            go_menu.addAction(act)
 
         settings_menu = menubar.addMenu("Settings")
         theme_action = QAction("Toggle Light/Dark Mode", self)
@@ -5747,7 +5757,7 @@ class PsyStat(QMainWindow):
                 f"font-family:Arial,sans-serif;'>"
                 f"&#127769; <b>Theme changed to {_mode} Mode.</b> "
                 f"This result was generated in the previous theme — "
-                f"<b>re-run the analysis</b> to apply the new colour scheme to charts and tables."
+                f"<b>re-run the analysis</b> to draw its charts in the new colours."
                 f"</div>"
             )
         else:
@@ -5878,9 +5888,6 @@ class PsyStat(QMainWindow):
                 QListWidget::item:selected { background-color: #1B3A28; color: #6FCF97; border-left: 3px solid #2D9E5F; font-weight: 600; }
                 QWidget#NavBarContainer { background-color: #1E293B; }
                 QFrame#NavBarSeparator { background-color: #334155; border: none; }
-                QWidget#NavTopButton { background-color: transparent; border: none; border-radius: 6px; }
-                QWidget#NavTopButton:hover { background-color: #263448; }
-                QWidget#NavTopButton[checked="true"] { background-color: #1B3A28; border-bottom: 3px solid #2D9E5F; }
                 QGroupBox { font-weight: 600; font-size: 14px; border: 1px solid #374151; border-radius: 5px; margin-top: 14px; padding-top: 18px; background-color: #1E293B; }
                 QLabel { font-size: 13px; font-weight: normal; color: #E2E8F0; }
                 QLabel#InfoLabel { background-color: #1B3A28; border: 1px solid #2D9E5F; color: #A7F3C5; padding: 10px; border-radius: 5px; font-size: 12px; }
@@ -5902,7 +5909,7 @@ class PsyStat(QMainWindow):
                 QTabWidget::pane { border: 1px solid #374151; background: #1F2937; }
                 QTabBar::tab { background: #1E293B; border: 1px solid #374151; padding: 8px 16px; color: #94A3B8; font-size: 12px; }
                 QTabBar::tab:selected { background: #1F2937; color: #6FCF97; border-bottom: 2px solid #2D9E5F; }
-                QTableWidget { background-color: #1F2937; color: #F9FAFB; gridline-color: #374151; }
+                QTableWidget { background-color: #1F2937; alternate-background-color: #273449; color: #F9FAFB; gridline-color: #374151; }
                 QHeaderView::section { background-color: #1E293B; color: #94A3B8; border: 1px solid #374151; font-size: 12px; }
                 QTextEdit { background-color: #1F2937; color: #F1F5F9; border: 1px solid #374151; font-size: 13px; }
                 QListWidget#VarBank { background-color: #1B3A28; border: 1px solid #2D9E5F; border-radius: 4px; }
@@ -5910,16 +5917,16 @@ class PsyStat(QMainWindow):
                 QListWidget#DropTarget { border: 1px dashed #2D9E5F; }
                 QWidget#BankPanel { background-color: #1B3A28; border-right: 1px solid #2D9E5F; }
                 QLabel#BankTitle { font-size: 13px; font-weight: 600; color: #6FCF97; background: transparent; border: none; }
-                QLabel#DropHint { font-size: 11px; font-style: italic; color: #6B7280; background: transparent; border: none; }
+                QLabel#DropHint { font-size: 11px; font-style: italic; color: #9CA3AF; background: transparent; border: none; }
                 QScrollArea { border: none; }
                 QSplitter::handle { background-color: #374151; width: 1px; }
                 QCheckBox { font-size: 13px; color: #E2E8F0; }
                 QCheckBox::indicator { border: 1px solid #4B5563; border-radius: 3px; background-color: #1E293B; width: 14px; height: 14px; }
-                QCheckBox::indicator:checked { background-color: #334155; border: 1px solid #334155; }
+                QCheckBox::indicator:checked { background-color: #34D399; border: 1px solid #A7F3D0; }
                 QRadioButton { font-size: 13px; color: #E2E8F0; padding: 3px 4px; }
                 QRadioButton:checked { color: #6FCF97; font-weight: 600; }
                 QRadioButton::indicator { border: 1px solid #4B5563; border-radius: 7px; background-color: #1E293B; width: 14px; height: 14px; }
-                QRadioButton::indicator:checked { background-color: #334155; border: 1px solid #334155; }
+                QRadioButton::indicator:checked { background-color: #FFFFFF; border: 4px solid #2D9E5F; border-radius: 8px; width: 8px; height: 8px; }
                 QToolButton { color: #E2E8F0; background-color: #1E293B; border: none; }
                 QToolButton:checked { background-color: #263448; color: #6FCF97; }
                 QToolButton:hover { background-color: #263448; }
@@ -5945,6 +5952,15 @@ class PsyStat(QMainWindow):
                 QDialog { background-color: #111827; color: #F9FAFB; }
                 QDialog QLabel { color: #E2E8F0; }
                 QDialog QPushButton { background-color: #334155; color: white; }
+                QLabel, QCheckBox, QRadioButton { background: transparent; }
+                QTextEdit[readOnly="true"] { background-color: #FFFFFF; color: #1A1A2E; }
+                QPushButton:focus { border: 2px solid #FBBF24; padding: 7px 12px; }
+                QPushButton#NavTopButton { background-color: transparent; border: 2px solid transparent; border-radius: 6px; padding: 0; }
+                QPushButton#NavTopButton:hover { background-color: #263448; }
+                QPushButton#NavTopButton:checked { background-color: #1B3A28; border-bottom: 3px solid #2D9E5F; }
+                QPushButton#NavTopButton:focus { border: 2px solid #FBBF24; }
+                QListWidget:focus, QTableWidget:focus, QComboBox:focus { border: 2px solid #FBBF24; }
+                QCheckBox:focus, QRadioButton:focus { border: 1px solid #FBBF24; border-radius: 3px; }
             """)
         else:
             # ── SAGE LIGHT THEME (Option B) ───────────────────────────────
@@ -5959,9 +5975,6 @@ class PsyStat(QMainWindow):
                 QListWidget::item:selected { background-color: #EFF3F8; color: #1B5E3B; border-left: 3px solid #334155; font-weight: 600; }
                 QWidget#NavBarContainer { background-color: #FFFFFF; }
                 QFrame#NavBarSeparator { background-color: #E0DDD8; border: none; height: 1px; }
-                QWidget#NavTopButton { background-color: transparent; border: none; border-radius: 6px; }
-                QWidget#NavTopButton:hover { background-color: #EFF0EC; }
-                QWidget#NavTopButton[checked="true"] { background-color: #EEF2F7; border-bottom: 2.5px solid #334155; }
                 QGroupBox { font-weight: 600; font-size: 13px; border: 1px solid #DDD9D2; border-radius: 5px; margin-top: 14px; padding-top: 16px; background-color: #FFFFFF; color: #1A1A2E; }
                 QLabel { font-size: 13px; font-weight: normal; color: #1A1A2E; }
                 QLabel#InfoLabel { background-color: #F0F7F2; border: 1px solid #B7D9C5; color: #1B5E3B; padding: 10px; border-radius: 5px; font-size: 12px; }
@@ -5981,10 +5994,10 @@ class PsyStat(QMainWindow):
                 QComboBox::down-arrow { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid #ABAAA6; margin-right: 8px; }
                 QComboBox QAbstractItemView { background-color: #FFFFFF; color: #1A1A2E; border: 1px solid #334155; selection-background-color: #EFF3F8; selection-color: #1B5E3B; font-size: 13px; }
                 QTabWidget::pane { border: 1px solid #DDD9D2; background: #FFFFFF; }
-                QTabBar::tab { background: #F8F7F5; border: 1px solid #E0DDD8; border-bottom: none; padding: 7px 15px; color: #7A7570; font-size: 12px; }
+                QTabBar::tab { background: #F8F7F5; border: 1px solid #E0DDD8; border-bottom: none; padding: 7px 15px; color: #5F5B56; font-size: 12px; }
                 QTabBar::tab:selected { background: #FFFFFF; color: #1A1A2E; font-weight: 600; border-bottom: 2px solid #334155; }
-                QTableWidget { background-color: #FFFFFF; color: #1A1A2E; gridline-color: #EFF0EC; border: 1px solid #DDD9D2; }
-                QHeaderView::section { background-color: #F8F7F5; color: #7A7570; border: 1px solid #E0DDD8; font-size: 12px; font-weight: 600; }
+                QTableWidget { background-color: #FFFFFF; alternate-background-color: #F6F5F2; color: #1A1A2E; gridline-color: #EFF0EC; border: 1px solid #DDD9D2; }
+                QHeaderView::section { background-color: #F8F7F5; color: #5F5B56; border: 1px solid #E0DDD8; font-size: 12px; font-weight: 600; }
                 QTextEdit { background-color: #FFFFFF; color: #1A1A2E; border: 1px solid #E0DDD8; font-size: 13px; }
                 QListWidget#VarBank { background-color: #F0F7F2; border: 1px solid #B7D9C5; border-radius: 4px; }
                 QListWidget#VarBank::item { border-left: 2px solid #334155; margin: 2px 4px; background-color: #FFFFFF; color: #1B5E3B; }
@@ -5992,12 +6005,14 @@ class PsyStat(QMainWindow):
                 QListWidget#DropTarget { border: 1px dashed #334155; }
                 QWidget#BankPanel { background-color: #F0F7F2; border-right: 1px solid #B7D9C5; }
                 QLabel#BankTitle { font-size: 13px; font-weight: 600; color: #334155; background: transparent; border: none; }
-                QLabel#DropHint { font-size: 11px; font-style: italic; color: #ABAAA6; background: transparent; border: none; }
+                QLabel#DropHint { font-size: 11px; font-style: italic; color: #6B6660; background: transparent; border: none; }
                 QCheckBox { font-size: 13px; color: #4A4642; }
                 QCheckBox::indicator:checked { background-color: #334155; border: 1px solid #334155; border-radius: 3px; }
                 QRadioButton { font-size: 13px; color: #4A4642; padding: 3px 4px; }
                 QRadioButton:checked { color: #1B5E3B; font-weight: 600; }
-                QRadioButton::indicator:checked { background-color: #334155; border: 1px solid #334155; }
+                QRadioButton::indicator { border: 1px solid #7A7570; border-radius: 8px; background-color: #FFFFFF; width: 14px; height: 14px; }
+                QCheckBox::indicator { border: 1px solid #7A7570; border-radius: 3px; background-color: #FFFFFF; width: 14px; height: 14px; }
+                QRadioButton::indicator:checked { background-color: #FFFFFF; border: 4px solid #334155; border-radius: 8px; width: 8px; height: 8px; }
                 QScrollArea { border: none; background: transparent; }
                 QSplitter::handle { background-color: #E0DDD8; width: 1px; }
                 QScrollBar:vertical { background: #F8F7F5; width: 8px; border-radius: 4px; }
@@ -6008,6 +6023,15 @@ class PsyStat(QMainWindow):
                 QScrollBar::handle:horizontal { background: #C5C2BE; border-radius: 4px; min-width: 30px; }
                 QScrollBar::handle:horizontal:hover { background: #ABAAA6; }
                 QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }
+                QLabel, QCheckBox, QRadioButton { background: transparent; }
+                QTextEdit[readOnly="true"] { background-color: #FFFFFF; color: #1A1A2E; }
+                QPushButton:focus { border: 2px solid #2563EB; padding: 7px 12px; }
+                QPushButton#NavTopButton { background-color: transparent; border: 2px solid transparent; border-radius: 6px; padding: 0; }
+                QPushButton#NavTopButton:hover { background-color: #EFF0EC; }
+                QPushButton#NavTopButton:checked { background-color: #EEF2F7; border-bottom: 3px solid #334155; }
+                QPushButton#NavTopButton:focus { border: 2px solid #2563EB; }
+                QListWidget:focus, QTableWidget:focus, QComboBox:focus { border: 2px solid #2563EB; }
+                QCheckBox:focus, QRadioButton:focus { border: 1px solid #2563EB; border-radius: 3px; }
             """)
 
     def get_apa_css(self):
@@ -6146,16 +6170,11 @@ class PsyStat(QMainWindow):
         </style>
         """
         else:
-            # ── Exploratory Mode — Sage light theme ───────────────────────────
-            bg       = "#1A1A2E" if self.is_dark_mode else "#FFFFFF"
-            text     = "#EFF3F8" if self.is_dark_mode else "#1A1A2E"
-            border   = "#334155" if self.is_dark_mode else "#E0DDD8"
-            th_bg    = "#1B3A28" if self.is_dark_mode else "#F8F7F5"
-            accent   = "#6FCF97" if self.is_dark_mode else "#334155"
-            t_sec    = "#A7F3C5" if self.is_dark_mode else "#7A7570"
-            pre_bg   = "#111827" if self.is_dark_mode else "#F8F7F5"
-            pre_text = "#A7F3C5" if self.is_dark_mode else "#4A4642"
-            pre_brd  = "#334155" if self.is_dark_mode else "#E0DDD8"
+            # ── Exploratory Mode ──────────────────────────────────────────────
+            # Results are a white page in the dark theme too: the highlight boxes inside them have light backgrounds,
+            # and a result must stay readable when the theme is switched after it was made.
+            bg, text, border, th_bg = "#FFFFFF", "#1A1A2E", "#E0DDD8", "#F8F7F5"
+            t_sec, pre_bg, pre_text, pre_brd = "#6B6660", "#F8F7F5", "#4A4642", "#E0DDD8"
             return (
                 "<style>"
                 "body { font-family: 'Segoe UI', -apple-system, 'Helvetica Neue', system-ui, Arial, sans-serif;"
@@ -6174,7 +6193,7 @@ class PsyStat(QMainWindow):
                 " border-bottom: 1px solid " + border + ";"
                 " padding: 6px 11px; text-align: center;"
                 " font-weight: 600; background: transparent;"
-                " color: " + t_sec + "; white-space: nowrap; }"
+                " color: " + t_sec + "; }"
                 "table.apa td { padding: 5px 11px; text-align: center; }"
                 "table.apa td:first-child, table.apa th:first-child { text-align: left; }"
                 "table.apa tr:last-child td { border-bottom: 1.5px solid " + text + "; }"
@@ -6195,6 +6214,54 @@ class PsyStat(QMainWindow):
                 "details summary { cursor: pointer; color: " + t_sec + "; font-size: 12px; }"
                 "</style>"
             )
+
+    def _name_controls(self):
+        """Give every input the text of its visible label as accessible name, for screen readers."""
+        inputs = (QComboBox, QAbstractSpinBox, QLineEdit, QAbstractItemView, QTextEdit, QSlider)
+
+        def plain(text):
+            return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text)).strip(" :")
+
+        def name(widget, text):
+            if isinstance(widget, inputs) and not widget.accessibleName() and text:
+                widget.setAccessibleName(plain(text))
+
+        for form in self.findChildren(QFormLayout):
+            for row in range(form.rowCount()):
+                label = form.itemAt(row, QFormLayout.ItemRole.LabelRole)
+                field = form.itemAt(row, QFormLayout.ItemRole.FieldRole)
+                if label and field and isinstance(label.widget(), QLabel):
+                    if field.widget() is not None:       # an empty QComboBox is falsy
+                        name(field.widget(), label.widget().text())
+                    elif field.layout():
+                        for k in range(field.layout().count()):
+                            name(field.layout().itemAt(k).widget(), label.widget().text())
+        for box in self.findChildren(QBoxLayout):
+            text = ""
+            for k in range(box.count()):
+                w = box.itemAt(k).widget()
+                if isinstance(w, QLabel) and w.objectName() != "InfoLabel":
+                    text = w.text()
+                else:
+                    name(w, text)
+        for edit in self.findChildren(QLineEdit):
+            name(edit, edit.placeholderText())
+        self.data_table.setAccessibleName("Dataset")
+        self.var_table.setAccessibleName("Variable information")
+
+    def run_current_module(self):
+        """Ctrl+Enter: press the Run button nearest to the keyboard focus, or the first one of the module."""
+        page = self.tabs.currentWidget()
+        buttons = [b for b in page.findChildren(QPushButton)
+                   if b.text().startswith("▶") and b.isVisible() and b.isEnabled()]
+        box = QApplication.focusWidget()
+        while box is not None and box is not page:
+            near = [b for b in buttons if box.isAncestorOf(b) or b is box]
+            if near:
+                return near[0].click()
+            box = box.parentWidget()
+        if buttons:
+            buttons[0].click()
 
     def display_tab(self, index):
         self.tabs.setCurrentIndex(index)
@@ -6750,6 +6817,7 @@ class PsyStat(QMainWindow):
         # Make this box a native drag-and-drop target (JASP-style), in addition to
         # the existing Pop-up Select / Clear buttons which remain fully functional.
         self.enable_drag_drop_target(list_widget, single=single)
+        list_widget.setAccessibleName(re.sub(r"<[^>]+>", " ", label_text).strip(" :"))
 
     # ==========================================
     # DATA STATE MANAGEMENT
@@ -6889,6 +6957,8 @@ class PsyStat(QMainWindow):
         bar_row = QHBoxLayout()
         bar_row.setContentsMargins(0, 0, 0, 0)
         bar_row.setSpacing(0)
+
+        canvas.setAccessibleName(_chart_name(canvas.figure))
 
         toolbar = NavigationToolbar(canvas, wrapper)
         toolbar.setIconSize(QSize(18, 18))
@@ -7285,6 +7355,7 @@ class PsyStat(QMainWindow):
             """Returns (header_btn, body_frame) for the accordion section."""
             # Header button — full-width, left-aligned, arrow indicator
             hdr = QToolButton()
+            title = title.replace("&", "&&")
             hdr.setText(("▼  " if start_open else "▶  ") + title)
             hdr.setCheckable(True)
             hdr.setChecked(start_open)
@@ -7342,7 +7413,7 @@ class PsyStat(QMainWindow):
         cgl.addLayout(btn_grid)
         cgl_outer.addWidget(cg)
 
-        dup_g = QGroupBox("Duplicate & Convert Variable")
+        dup_g = QGroupBox("Duplicate && Convert Variable")
         dup_g.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         dup_l = QFormLayout(dup_g)
         dup_l.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
@@ -7355,7 +7426,7 @@ class PsyStat(QMainWindow):
         dup_l.addRow(btn_dup)
         cgl_outer.addWidget(dup_g)
 
-        ig = QGroupBox("Interaction & Dummy Variables")
+        ig = QGroupBox("Interaction && Dummy Variables")
         ig.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         igl = QVBoxLayout(ig); igl.setSpacing(5)
         lbl_inter = QLabel("<b>Interaction (Var1 × Var2)</b>")
@@ -7365,7 +7436,7 @@ class PsyStat(QMainWindow):
         self.inter_var1 = QComboBox(); self.inter_var2 = QComboBox()
         ih.addWidget(self.inter_var1); ih.addWidget(QLabel("×")); ih.addWidget(self.inter_var2)
         igl.addLayout(ih)
-        btn_inter = QPushButton("Multiply & Create"); btn_inter.clicked.connect(self.create_interaction)
+        btn_inter = QPushButton("Multiply && Create"); btn_inter.clicked.connect(self.create_interaction)
         igl.addWidget(btn_inter)
         lbl_dum = QLabel("<b>Create Dummy Variable</b>")
         lbl_dum.setWordWrap(True); lbl_dum.setMinimumWidth(10)
@@ -7511,7 +7582,7 @@ class PsyStat(QMainWindow):
 
         # ── Spreadsheet toolbar row 1: title + primary actions ────────────────
         top = QHBoxLayout(); top.setSpacing(6)
-        top.addWidget(QLabel("<h2 style='color:#334155; margin:0;'>Dataset View</h2>"))
+        top.addWidget(QLabel("<h2 style='margin:0;'>Dataset View</h2>"))
         top.addStretch()
 
         btn_new_sheet = QPushButton("🆕 New Sheet")
@@ -7602,6 +7673,11 @@ class PsyStat(QMainWindow):
         self.data_table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.data_table.customContextMenuRequested.connect(self.show_data_table_context_menu)
         self.data_table.cellChanged.connect(self.update_dataframe_cell)
+        for _keys, _slot in ((QKeySequence.StandardKey.Copy, self.copy_selection_to_clipboard),
+                             (QKeySequence.StandardKey.Paste, self.paste_from_clipboard),
+                             (QKeySequence(Qt.Key.Key_Delete), self._ctx_clear_cells)):
+            QShortcut(QKeySequence(_keys), self.data_table, activated=_slot,
+                      context=Qt.ShortcutContext.WidgetShortcut)     # not while a cell is being edited
         # Double-click header to rename column
         self.data_table.horizontalHeader().sectionDoubleClicked.connect(self.rename_column_by_index)
         self.data_tabs.addTab(self.data_table, "📊 Dataset")
@@ -7998,8 +8074,7 @@ class PsyStat(QMainWindow):
                 row_vals.append(item.text() if item else "")
             lines.append("\t".join(row_vals))
         QApplication.clipboard().setText("\n".join(lines))
-        QMessageBox.information(self, "Copied",
-            f"{len(rows)} row(s) × {len(cols)} column(s) copied to clipboard.")
+        self.statusBar().showMessage(f"{len(rows)} row(s) × {len(cols)} column(s) copied to clipboard.", 4000)
 
     def rename_selected_column(self):
         """Rename the column that is currently selected (any cell in it)."""
@@ -8589,6 +8664,7 @@ class PsyStat(QMainWindow):
             scale_combo.currentTextChanged.connect(lambda text, c=col: self.update_scale(c, text))
             # FIX: explicit light-mode style so text is always visible
             scale_combo.setStyleSheet("QComboBox { background-color: #FFFFFF; color: #111827; "" font-size: 12px; border: 1px solid #D1D5DB; border-radius: 4px; "" padding: 2px 6px; min-height: 28px; } ""QComboBox:hover { border: 1.5px solid #334155; } ""QComboBox::drop-down { border: none; width: 20px; } ""QComboBox QAbstractItemView { background: #FFFFFF; color: #111827; "" selection-background-color: #EFF3F8; selection-color: #1B5E3B; font-size: 12px; }")
+            scale_combo.setAccessibleName(f"Measurement scale of {col}")
             self.var_table.setCellWidget(i, 3, scale_combo)
             
             # Interactive Type Casting Box
@@ -8601,6 +8677,7 @@ class PsyStat(QMainWindow):
             else: type_combo.setCurrentText("String/Text")
             type_combo.currentTextChanged.connect(lambda text, c=col: self.cast_data_type(c, text))
             type_combo.setStyleSheet("QComboBox { background-color: #FFFFFF; color: #111827; "" font-size: 12px; border: 1px solid #D1D5DB; border-radius: 4px; "" padding: 2px 6px; min-height: 28px; } ""QComboBox:hover { border: 1.5px solid #334155; } ""QComboBox::drop-down { border: none; width: 20px; } ""QComboBox QAbstractItemView { background: #FFFFFF; color: #111827; "" selection-background-color: #EFF3F8; selection-color: #1B5E3B; font-size: 12px; }")
+            type_combo.setAccessibleName(f"Data type of {col}")
             self.var_table.setCellWidget(i, 4, type_combo)
             
             m_item = QTableWidgetItem(str(missing_counts[col]))  # use pre-computed value
@@ -8649,6 +8726,7 @@ class PsyStat(QMainWindow):
             scale_combo.currentTextChanged.connect(lambda text, c=col: self.update_scale(c, text))
             # FIX: explicit light-mode style so text is always visible
             scale_combo.setStyleSheet("QComboBox { background-color: #FFFFFF; color: #111827; "" font-size: 12px; border: 1px solid #D1D5DB; border-radius: 4px; "" padding: 2px 6px; min-height: 28px; } ""QComboBox:hover { border: 1.5px solid #334155; } ""QComboBox::drop-down { border: none; width: 20px; } ""QComboBox QAbstractItemView { background: #FFFFFF; color: #111827; "" selection-background-color: #EFF3F8; selection-color: #1B5E3B; font-size: 12px; }")
+            scale_combo.setAccessibleName(f"Measurement scale of {col}")
             self.var_table.setCellWidget(i, 3, scale_combo)
 
             type_combo = QComboBox()
@@ -8660,6 +8738,7 @@ class PsyStat(QMainWindow):
             else:                               type_combo.setCurrentText("String/Text")
             type_combo.currentTextChanged.connect(lambda text, c=col: self.cast_data_type(c, text))
             type_combo.setStyleSheet("QComboBox { background-color: #FFFFFF; color: #111827; "" font-size: 12px; border: 1px solid #D1D5DB; border-radius: 4px; "" padding: 2px 6px; min-height: 28px; } ""QComboBox:hover { border: 1.5px solid #334155; } ""QComboBox::drop-down { border: none; width: 20px; } ""QComboBox QAbstractItemView { background: #FFFFFF; color: #111827; "" selection-background-color: #EFF3F8; selection-color: #1B5E3B; font-size: 12px; }")
+            type_combo.setAccessibleName(f"Data type of {col}")
             self.var_table.setCellWidget(i, 4, type_combo)
 
             m_item = QTableWidgetItem(str(missing_counts[col]))
@@ -9122,7 +9201,7 @@ class PsyStat(QMainWindow):
         form.addRow("Moderator (Z) Variable:", self.viz_m)
         cl.addWidget(dg)
         
-        ag = QGroupBox("Aesthetics & Design")
+        ag = QGroupBox("Aesthetics && Design")
         ag.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         aform = QFormLayout(ag)
         aform.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows) # Corrected Fluid Layout Fix
@@ -10380,7 +10459,7 @@ class PsyStat(QMainWindow):
         form.addRow(QLabel("Dependent Variable:"), self.t_dv)
         self.t_iv_label = QLabel("Grouping Variable:")
         form.addRow(self.t_iv_label, self.t_iv)
-        form.addRow(QLabel("Test Value (One Sample):"), self.t_mu)
+        form.addRow(QLabel("Test Value:"), self.t_mu)
 
         def _sync_design():
             one = self.r_one.isChecked()
@@ -14240,7 +14319,7 @@ class PsyStat(QMainWindow):
         cl.addWidget(self.cfa_syntax)
 
         # Missing-data estimator selector (Fix 6)
-        _md_grp = QGroupBox("Estimator, Data Metric & Missing Data")
+        _md_grp = QGroupBox("Estimator, Data Metric && Missing Data")
         _md_grp.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         _md_lay = QFormLayout(_md_grp)
         _md_lay.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
@@ -14608,7 +14687,7 @@ class PsyStat(QMainWindow):
         self.sem_syntax = QTextEdit(); self.sem_syntax.setFont(_mono_font(14)); cl.addWidget(self.sem_syntax)
         
         # Missing-data estimator selector (Fix 7)
-        _sem_md_grp = QGroupBox("Missing Data & Estimator")
+        _sem_md_grp = QGroupBox("Missing Data && Estimator")
         _sem_md_grp.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         _sem_md_lay = QFormLayout(_sem_md_grp)
         _sem_md_lay.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
@@ -15202,6 +15281,8 @@ class PsyStat(QMainWindow):
         bar = QHBoxLayout()
         bar.setContentsMargins(0, 0, 0, 0)
         bar.setSpacing(4)
+        canvas.setAccessibleName(_chart_name(canvas.figure))
+
         toolbar = NavigationToolbar(canvas, wrapper)
         toolbar.setIconSize(QSize(18, 18))
         toolbar.setMaximumHeight(32)
