@@ -7,11 +7,14 @@ printed precision: |difference| ≤ max(0.0011, 0.15 %). Monte-Carlo quantities 
 | Module | R reference | Datasets |
 |---|---|---|
 | CFA / SEM / growth (ML, MLR, FIML) | lavaan 0.6 (`cfa`, `sem`, `growth`) | HolzingerSwineford1939, PoliticalDemocracy, Demo.growth |
+| Ordinal CFA (WLSMV) and measurement invariance (ML, MLR) | lavaan 0.6 (`cfa` with `ordered`, `group`, `group.equal`; `lavTestLRT`) | HolzingerSwineford1939, bfi |
 | EFA (7 extractions × 9 rotations) | psych::fa, GPArotation | bfi |
 | Latent profile analysis (k = 2–4, six covariance structures) | mclust | banknote, iris |
 | Network (EBICglasso) | qgraph | bfi |
 | t tests, Mann–Whitney, Wilcoxon, ANOVA, Welch, Tukey, Kruskal | stats, car, emmeans | ToothGrowth, sleep, PlantGrowth, mtcars |
 | Repeated measures, mixed models | afex, lme4 | sleepstudy |
+| Mixed models (REML, ML; coefficients, Satterthwaite df, Type III *F*, R², ICC) | lme4, lmerTest, performance | sleepstudy, simulated wide data |
+| Multiple imputation (pooling with Rubin's rules, joint tests, *R*²) | mice (`pool`, `D1`, `pool.r.squared`) | nhanes, boys |
 | Regression, logistic, multinomial, ordinal | stats, nnet, MASS | mtcars, birthwt, housing |
 | Ridge / lasso | glmnet | mtcars |
 | Bayes factors (t, ANOVA, regression, correlation) | BayesFactor | sleep, PlantGrowth, mtcars |
@@ -48,6 +51,7 @@ on rendered images but are not machine-checked.
 
 ## Not covered
 
-Data-management functions and plots were not numerically validated. Ordinal/WLSMV estimation and multigroup SEM are not
-implemented. Windows and macOS builds are exercised by GitHub Actions (tests plus a frozen-app self-test); the validation above
+`tests/test_new_models.py` compares ordinal CFA, measurement invariance, mixed models and the pooling of imputed data with
+stored R results. The imputed values themselves are random draws, so they cannot equal those of `mice`; the pooled results
+were compared instead. The robust CFI, TLI and RMSEA of newer `lavaan` versions for WLSMV are not implemented. Windows and macOS builds are exercised by GitHub Actions (tests plus a frozen-app self-test); the validation above
 was run on Linux.

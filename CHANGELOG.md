@@ -8,6 +8,11 @@ All notable changes to PsyStat are documented here. The format follows
 Items marked ⚠ can change a number, a sign or a dataset compared with 2.0.0.
 
 ### Added
+* **Mixed Models** module: random intercepts and slopes for longitudinal and nested data, from long or wide data, with
+  Satterthwaite degrees of freedom, Type III tests, *R*² and ICC.
+* **Multiple Imputation** module: chained equations, pooled linear and logistic regression, and export of the imputed data.
+* **CFA for ordinal items** (WLSMV): thresholds, polychoric correlations and scaled fit indices.
+* **Measurement invariance** in CFA: configural, metric, scalar and strict models across groups, with factor means.
 * **Project files** (`.psystat`): data, labels, scales, results and model syntax in one file, and a question before
   unsaved work is closed.
 * **Export of whole modules or all results** to Word (`.docx` with real, editable APA-style tables) or HTML, charts included.
@@ -20,6 +25,9 @@ Items marked ⚠ can change a number, a sign or a dataset compared with 2.0.0.
 * **Dunn's test** after Kruskal-Wallis, with Holm-adjusted *p*-values. The 2.0.0 manual described it, but it was missing.
 
 ### Changed
+* **One page per run:** the tables and charts of an analysis are sections of one page instead of separate tabs. *p*-values
+  of correlations stand in the matrix.
+* Clearer module icons. The first nine modules keep their shortcuts.
 * ⚠ Confidence intervals for **Spearman** correlations use the standard error of Bonett and Wright (2000) and are slightly
   wider.
 * Latent profile analysis is faster, with identical results.

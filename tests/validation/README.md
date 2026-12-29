@@ -4,13 +4,14 @@ Runs PsyStat's own analysis modules headless (Qt offscreen) on real datasets and
 
 ## Requirements
 * Python: PyQt6, numpy, pandas, scipy, statsmodels, semopy, pingouin, scikit-learn, matplotlib
-* R >= 4.3 with: lavaan, psych, GPArotation, mclust, qgraph, BayesFactor, glmnet, forecast, car, emmeans, afex, lme4, MASS, nnet, pwr, e1071, nortest, jsonlite
+* R >= 4.3 with: lavaan, psych, GPArotation, mclust, qgraph, BayesFactor, glmnet, forecast, car, emmeans, afex, lme4, lmerTest, performance, mice, MASS, nnet, pwr, e1071, nortest, jsonlite
 
 ## Run
 ```
 cd real
 export PSY=/path/to/psystat.py          # file under test
-Rscript ref_b1.R; Rscript ref_b1b.R; Rscript ref_b2.R; Rscript ref_b2h.R; Rscript ref_b3.R; Rscript ref_sem.R   # regenerate R references
+Rscript ref_b1.R; Rscript ref_b1b.R; Rscript ref_b2.R; Rscript ref_b2h.R; Rscript ref_b3.R; Rscript ref_sem.R
+Rscript ref_cfa_ordinal_groups.R; Rscript ref_mixed_mi.R; Rscript ref_mixed_factor.R   # regenerate R references
 python3 b1.py; python3 b1_all.py; python3 b2_all.py; python3 b2f.py; python3 b2g_cmp.py; python3 b2h.py
 python3 b3_cfa.py; python3 b3_efa.py; python3 b3_growth.py; python3 b3_sem.py
 ```
@@ -19,4 +20,4 @@ Tolerance: the app prints 3 decimals, so statistics must agree to max(0.0011, 0.
 
 `lpa_part.py` + `lpa_cmp.R`: the latent-profile EM engine and the script that starts R's `mclust::me()` from identical partitions.
 Datasets: base R (airquality, mtcars, ToothGrowth, PlantGrowth, sleep, WWWusage, Nile, USArrests, iris), MASS (Boston, birthwt, housing), lme4 (sleepstudy),
-psych (bfi), lavaan (HolzingerSwineford1939, Demo.growth, PoliticalDemocracy), mclust (banknote).
+psych (bfi), lavaan (HolzingerSwineford1939, Demo.growth, PoliticalDemocracy), mclust (banknote), mice (nhanes, boys). `ref_cfa_ordinal_groups.R`, `ref_mixed_mi.R` and `ref_mixed_factor.R` are the references of `tests/test_new_models.py`.
