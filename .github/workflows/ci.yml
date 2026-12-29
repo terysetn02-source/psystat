@@ -41,7 +41,7 @@ jobs:
           pip install -r requirements-lock.txt pytest
 
       - name: Syntax check
-        run: python -m py_compile psystat.py psystat_io.py psystat_report.py resources.py
+        run: python -m compileall -q psystat.py resources.py psystat_lib
 
       - name: Self-test (all libraries, bundled documents, main window)
         run: python psystat.py --selftest

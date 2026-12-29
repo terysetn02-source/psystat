@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 from scipy import stats
 
-import psystat_ranks as pr
+from psystat_lib.engines import ranks as pr
 
 REAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "validation", "real")
 

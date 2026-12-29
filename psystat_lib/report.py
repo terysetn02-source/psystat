@@ -1,5 +1,5 @@
 """
-psystat_report.py - write analysis results to HTML and Word (.docx).
+Write analysis results to HTML and Word (.docx).
 
 Results are (title, html) pairs in which charts are embedded as data: images. Qt's own text engine reads the HTML, so an
 exported file contains exactly what the results panel shows, and Word receives real, editable tables.

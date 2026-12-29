@@ -8,6 +8,8 @@ import pytest
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from PyQt6.QtWidgets import QComboBox, QListWidget
 
+from psystat_lib.engines import network
+
 
 def setv(w, v):
     if isinstance(w, QComboBox):
@@ -291,7 +293,7 @@ def test_network_edges_and_centrality_values(ps, window, examples, midx, method)
     setv(window.sna_vars, items); setv(window.sna_method, method)
     f = run(window, window.sna_tabs, "run_sna")
     X = s[items].dropna().values
-    W, _ = ps._sna_estimate(X, midx, window.sna_corr_type.currentIndex(), window.sna_gamma.value(), window.sna_alpha.value(), window.sna_adjust.currentIndex())
+    W, _ = network._sna_estimate(X, midx, window.sna_corr_type.currentIndex(), window.sna_gamma.value(), window.sna_alpha.value(), window.sna_adjust.currentIndex())
     iu = np.triu_indices(len(items), 1)
     wts = W[iu]
     net = [fg for k, fg in f.items() if k.startswith("Network")][0].axes[0]
@@ -310,7 +312,7 @@ def test_network_edges_and_centrality_values(ps, window, examples, midx, method)
     assert len(cols) == (2 if 0 < n_neg < expected else 1)
     cent = f["Centrality Charts"]
     Wt = np.where(np.abs(W) > max(thr, 0) + 1e-12, W, 0.0)                    # edges below the display threshold are dropped from the graph (as qgraph)
-    ref = ps._sna_centrality_arrays(Wt)
+    ref = network._sna_centrality_arrays(Wt)
     for ax, key in zip(cent.axes, ("Strength", "Betweenness", "Closeness")):
         got = {t.get_text(): p.get_width() for t, p in zip(ax.get_yticklabels(), ax.patches)}
         for i, name in enumerate(items):

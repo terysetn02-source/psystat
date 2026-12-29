@@ -11,7 +11,7 @@ Output:  dist/PsyStat/          (Windows: folder with PsyStat.exe)
 Verify a build with:  <built executable> --selftest selftest.log      (exit code 0 = all checks passed)
 
 PsyStat imports most of its scientific libraries lazily, on first use, which PyInstaller cannot detect by itself.
-Every such package is therefore listed in HIDDEN below. When you add a lazily imported package to psystat.py,
+Every such package is therefore listed in HIDDEN below. When you add a lazily imported package to psystat_lib,
 add it here too, and run the self-test.
 """
 import os
@@ -26,7 +26,7 @@ IS_WIN = sys.platform.startswith("win")
 
 
 def _version():
-    with open(os.path.join(ROOT, "psystat.py"), encoding="utf-8") as fh:
+    with open(os.path.join(ROOT, "psystat_lib", "__init__.py"), encoding="utf-8") as fh:
         return re.search(r'APP_VERSION\s*=\s*"([^"]+)"', fh.read()).group(1)
 
 

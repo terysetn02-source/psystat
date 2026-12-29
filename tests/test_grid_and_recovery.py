@@ -4,7 +4,7 @@ import os
 import numpy as np
 import pandas as pd
 import pytest
-from PyQt6.QtCore import QLockFile, Qt
+from PyQt6.QtCore import Qt
 
 
 def test_grid_shows_every_row_of_a_large_file(load):

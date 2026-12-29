@@ -3,30 +3,32 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from psystat_lib.engines import bayes, network, sem
+
 
 def test_bayes_correlation_matches_pingouin(ps):
     pg = pytest.importorskip("pingouin")
     for r, n, kappa in [(0.3, 50, 1.0), (0.1, 100, 1.0), (-0.45, 30, 1.0), (0.3, 50, 0.5)]:
-        mine = ps._bayes_corr(r, n, kappa)["bf10"]
+        mine = bayes._bayes_corr(r, n, kappa)["bf10"]
         assert mine == pytest.approx(pg.bayesfactor_pearson(r, n, kappa=kappa), rel=1e-4)
 
 
 def test_bayes_ttest_matches_pingouin(ps):
     pg = pytest.importorskip("pingouin")
     for t, n1, n2, r in [(2.5, 30, 30, 0.707), (0.4, 25, 40, 0.707), (2.5, 30, 30, 1.0)]:
-        mine = ps._bayes_t(t, n1 * n2 / (n1 + n2), n1 + n2 - 2, r)["bf10"]
+        mine = bayes._bayes_t(t, n1 * n2 / (n1 + n2), n1 + n2 - 2, r)["bf10"]
         assert mine == pytest.approx(pg.bayesfactor_ttest(t, n1, n2, r=r), rel=1e-4)
 
 
 def test_bayes_prior_changes_result(ps):
-    assert ps._bayes_t(2.0, 15, 58, 0.707)["bf10"] != pytest.approx(ps._bayes_t(2.0, 15, 58, 1.0)["bf10"], rel=1e-3)
+    assert bayes._bayes_t(2.0, 15, 58, 0.707)["bf10"] != pytest.approx(bayes._bayes_t(2.0, 15, 58, 1.0)["bf10"], rel=1e-3)
 
 
 def test_p_adjustment_matches_statsmodels(ps):
     mt = pytest.importorskip("statsmodels.stats.multitest")
     p = np.random.default_rng(0).uniform(0, 0.2, 40) ** 1.5
     for how, name in ((0, "bonferroni"), (1, "holm"), (2, "fdr_bh")):
-        assert np.allclose(ps._sna_adjust_p(p, how), mt.multipletests(p, method=name)[1])
+        assert np.allclose(network._sna_adjust_p(p, how), mt.multipletests(p, method=name)[1])
 
 
 def test_ebicglasso_recovers_chain(ps):
@@ -36,7 +38,7 @@ def test_ebicglasso_recovers_chain(ps):
     for i in range(p - 1):
         K[i, i + 1] = K[i + 1, i] = -0.3
     X = rng.multivariate_normal(np.zeros(p), np.linalg.inv(K), size=600)
-    W, info = ps._sna_estimate(X, 0, 0)
+    W, info = network._sna_estimate(X, 0, 0)
     iu = np.triu_indices(p, 1)
     true_edge = np.abs(np.subtract.outer(np.arange(p), np.arange(p)))[iu] == 1
     assert (W[iu][true_edge] != 0).all()                       # all true edges found
@@ -48,7 +50,7 @@ def test_singular_correlation_is_detected(ps):
     X = rng.normal(size=(100, 4))
     X = np.column_stack([X, X.sum(axis=1)])                     # a "total score" with its items
     with pytest.raises(np.linalg.LinAlgError):
-        ps._sna_estimate(X, 1, 0)
+        network._sna_estimate(X, 1, 0)
 
 
 def test_cfa_helpers_agree_with_semopy(ps):
@@ -64,11 +66,11 @@ def test_cfa_helpers_agree_with_semopy(ps):
     ins = m.inspect()
     obs = list(m.vars["observed"])
     st = semopy.calc_stats(m)
-    res = ps._sem_run(ins, obs, df[obs].values, estimator="MLR", fiml=False)
+    res = sem._sem_run(ins, obs, df[obs].values, estimator="MLR", fiml=False)
     assert abs(res["fit"]["chisq"] - float(st["chi2"].values[0])) < 1e-3 * max(1.0, float(st["chi2"].values[0]))   # same ML minimum as semopy
     assert 0.5 < res["fit"]["scaling_factor"] < 1.5 and res["fit"]["cfi_robust"] <= 1.0
     assert np.isfinite(res["se"]).any()
-    sa, _ = ps._cfa_standardize(ins, obs, set(m.vars["latent"]))
+    sa, _ = sem._cfa_standardize(ins, obs, set(m.vars["latent"]))
     assert np.nanmax(sa["Est. Std"].values) <= 1.0 + 1e-9
 
 

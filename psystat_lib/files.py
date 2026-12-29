@@ -1,5 +1,5 @@
 """
-psystat_io.py - data and file functions of PsyStat that do not need the user interface.
+Data and file functions of PsyStat that do not need the user interface.
 
     parse_number(text)                      -> int / float / None for one typed or pasted cell
     parse_clipboard(text)                   -> rows of cells copied from Excel / Google Sheets

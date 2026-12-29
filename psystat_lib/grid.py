@@ -3,7 +3,7 @@ size of the file."""
 from PyQt6.QtCore import QAbstractTableModel, QItemSelection, QItemSelectionModel, QModelIndex, Qt, pyqtSignal
 from PyQt6.QtWidgets import QTableView
 
-from psystat_io import is_missing
+from psystat_lib.files import is_missing
 
 
 class _FrameModel(QAbstractTableModel):

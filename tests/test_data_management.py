@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import psystat_io as pio
+from psystat_lib import files as pio
 
 
 @pytest.fixture()

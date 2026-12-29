@@ -4,8 +4,9 @@ import zipfile
 import numpy as np
 import pandas as pd
 import pytest
+from PyQt6.QtWidgets import QFileDialog
 
-import psystat_io as pio
+from psystat_lib import files as pio
 
 
 @pytest.fixture()
@@ -13,7 +14,7 @@ def choose(ps, monkeypatch):
     """choose(path, filter): the file the next open / save dialogs return."""
     def _choose(path, chosen=""):
         for name in ("getOpenFileName", "getSaveFileName"):
-            monkeypatch.setattr(ps.QFileDialog, name, staticmethod(lambda *a, **k: (str(path), chosen)))
+            monkeypatch.setattr(QFileDialog, name, staticmethod(lambda *a, **k: (str(path), chosen)))
         return str(path)
     return _choose
 

@@ -2,7 +2,7 @@ import os, sys, json, re, warnings
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'; warnings.filterwarnings("ignore")
 import pandas as pd, numpy as np, importlib.util
 PSY = os.environ.get("PSY","/home/claude/work/psystat_new.py")
-sys.path.append(os.path.dirname(os.path.abspath(PSY)))   # psystat_io and psystat_report sit next to psystat.py
+sys.path.append(os.path.dirname(os.path.abspath(PSY)))   # psystat_lib sits next to psystat.py
 spec = importlib.util.spec_from_file_location("psy", PSY); psy = importlib.util.module_from_spec(spec); spec.loader.exec_module(psy)
 from PyQt6.QtWidgets import QApplication, QTextEdit, QMessageBox
 app = QApplication([])
