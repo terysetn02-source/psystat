@@ -16,6 +16,8 @@ import pandas as pd
 import numpy as np
 import scipy.stats as stats
 
+import psystat_io as pio
+
 APP_VERSION = "2.0.0"
 
 
@@ -4087,7 +4089,7 @@ class PsyStat(QMainWindow):
         self.df = None
         self.history = []
         self.redo_stack = []
-        self.MAX_UNDO_HISTORY = 10  # cap full-DataFrame snapshots to bound memory use
+        self.MAX_UNDO_HISTORY = 50  # single-cell edits are undoable too; cap full-DataFrame snapshots to bound memory use
         self.decimals = 3
         self.is_dark_mode = False
         self.is_apa_mode  = False   # Dual-mode: False = exploratory, True = APA publication
@@ -6729,61 +6731,62 @@ class PsyStat(QMainWindow):
     # ==========================================
     # DATA STATE MANAGEMENT
     # ==========================================
+    def _snapshot(self):
+        """The dataset together with its labels and scales, so that undo restores both."""
+        return (self.df.copy(), dict(self.var_labels), dict(self.var_value_labels), dict(self.var_scales))
+
+    def _restore_snapshot(self, snap):
+        self.df, labels, value_labels, scales = snap
+        self.var_labels, self.var_value_labels, self.var_scales = dict(labels), dict(value_labels), dict(scales)
+
     def save_state(self):
+        """Call BEFORE changing the data: makes the change undoable."""
         if self.df is not None:
-            self.history.append(self.df.copy())
-            # ── Dynamic memory-aware cap ──────────────────────────────────────
-            # Each undo entry is a full DataFrame copy. For large datasets
-            # (e.g. 500K rows × 100 cols) 10 copies can exhaust RAM quickly.
-            # Estimate the copy's footprint and shrink MAX_UNDO_HISTORY when
-            # total history memory would exceed 256 MB, warning the user once.
-            try:
-                _entry_mb = self.df.memory_usage(deep=True).sum() / (1024 * 1024)
-                _total_mb = _entry_mb * len(self.history)
-                if _total_mb > 256:
-                    # Evict oldest entries until we're under the budget
-                    while len(self.history) > 1 and _entry_mb * len(self.history) > 256:
-                        self.history.pop(0)
-                    if not getattr(self, '_undo_mem_warned', False):
-                        self._undo_mem_warned = True
-                        self.statusBar().showMessage(
-                            f"⚠ Undo history trimmed: dataset is large (~{_entry_mb:.0f} MB/copy). "
-                            "Only the most recent undo step(s) are kept to protect available memory.",
-                            8000
-                        )
-            except Exception:
-                pass
-            # Hard cap as a final safety net
-            if len(self.history) > self.MAX_UNDO_HISTORY:
-                self.history.pop(0)
-            self.redo_stack.clear()
-            self.undo_action.setEnabled(True)
-            self.redo_action.setEnabled(False)
-            self._sync_dm_undo_btns()
+            self._push_history(self._snapshot())
+
+    def _push_history(self, snap):
+        self.history.append(snap)
+        # Each entry is a full copy of the data: keep the total below about 256 MB.
+        entry_mb = snap[0].memory_usage(deep=True).sum() / (1024 * 1024)
+        while len(self.history) > 1 and entry_mb * len(self.history) > 256:
+            self.history.pop(0)
+            if not getattr(self, '_undo_mem_warned', False):
+                self._undo_mem_warned = True
+                self.statusBar().showMessage(
+                    f"⚠ Undo history trimmed: dataset is large (~{entry_mb:.0f} MB/copy). "
+                    "Only the most recent undo step(s) are kept to protect available memory.", 8000)
+        if len(self.history) > self.MAX_UNDO_HISTORY:
+            self.history.pop(0)
+        self.redo_stack.clear()
+        self._sync_history_controls()
+
+    def _rollback_state(self):
+        """Take back a save_state() whose operation failed or was cancelled. Unlike undo, this leaves no Redo step."""
+        if self.history:
+            self._restore_snapshot(self.history.pop())
+        self._sync_history_controls()
+
+    def _sync_history_controls(self):
+        self.undo_action.setEnabled(bool(self.history))
+        self.redo_action.setEnabled(bool(self.redo_stack))
+        self._sync_dm_undo_btns()
 
     def undo_data(self):
-        if self.history:
-            self.redo_stack.append(self.df.copy())
-            if len(self.redo_stack) > self.MAX_UNDO_HISTORY:
-                self.redo_stack.pop(0)
-            self.df = self.history.pop()
-            self.undo_action.setEnabled(len(self.history) > 0)
-            self.redo_action.setEnabled(True)
-            self.update_global_dropdowns()
-            if hasattr(self, 'populate_data_tables'): self.populate_data_tables()
-            self._sync_dm_undo_btns()
+        self._step_history(self.history, self.redo_stack)
 
     def redo_data(self):
-        if self.redo_stack:
-            self.history.append(self.df.copy())
-            if len(self.history) > self.MAX_UNDO_HISTORY:
-                self.history.pop(0)
-            self.df = self.redo_stack.pop()
-            self.undo_action.setEnabled(True)
-            self.redo_action.setEnabled(len(self.redo_stack) > 0)
-            self.update_global_dropdowns()
-            if hasattr(self, 'populate_data_tables'): self.populate_data_tables()
-            self._sync_dm_undo_btns()
+        self._step_history(self.redo_stack, self.history)
+
+    def _step_history(self, source, target):
+        if not source:
+            return
+        target.append(self._snapshot())
+        if len(target) > self.MAX_UNDO_HISTORY:
+            target.pop(0)
+        self._restore_snapshot(source.pop())
+        self.update_global_dropdowns()
+        self.populate_data_tables()
+        self._sync_history_controls()
 
     # ==========================================
     # HELPER: Split Screen Layout
@@ -7649,38 +7652,38 @@ class PsyStat(QMainWindow):
         self._ensure_df_exists()
         if len(self.df.columns) == 0:
             return QMessageBox.warning(self, "Warning", "Please add a variable (column) first.")
+        self._insert_blank_rows(len(self.df), 1)
+        self.data_table.scrollToBottom()
+
+    def _insert_blank_rows(self, position, n):
+        """Insert n empty rows before `position` and redraw the grid, so that grid rows and data rows stay aligned."""
         self.save_state()
-        new_row = pd.DataFrame({col: [np.nan] for col in self.df.columns})
-        self.df = pd.concat([self.df, new_row], ignore_index=True)
-        # FIX: also update visible data_table grid
-        new_idx = len(self.df) - 1
-        self.data_table.blockSignals(True)
-        self.data_table.setRowCount(new_idx + 1)
-        for _j in range(self.data_table.columnCount()):
-            self.data_table.setItem(new_idx, _j, QTableWidgetItem(""))
-        self.data_table.blockSignals(False)
-        self._refresh_var_table_only()
-        self._update_sheet_status()
+        # Same dtypes as the data, so that a text column stays a text column
+        blank = self.df.iloc[:0].reindex(range(n))
+        parts = [p for p in (self.df.iloc[:position], blank, self.df.iloc[position:]) if len(p)]
+        self.df = pd.concat(parts, ignore_index=True)
+        self.populate_data_tables()
 
     @staticmethod
     def _parse_cell_number(raw):
-        """int / float for a numeric string, else None. Accepts a decimal comma ('1,5') and scientific notation."""
-        s = raw.strip().replace(" ", "")
-        if "_" in s:
-            return None
-        if s.count(",") == 1 and "." not in s and len(s.split(",")[1]) != 3:
-            s = s.replace(",", ".")              # '1,5' -> 1.5   ('1,000' is left alone: ambiguous)
-        try:
-            return int(s)
-        except ValueError:
-            pass
-        try:
-            v = float(s)
-        except ValueError:
-            return None
-        return v if np.isfinite(v) else None
+        return pio.parse_number(raw)
 
     def update_dataframe_cell(self, row, col):
+        """An edited grid cell: store it, and make the edit undoable if it changed anything."""
+        if self.df is None or row >= len(self.df) or col >= self.df.shape[1]:
+            return
+        before = self._snapshot()
+        self._store_cell_edit(row, col)
+        old, new = before[0].iat[row, col], self.df.iat[row, col]
+        if (pio.is_missing(old) and pio.is_missing(new)) or (type(old) is type(new) and old == new):
+            return
+        self._push_history(before)
+        if before[0].dtypes.iloc[col] != self.df.dtypes.iloc[col]:
+            self.update_global_dropdowns()       # the variable may have become text or numeric
+        self._refresh_var_table_only()
+        self._update_sheet_status()
+
+    def _store_cell_edit(self, row, col):
         """Write an edited table cell back to the DataFrame without silently corrupting column types.
 
         * numeric column + valid number            -> stored (column is widened int -> float if needed)
@@ -7802,22 +7805,7 @@ class PsyStat(QMainWindow):
         n, ok = QInputDialog.getInt(self, "Add Rows", "How many rows to add?",
                                     value=10, min=1, max=10000)
         if not ok: return
-        self.save_state()
-        blank = pd.DataFrame(
-            [[np.nan] * len(self.df.columns)] * n,
-            columns=self.df.columns,
-        )
-        old_len = len(self.df)
-        self.df = pd.concat([self.df, blank], ignore_index=True)
-        # FIX: also update the visible data_table grid with the new blank rows
-        self.data_table.blockSignals(True)
-        self.data_table.setRowCount(len(self.df))
-        for _r in range(old_len, len(self.df)):
-            for _j in range(self.data_table.columnCount()):
-                self.data_table.setItem(_r, _j, QTableWidgetItem(""))
-        self.data_table.blockSignals(False)
-        self._refresh_var_table_only()
-        self._update_sheet_status()
+        self._insert_blank_rows(len(self.df), n)
 
     def delete_selected_rows(self):
         """Delete currently selected rows from the dataset.
@@ -7901,14 +7889,7 @@ class PsyStat(QMainWindow):
         if not text.strip():
             return QMessageBox.warning(self, "Empty Clipboard", "Nothing found in the clipboard.")
 
-        # Parse the pasted block (tab-separated, newline rows)
-        rows_raw = text.strip().split("\n")
-        pasted = []
-        for row in rows_raw:
-            pasted.append(row.rstrip("\r").split("\t"))
-
-        if not pasted:
-            return
+        pasted = pio.parse_clipboard(text)
 
         self.save_state()
         self._ensure_df_exists()
@@ -7932,7 +7913,7 @@ class PsyStat(QMainWindow):
             records   = []
             for row in data_rows:
                 padded = (row + [""] * n_cols)[:n_cols]
-                records.append([self._coerce_cell(v) for v in padded])
+                records.append([pio.parse_cell(v) for v in padded])
 
             # If nothing but headers, create 20 blank rows
             if not records:
@@ -7977,33 +7958,23 @@ class PsyStat(QMainWindow):
             self.var_scales[new_col] = "Ratio"
 
         # Write values
-        for ri, row in enumerate(pasted):
-            for ci, val in enumerate(row):
-                self.df.iat[start_row + ri, start_col + ci] = self._coerce_cell(val)
+        self.df, became_text = pio.assign_block(
+            self.df, start_row, start_col, [[pio.parse_cell(v) for v in row] for row in pasted])
 
         self.update_global_dropdowns()
         self.populate_data_tables()
         self._update_sheet_status()
         QMessageBox.information(self, "Paste Complete",
             f"Pasted {n_paste_rows} row(s) × {n_paste_cols} column(s) "
-            f"starting at row {start_row+1}, column {start_col+1}.")
+            f"starting at row {start_row+1}, column {start_col+1}."
+            + self._became_text_note(became_text))
 
-    def _coerce_cell(self, val):
-        """Convert a pasted string cell to the best Python type."""
-        val = str(val).strip()
-        if val in ("", "NA", "N/A", "NaN", "nan", "NULL", "null", "."):
-            return np.nan
-        try:
-            iv = int(val)
-            return iv
-        except ValueError:
-            pass
-        try:
-            fv = float(val)
-            return fv
-        except ValueError:
-            pass
-        return val
+    @staticmethod
+    def _became_text_note(columns):
+        if not columns:
+            return ""
+        return (f"\n\n⚠ {', '.join(columns)}: now contain(s) text, so PsyStat no longer treats the column(s) as numeric. "
+                "Press Undo if that was not intended.")
 
     def copy_selection_to_clipboard(self):
         """Copy selected cells to clipboard as tab-separated text (Excel-compatible)."""
@@ -8124,22 +8095,18 @@ class PsyStat(QMainWindow):
             return QMessageBox.information(self, "Too Few Rows",
                 "Select at least 2 rows: the source value and cells to fill into.")
         self.save_state()
-        self.data_table.blockSignals(True)
-        for c in cols:
-            top_item = self.data_table.item(rows[0], c)
-            top_val  = top_item.text() if top_item else ""
-            coerced  = self._coerce_cell(top_val)
-            for r in rows[1:]:
-                self.df.iat[r, c] = coerced
-                self.data_table.setItem(r, c, QTableWidgetItem(str(coerced) if not (isinstance(coerced, float) and np.isnan(coerced)) else ""))
-        self.data_table.blockSignals(False)
+        for c in cols:                           # the value comes from the same column, so its type cannot change
+            column = self.df.iloc[:, c].copy()
+            column.iloc[rows[1:]] = column.iloc[rows[0]]
+            self.df.isetitem(c, column)
+        self.populate_data_tables()
 
     def show_data_table_context_menu(self, pos):
         """Right-click context menu on the data grid."""
         from PyQt6.QtWidgets import QMenu
         menu = QMenu(self)
-        menu.addAction("✚ Insert Row Above",    self._ctx_insert_row_above)
-        menu.addAction("✚ Insert Row Below",    self.add_manual_row)
+        menu.addAction("✚ Insert Row Above",    lambda: self._ctx_insert_row(below=False))
+        menu.addAction("✚ Insert Row Below",    lambda: self._ctx_insert_row(below=True))
         menu.addAction("✚ Add N Rows",          self.add_n_rows)
         menu.addSeparator()
         menu.addAction("🗑 Delete Selected Row(s)",  self.delete_selected_rows)
@@ -8154,32 +8121,24 @@ class PsyStat(QMainWindow):
         menu.addAction("🧹 Clear Cell(s)", self._ctx_clear_cells)
         menu.exec(self.data_table.viewport().mapToGlobal(pos))
 
-    def _ctx_insert_row_above(self):
-        """Insert a blank row above the first selected row."""
+    def _ctx_insert_row(self, below=False):
+        """Insert a blank row above the first, or below the last, selected row."""
         if self.df is None: return
         selected = sorted(set(idx.row() for idx in self.data_table.selectedIndexes()))
-        insert_at = selected[0] if selected else 0
-        self.save_state()
-        blank = pd.DataFrame(
-            [[np.nan] * len(self.df.columns)],
-            columns=self.df.columns,
-        )
-        top    = self.df.iloc[:insert_at]
-        bottom = self.df.iloc[insert_at:]
-        self.df = pd.concat([top, blank, bottom], ignore_index=True)
-        self._refresh_var_table_only()   # columns unchanged — skip data_table rebuild
-        self._update_sheet_status()
+        at = 0 if not selected else (selected[-1] + 1 if below else selected[0])
+        self._insert_blank_rows(at, 1)
 
     def _ctx_clear_cells(self):
-        """Set selected cells to NaN."""
+        """Set selected cells to missing."""
         selected = self.data_table.selectedIndexes()
-        if not selected: return
+        if self.df is None or not selected: return
         self.save_state()
-        self.data_table.blockSignals(True)
-        for idx in selected:
-            self.df.iat[idx.row(), idx.column()] = np.nan
-            self.data_table.setItem(idx.row(), idx.column(), QTableWidgetItem(""))
-        self.data_table.blockSignals(False)
+        for col in sorted(set(idx.column() for idx in selected)):
+            rows = [idx.row() for idx in selected if idx.column() == col]
+            values = self.df.iloc[:, col].copy()
+            values = values.mask(np.isin(np.arange(len(values)), rows))
+            self.df.isetitem(col, values)
+        self.populate_data_tables()
 
     def _update_sheet_status(self):
         """Update the status label showing current dataset shape."""
@@ -8190,6 +8149,8 @@ class PsyStat(QMainWindow):
             self.lbl_sheet_status.setText(
                 f"{len(self.df):,} rows × {len(self.df.columns)} columns"
                 + (f"  |  {n_missing:,} missing cells" if n_missing > 0 else "  |  No missing")
+                + (f"  |  showing the first {self.data_table.rowCount():,} rows (analyses use all rows)"
+                   if self.data_table.rowCount() < len(self.df) else "")
             )
 
     def read_csv_robust(self, file_name):
@@ -8291,7 +8252,7 @@ class PsyStat(QMainWindow):
                             if ok and sheet:
                                 self.df = xl.parse(sheet)
                             else:
-                                self.undo_data()
+                                self._rollback_state()
                                 return
                         else:
                             self.df = xl.parse(xl.sheet_names[0])
@@ -8302,7 +8263,7 @@ class PsyStat(QMainWindow):
                     except Exception:
                         return QMessageBox.critical(self, "Missing Module", "To read SPSS files, please run: pip install pyreadstat")
                 else:
-                    self.undo_data()
+                    self._rollback_state()
                     return QMessageBox.warning(self, "Unsupported file type", f"'{_ext}' files are not supported. Use CSV, TSV, Excel (.xlsx/.xls) or SPSS (.sav).")
                 
                 # CRITICAL FIX: Normalize ALL column names to str immediately.
@@ -8548,6 +8509,7 @@ class PsyStat(QMainWindow):
     def cast_data_type(self, col, type_str):
         try:
             self.save_state()
+            before = self.df[col]
             if type_str == "Numeric (Float)":
                 self.df[col] = pd.to_numeric(self.df[col], errors='coerce').astype(float)
             elif type_str == "Integer":
@@ -8560,10 +8522,20 @@ class PsyStat(QMainWindow):
                 
             self.update_global_dropdowns()
             self.populate_data_tables()
-            QMessageBox.information(self, "Success", f"Variable '{col}' has been converted to {type_str}.")
+            QMessageBox.information(self, "Success", f"Variable '{col}' has been converted to {type_str}."
+                                    + self._lost_values_note(before, self.df[col]))
         except Exception as e:
-            self.undo_data()
+            self._rollback_state()
             QMessageBox.critical(self, "Error", f"Could not change type for {col}:\n{str(e)}")
+
+    @staticmethod
+    def _lost_values_note(before, after):
+        """Warning text when a conversion to numbers turned existing values into missing values ('' when it did not)."""
+        lost = int((before.notna() & after.isna()).sum())
+        if not lost:
+            return ""
+        return (f"\n\n⚠ {lost} value(s) are not numbers and are now missing. Press Undo to get them back, or use "
+                "Recode to give each text value a number first.")
 
     def rename_variable(self, row, col):
         if self.df is None: return
@@ -8609,9 +8581,10 @@ class PsyStat(QMainWindow):
             
             self.update_global_dropdowns()
             self.populate_data_tables()
-            QMessageBox.information(self, "Success", f"Variable '{orig_col}' was duplicated as '{new_col}' and successfully forced to a numeric type.")
+            QMessageBox.information(self, "Success", f"Variable '{orig_col}' was duplicated as '{new_col}' (numeric)."
+                                    + self._lost_values_note(self.df[orig_col], self.df[new_col]))
         except Exception as e:
-            self.undo_data()
+            self._rollback_state()
             QMessageBox.critical(self, "Error", f"Could not duplicate variable: {str(e)}")
             
     def run_recode(self):
@@ -8627,7 +8600,7 @@ class PsyStat(QMainWindow):
             if self.recode_new_var_chk.isChecked():
                 target_col = self.recode_new_name.text().strip()
                 if not target_col: 
-                    self.undo_data()
+                    self._rollback_state()
                     return QMessageBox.warning(self, "Warning", "Please provide a name for the new recoded variable.")
 
             # Parse bulk mapping rules
@@ -8635,7 +8608,7 @@ class PsyStat(QMainWindow):
             mapping = {}
             for r in rules:
                 if '=' not in r:
-                    self.undo_data()
+                    self._rollback_state()
                     return QMessageBox.warning(self, "Warning", f"Invalid rule format: '{r}'. Please use Old=New format (e.g., Male=1, Female=2).")
                 old_v, new_v = r.split('=', 1)
                 mapping[old_v.strip().strip("'\"")] = new_v.strip().strip("'\"")
@@ -8683,14 +8656,18 @@ class PsyStat(QMainWindow):
                 self.df.loc[mask, target_col] = new_val
 
             if replaced_total == 0:
-                self.undo_data()
+                self._rollback_state()
                 return QMessageBox.warning(self, "No Matches Found", f"Could not find any values matching your rules in '{var}'. Check for typos.")
 
             # Core Fix: Explicit user control to force numeric conversion
+            recoded = self.df[target_col]
             if self.recode_force_num.isChecked():
                 self.df[target_col] = pd.to_numeric(self.df[target_col], errors='coerce')
             else:
-                self.df[target_col] = pd.to_numeric(self.df[target_col], errors='ignore')
+                try:
+                    self.df[target_col] = pd.to_numeric(self.df[target_col])
+                except (ValueError, TypeError):
+                    pass                         # text labels stay text
 
             if target_col not in self.var_labels:
                 self.var_labels[target_col] = self.var_labels.get(var, "")
@@ -8698,9 +8675,10 @@ class PsyStat(QMainWindow):
 
             self.update_global_dropdowns()
             self.populate_data_tables()
-            QMessageBox.information(self, "Success", f"Successfully recoded {replaced_total} instance(s) in {target_col}.")
+            QMessageBox.information(self, "Success", f"Successfully recoded {replaced_total} instance(s) in {target_col}."
+                                    + self._lost_values_note(recoded, self.df[target_col]))
         except Exception as e:
-            self.undo_data()
+            self._rollback_state()
             QMessageBox.critical(self, "Error", f"Recoding Failed: {str(e)}")
 
     def compute_score(self, method):
@@ -8716,26 +8694,32 @@ class PsyStat(QMainWindow):
                 for col in selected:
                     # FIX: Use transform() so the result preserves the original index
                     # and NaN rows remain NaN instead of causing a length mismatch.
-                    self.df[f"{col}_Z"] = self.df[col].transform(
-                        lambda x: (x - x.mean()) / x.std(ddof=1) if x.std(ddof=1) > 0 else 0.0
-                    )
+                    x = self.df[col]
+                    if not x.std(ddof=1) > 0:
+                        self._rollback_state()
+                        return QMessageBox.warning(self, "No Variation",
+                            f"'{col}' has the same value in every row, so it has no z-scores.")
+                    self.df[f"{col}_Z"] = (x - x.mean()) / x.std(ddof=1)
                     self.var_scales[f"{col}_Z"] = "Ratio"
             elif method == 'subtract':
                 if len(selected) != 2:
-                    self.undo_data() 
+                    self._rollback_state() 
                     return QMessageBox.warning(self, "Warning", "Please select exactly TWO variables to perform a subtraction (Var1 - Var2).")
                 
                 new_name = self.new_var_name.text().strip()
                 if not new_name: 
-                    self.undo_data()
+                    self._rollback_state()
                     return QMessageBox.warning(self, "Warning", "Please provide a New Variable Name.")
                 
+                # Always the order of the variable list, whichever was clicked first
+                selected.sort(key=[str(c) for c in self.df.columns].index)
                 self.df[new_name] = self.df[selected[0]] - self.df[selected[1]]
+                self.statusBar().showMessage(f"{new_name} = {selected[0]} − {selected[1]}", 15000)
                 self.var_scales[new_name] = "Interval"
             else:
                 new_name = self.new_var_name.text().strip()
                 if not new_name: 
-                    self.undo_data()
+                    self._rollback_state()
                     return QMessageBox.warning(self, "Warning", "Please provide a New Variable Name.")
                 
                 _block = self.df[selected].apply(pd.to_numeric, errors='coerce')
@@ -8760,6 +8744,7 @@ class PsyStat(QMainWindow):
             self.update_global_dropdowns()
             self.populate_data_tables()
         except Exception as e: 
+            self._rollback_state()
             QMessageBox.critical(self, "Error", str(e))
 
     def create_interaction(self):
@@ -8776,6 +8761,7 @@ class PsyStat(QMainWindow):
             self.populate_data_tables()
             QMessageBox.information(self, "Success", f"Interaction variable created: {new_name}\n\nTip: for moderation analyses, mean-center the predictors (z-score or subtract the mean) BEFORE creating the product term; this reduces collinearity and makes the main effects interpretable at the average level of the other variable.")
         except Exception as e:
+            self._rollback_state()
             QMessageBox.critical(self, "Error", str(e))
 
     def reverse_score(self):
@@ -8823,14 +8809,20 @@ class PsyStat(QMainWindow):
                     elif op == "!=": mask = self.df[col].astype(str) != val_text
                     else:
                         QMessageBox.warning(self, "Error", f"Operator '{op}' requires a numeric value.")
-                        self.undo_data(); return
+                        self._rollback_state(); return
+            missing_kept = 0
+            if op != "is missing":               # a missing value matches no condition, not even "!="
+                missing_kept = int(self.df[col].isna().sum())
+                mask = mask & self.df[col].notna()
             self.df = self.df[~mask].reset_index(drop=True)
             n_removed = n_before - len(self.df)
             self.update_global_dropdowns()
             self.populate_data_tables()   # refresh grid so deleted rows disappear
-            QMessageBox.information(self, "Done", f"Removed {n_removed} case(s). Dataset now has {len(self.df)} rows.")
+            QMessageBox.information(self, "Done", f"Removed {n_removed} case(s). Dataset now has {len(self.df)} rows."
+                + (f"\n\n{missing_kept} case(s) with a missing value on '{col}' were kept. "
+                   "Use 'is missing' to remove them." if missing_kept else ""))
         except Exception as e:
-            QMessageBox.critical(self, "Error", str(e)); self.undo_data()
+            QMessageBox.critical(self, "Error", str(e)); self._rollback_state()
 
     def remove_cases_by_index(self):
         if self.df is None: return
@@ -8859,7 +8851,7 @@ class PsyStat(QMainWindow):
             self.populate_data_tables()   # refresh grid so deleted rows disappear
             QMessageBox.information(self, "Done", f"Removed {n_removed} row(s). Dataset now has {len(self.df)} rows.")
         except Exception as e:
-            QMessageBox.critical(self, "Error", str(e)); self.undo_data()
+            QMessageBox.critical(self, "Error", str(e)); self._rollback_state()
 
 
     def create_dummy(self):
@@ -8871,27 +8863,39 @@ class PsyStat(QMainWindow):
         try:
             if "One-Hot" in method:
                 dummies = pd.get_dummies(self.df[col], prefix=col, drop_first=False).astype(int)
-                self.df = pd.concat([self.df, dummies], axis=1)
-                for c in dummies.columns: self.var_scales[c] = "Nominal"
+                if self.df[col].isna().any():    # unknown category: missing on every dummy, not "none of them"
+                    dummies = dummies.where(self.df[col].notna())
+                for c in dummies.columns:
+                    self.df[c] = dummies[c]
+                    self.var_scales[c] = "Nominal"
             elif "Median" in method or "Mean" in method:
                 numeric_series = pd.to_numeric(self.df[col], errors="coerce")
                 if numeric_series.isna().all():
+                    self._rollback_state()
                     QMessageBox.warning(self, "Non-Numeric Column",
                         "'" + col + "' contains only text values. "
                         "Use One-Hot Encoding for string variables.")
                     return
                 if "Median" in method:
                     new_col = col + "_MedSplit"
-                    self.df[new_col] = (numeric_series > numeric_series.median()).astype(int)
+                    self.df[new_col] = self._split_at(numeric_series, numeric_series.median())
                 else:
                     new_col = col + "_MeanSplit"
-                    self.df[new_col] = (numeric_series > numeric_series.mean()).astype(int)
+                    self.df[new_col] = self._split_at(numeric_series, numeric_series.mean())
                 self.var_scales[new_col] = "Nominal"
             self.update_global_dropdowns()
             self.populate_data_tables()
             QMessageBox.information(self, "Success", "Dummy variable created for " + col + ".")
         except Exception as e:
+            self._rollback_state()
             QMessageBox.critical(self, "Error", "Could not create dummy: " + str(e))
+
+    @staticmethod
+    def _split_at(values, cut):
+        """1 above the cut-off, 0 at or below it, and missing where the value is missing."""
+        high = (values > cut).astype(int)
+        return high.where(values.notna()) if values.isna().any() else high
+
     def init_viz_tab(self):
         cw = QWidget()
         cl = QVBoxLayout(cw)
