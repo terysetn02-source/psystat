@@ -202,7 +202,7 @@ class CorrelationMixin:
             out += "</tr>"
             
         out += "</table><p style='font-size:13px;'><i>* p < .05, ** p < .01, *** p < .001 (uncorrected). Bolded values are significant after any correction applied below.</i></p>"
-        out += "<div class='interpret'><i>Note.</i> <b>Interpretation (Cohen, 1988):</b> Effect sizes for correlations: <i>r</i> &approx; .10 (Small), .30 (Medium), .50 (Large). Significant values are bolded.</div>"
+        out += "<div class='interpret'><i>Note.</i> <b>Interpretation (Cohen, 1988):</b> Effect sizes for correlations: <i>r</i> ≈ .10 (Small), .30 (Medium), .50 (Large). Significant values are bolded.</div>"
         if method == "kendall":
             out += "<p style='font-size:12.5px;color:#6B7280;'>Kendall's τ is on a different scale from <i>r</i>: the same relationship gives a smaller number, so Cohen's benchmarks do not apply to it.</p>"
         if "None" not in correction_choice:

@@ -240,6 +240,7 @@ python psystat.py
 </ul>
 <h3 id="44-reading-results">4.4 Reading results</h3>
 <p>Tables follow <strong>APA 7 style</strong>: <em>M</em>, <em>SD</em>, <em>t</em>, <em>F</em>, <em>p</em> are italicised, <em>p</em> values are reported without a leading zero (<em>p</em> = .032; <em>p</em> &lt; .001), and significant results are highlighted. Under most tables a grey <strong>Note</strong> explains the statistic, states assumptions, and gives the reference. Many analyses end with a ready-to-edit <strong>APA results sentence</strong> and, where applicable, <strong>Reproducible Syntax</strong> in R and Python.</p>
+<p><strong>Long analyses</strong> run in the background. After a moment a small window shows the elapsed time, and for bootstraps the progress. <strong>Cancel</strong> stops the analysis; nothing is added to the results and your data are not changed.</p>
 <h3 id="45-light-and-dark-mode">4.5 Light and dark mode</h3>
 <p><strong>Settings → Toggle Light/Dark Mode</strong> switches the interface. Result tables always stay on a white page, as they will look when exported or printed. Run an analysis again to redraw its charts in the matching colours.</p>
 <h3 id="46-several-datasets-at-once">4.6 Several datasets at once</h3>
@@ -597,12 +598,13 @@ python psystat.py
 <p><em>Module bar: <strong>Correlation</strong>.</em></p>
 <ol>
 <li>Select <strong>two or more variables</strong>.</li>
-<li>Choose the <strong>Method</strong>: <em>Pearson (Parametric)</em> for linear relationships between roughly normal continuous variables; <em>Spearman (Non-Parametric)</em> for ordinal data, outliers or monotonic non-linear relations.</li>
+<li>Choose the <strong>Method</strong>: <em>Pearson (Parametric)</em> for linear relationships between roughly normal continuous variables; <em>Spearman (Non-Parametric)</em> for ordinal data, outliers or monotonic non-linear relations; <em>Kendall's tau-b</em> for ordinal data with many ties or small samples (its values are smaller than <em>r</em> for the same relationship, so Cohen's guidelines do not apply).</li>
 <li>Choose <strong>Missing Value Handling</strong>: <em>Listwise</em> (one common sample for all correlations) or <em>Pairwise</em> (uses all available data for each pair; the <em>N</em> then differs between cells).</li>
 <li>Choose a <strong>p-value correction</strong> for the many tests in a matrix: <em>None (raw p-values)</em>, <em>Bonferroni</em>, or <em>Benjamini–Hochberg (FDR)</em>.</li>
+<li>For <strong>partial correlations</strong>, select one or more variables under <strong>Control for</strong>. Each correlation then shows the relationship that remains after the control variables are taken out of both variables. Available for Pearson and Spearman; the degrees of freedom are <em>n</em> − 2 − number of control variables (Kim, 2015).</li>
 <li>Press <strong>▶ Run Correlation</strong>.</li>
 </ol>
-<p><strong>You get four tabs:</strong> <strong>Correlation</strong> (the matrix), <strong>p-values</strong>, <strong>95% CIs</strong> (Fisher's <em>z</em> intervals) and a <strong>Heatmap</strong>.</p>
+<p><strong>You get four tabs:</strong> <strong>Correlation</strong> (the matrix), <strong>p-values</strong>, <strong>95% CIs</strong> (Fisher's <em>z</em> intervals, with the standard errors of Bonett and Wright, 2000, for Spearman and Kendall) and a <strong>Heatmap</strong>.</p>
 <p><strong>Interpreting.</strong> Cohen's (1988) guidelines: |<em>r</em>| ≈ .10 small, .30 medium, .50 large. A correlation is not causation, and with many variables some "significant" results arise by chance, which is why a correction is offered. Always look at the scatterplot (Chapter 6) before trusting <em>r</em>.</p>
 <p><strong>Reporting example (experiment data).</strong> <em>"Pre-test prejudice and intergroup anxiety were positively correlated, r(298) = .45, 95% CI [.35, .53], p &lt; .001."</em></p>
 <h3 id="91-graphs-the-correlation-heat-map">9.1 Graphs: the correlation heat-map</h3>
@@ -653,7 +655,7 @@ python psystat.py
 <ul>
 <li>an <strong>ANOVA</strong> table with effect sizes (η², partial η²), and assumption checks such as <strong>Levene's test</strong>;</li>
 <li><strong>Levene's test</strong> (median-centred, i.e. Brown–Forsythe) across all cells of the design and, for one-way designs, <strong>Welch's ANOVA</strong> (robust to unequal variances; R: <code>oneway.test</code>);</li>
-<li><strong>pairwise comparisons</strong> (post-hoc) with correction for multiple testing: Tukey, Games–Howell when variances are unequal (one-way designs), Bonferroni; and Dunn's test after Kruskal–Wallis. With covariates (ANCOVA) or several factors the comparisons are <strong>model-based</strong>: they compare the <em>adjusted (estimated marginal) means</em> with the model's error term and a Tukey adjustment, exactly as <code>emmeans</code> does in R;</li>
+<li><strong>pairwise comparisons</strong> (post-hoc) with correction for multiple testing: Tukey, Games–Howell when variances are unequal (one-way designs), Bonferroni; and <strong>Dunn's test</strong> (Dunn, 1964) after Kruskal–Wallis with three or more groups. Dunn's test compares mean ranks and reports raw and Holm-adjusted <em>p</em>-values; use the adjusted ones. With covariates (ANCOVA) or several factors the comparisons are <strong>model-based</strong>: they compare the <em>adjusted (estimated marginal) means</em> with the model's error term and a Tukey adjustment, exactly as <code>emmeans</code> does in R;</li>
 <li>for ANCOVA, <strong>adjusted group means</strong> and a check of the <strong>homogeneity of regression slopes</strong> assumption;</li>
 <li>for several dependent variables, a <strong>MANOVA</strong> tab (Wilks' λ, Pillai's trace) with Box's M for covariance homogeneity;</li>
 <li>a <strong>Raincloud</strong> plot per group and a <strong>Syntax</strong> tab with reproducible <strong>R</strong> (<code>ez</code>) and <strong>Python</strong> (<code>pingouin</code>) code.</li>
@@ -1209,7 +1211,7 @@ PR ~ IC + SI
 <p><strong>Settings → Toggle Light/Dark Mode</strong>. Results keep a white page in both modes (Section 4.5).</p>
 <hr />
 <h2 id="24-autosave-and-crash-recovery">24. Autosave and crash recovery</h2>
-<p>PsyStat saves a copy of your dataset (not the results) in the background <strong>every two minutes</strong> into a <strong>private folder in your operating system's temporary directory</strong>; nothing is uploaded anywhere. If the program closes unexpectedly (a crash, a power cut), the next time you start PsyStat it offers to <strong>recover your last session</strong>.</p>
+<p>PsyStat saves a copy of unsaved work (data, labels, results and model syntax) in the background <strong>every two minutes</strong> into a <strong>private folder in your operating system's temporary directory</strong>; nothing is uploaded anywhere. If the program closes unexpectedly (a crash, a power cut), the next time you start PsyStat it offers to <strong>recover your last session</strong>. PsyStat windows that are still open are never offered. Sessions that you do not recover within a week are deleted.</p>
 <ul>
 <li>Autosave is a safety net, <strong>not a substitute for saving</strong>. Use <strong>File → Save Project</strong> regularly.</li>
 <li>If autosave fails (for example because the disk is full), PsyStat shows a <strong>warning dialog</strong> and a status-bar message. Free up disk space and save your data manually.</li>
@@ -1344,9 +1346,11 @@ No. PsyStat runs entirely on your computer and does not upload data or require a
 <p>Benjamini, Y., &amp; Hochberg, Y. (1995). Controlling the false discovery rate. <em>Journal of the Royal Statistical Society B, 57</em>, 289–300.</p>
 <p>Bentler, P. M. (1990). Comparative fit indexes in structural models. <em>Psychological Bulletin, 107</em>, 238–246.</p>
 <p>Bernaards, C. A., &amp; Jennrich, R. I. (2005). Gradient projection algorithms and software for arbitrary rotation criteria in factor analysis. <em>Educational and Psychological Measurement, 65</em>, 676–696.</p>
+<p>Bonett, D. G., &amp; Wright, T. A. (2000). Sample size requirements for estimating Pearson, Kendall and Spearman correlations. <em>Psychometrika, 65</em>, 23–28.</p>
 <p>Brosseau-Liard, P. E., &amp; Savalei, V. (2014). Adjusting incremental fit indices for nonnormality. <em>Multivariate Behavioral Research, 49</em>, 460–470.</p>
 <p>Cohen, J. (1988). <em>Statistical power analysis for the behavioral sciences</em> (2nd ed.). Lawrence Erlbaum.</p>
 <p>Dallal, G. E., &amp; Wilkinson, L. (1986). An analytic approximation to the distribution of Lilliefors's test statistic for normality. <em>The American Statistician, 40</em>, 294–296.</p>
+<p>Dunn, O. J. (1964). Multiple comparisons using rank sums. <em>Technometrics, 6</em>, 241–252.</p>
 <p>Epskamp, S., &amp; Fried, E. I. (2018). A tutorial on regularized partial correlation networks. <em>Psychological Methods, 23</em>, 617–634.</p>
 <p>Epskamp, S., Borsboom, D., &amp; Fried, E. I. (2018). Estimating psychological networks and their accuracy: A tutorial paper. <em>Behavior Research Methods, 50</em>, 195–212.</p>
 <p>Feldt, L. S. (1965). The approximate sampling distribution of Kuder–Richardson reliability coefficient twenty. <em>Psychometrika, 30</em>, 357–370.</p>
@@ -1355,11 +1359,13 @@ No. PsyStat runs entirely on your computer and does not upload data or require a
 <p>Foygel, R., &amp; Drton, M. (2010). Extended Bayesian information criteria for Gaussian graphical models. <em>Advances in Neural Information Processing Systems, 23</em>, 604–612.</p>
 <p>Friedman, J., Hastie, T., &amp; Tibshirani, R. (2008). Sparse inverse covariance estimation with the graphical lasso. <em>Biostatistics, 9</em>, 432–441.</p>
 <p>Hipp, J. R., &amp; Bauer, D. J. (2006). Local solutions in the estimation of growth mixture models. <em>Psychological Methods, 11</em>, 36–53.</p>
+<p>Holm, S. (1979). A simple sequentially rejective multiple test procedure. <em>Scandinavian Journal of Statistics, 6</em>, 65–70.</p>
 <p>Hu, L., &amp; Bentler, P. M. (1999). Cutoff criteria for fit indexes in covariance structure analysis. <em>Structural Equation Modeling, 6</em>, 1–55.</p>
 <p>Hyndman, R. J., Koehler, A. B., Ord, J. K., &amp; Snyder, R. D. (2008). <em>Forecasting with exponential smoothing: The state space approach</em>. Springer.</p>
 <p>Jeffreys, H. (1961). <em>Theory of probability</em> (3rd ed.). Oxford University Press.</p>
 <p>Kass, R. E., &amp; Raftery, A. E. (1995). Bayes factors. <em>Journal of the American Statistical Association, 90</em>, 773–795.</p>
 <p>Kerby, D. S. (2014). The simple difference formula: An approach to teaching nonparametric correlation. <em>Comprehensive Psychology, 3</em>, Article 11.IT.3.1.</p>
+<p>Kim, S. (2015). ppcor: An R package for a fast calculation to semi-partial correlation coefficients. <em>Communications for Statistical Applications and Methods, 22</em>, 665–674.</p>
 <p>Kline, R. B. (2016). <em>Principles and practice of structural equation modeling</em> (4th ed.). Guilford Press.</p>
 <p>Liang, F., Paulo, R., Molina, G., Clyde, M. A., &amp; Berger, J. O. (2008). Mixtures of <em>g</em> priors for Bayesian variable selection. <em>Journal of the American Statistical Association, 103</em>, 410–423.</p>
 <p>Ly, A., Verhagen, J., &amp; Wagenmakers, E.-J. (2016). Harold Jeffreys's default Bayes factor hypothesis tests. <em>Journal of Mathematical Psychology, 72</em>, 19–32.</p>
@@ -1386,4 +1392,6 @@ No. PsyStat runs entirely on your computer and does not upload data or require a
 <p>Setiawan, T. (2026). <em>PsyStat: A statistical analysis application for psychology and the social sciences</em> (Version 2.0.0) [Computer software]. https://github.com/terysetn02-source/psystat</p>
 </blockquote>
 <p>A machine-readable citation file (<code>CITATION.cff</code>) is included in the repository; GitHub shows a <strong>"Cite this repository"</strong> button from it.</p>
+<h3 id="use-of-ai">Use of AI</h3>
+<p>PsyStat was conceived, designed and developed by Tery Setiawan. An AI assistant (Claude, Anthropic) was used for code review, bug fixes, additional features, tests and documentation. The author reviewed all changes and takes full responsibility for the software.</p>
 <p>PsyStat is released under the <strong>MIT License</strong>. It builds on the open-source projects NumPy, pandas, SciPy, statsmodels, scikit-learn, matplotlib, pingouin, semopy, networkx and Qt (PyQt6), each under its own licence.</p></body></html>

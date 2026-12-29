@@ -15,6 +15,17 @@ Items marked ⚠ can change a number, a sign or a dataset compared with 2.0.0.
 * **Answer keys per item** and text answers in Item Analysis.
 * **Analyze menu**, keyboard shortcuts, keyboard access to every module, and names for screen readers.
 * Insert a row above or below; undo for typed cells, pastes and labels.
+* **Cancel button** and elapsed time for slow analyses, which no longer freeze the window.
+* **Kendall's tau-b** and **partial correlations** (Pearson, Spearman).
+* **Dunn's test** after Kruskal-Wallis, with Holm-adjusted *p*-values. The 2.0.0 manual described it, but it was missing.
+
+### Changed
+* ⚠ Confidence intervals for **Spearman** correlations use the standard error of Bonett and Wright (2000) and are slightly
+  wider.
+* Latent profile analysis is faster, with identical results.
+* The data grid shows every row, not only the first 10,000.
+* Autosave also keeps results and model syntax, and no longer offers windows that are still open.
+* The source code is split into the package `psystat_lib`; `psystat.py` only starts the program.
 
 ### Fixed
 * ⚠ **Median and mean splits and dummy codes** turned missing values into 0. They stay missing.
@@ -28,6 +39,7 @@ Items marked ⚠ can change a number, a sign or a dataset compared with 2.0.0.
 * **CVI:** items were renumbered when one had no ratings. Row numbers are kept and unrated items are reported.
 * The ANOVA write-up called ANCOVA and factorial designs "one-way".
 * Exports left out charts.
+* **Labels containing `<`**, such as the group `<18`, disappeared from the results.
 * **Dark mode:** result tables were hard to read. Results now stay on a white page.
 
 ## [2.0.0] - 2026-11-19

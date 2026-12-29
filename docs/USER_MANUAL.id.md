@@ -175,6 +175,8 @@ Sebagian besar modul menggunakan kotak daftar yang diberi label sesuai fungsinya
 
 Tabel mengikuti **gaya APA 7**: *M*, *SD*, *t*, *F*, *p* dicetak miring, nilai *p* dilaporkan tanpa nol di depan (*p* = .032; *p* < .001), dan hasil yang signifikan disorot. Di bawah sebagian besar tabel, sebuah **Note** berwarna abu-abu menjelaskan statistik tersebut, menyatakan asumsi, dan mencantumkan referensinya. Banyak analisis diakhiri dengan **kalimat hasil APA** yang siap disunting dan, bila relevan, **Reproducible Syntax** dalam R dan Python.
 
+**Analisis yang lama** berjalan di latar belakang. Setelah beberapa saat, sebuah jendela kecil menampilkan waktu yang telah berlalu, dan untuk bootstrap juga kemajuannya. **Cancel** menghentikan analisis; tidak ada yang ditambahkan ke hasil dan data Anda tidak berubah.
+
 ### 4.5 Mode terang dan gelap
 
 **Settings → Toggle Light/Dark Mode** mengubah antarmuka. Tabel hasil selalu berada di halaman putih, seperti tampilannya saat diekspor atau dicetak. Jalankan ulang analisis untuk menggambar grafiknya dengan warna yang sesuai.
@@ -431,12 +433,13 @@ Semua grafik memiliki kontrol yang sama (Bagian 6.6) dan mengikuti pengaturan te
 *Module bar: **Correlation** (korelasi).*
 
 1. Pilih **dua variabel atau lebih**.
-2. Pilih **Method**: *Pearson (Parametric)* untuk hubungan linear antarvariabel kontinu yang kira-kira berdistribusi normal; *Spearman (Non-Parametric)* untuk data ordinal, adanya pencilan, atau hubungan monotonik yang tidak linear.
+2. Pilih **Method**: *Pearson (Parametric)* untuk hubungan linear antarvariabel kontinu yang kira-kira berdistribusi normal; *Spearman (Non-Parametric)* untuk data ordinal, adanya pencilan, atau hubungan monotonik yang tidak linear; *Kendall's tau-b* untuk data ordinal dengan banyak nilai kembar atau sampel kecil (nilainya lebih kecil daripada *r* untuk hubungan yang sama, sehingga pedoman Cohen tidak berlaku).
 3. Pilih **Missing Value Handling** (penanganan data yang hilang): *Listwise* (satu sampel yang sama untuk semua korelasi) atau *Pairwise* (menggunakan semua data yang tersedia untuk setiap pasangan; *N* kemudian berbeda antarsel).
 4. Pilih **p-value correction** (koreksi nilai *p*) untuk banyaknya uji dalam sebuah matriks: *None (raw p-values)*, *Bonferroni*, atau *Benjamini–Hochberg (FDR)*.
-5. Tekan **▶ Run Correlation**.
+5. Untuk **korelasi parsial**, pilih satu atau beberapa variabel pada **Control for**. Setiap korelasi kemudian menunjukkan hubungan yang tersisa setelah pengaruh variabel kontrol dikeluarkan dari kedua variabel. Tersedia untuk Pearson dan Spearman; derajat bebasnya *n* − 2 − jumlah variabel kontrol (Kim, 2015).
+6. Tekan **▶ Run Correlation**.
 
-**Anda mendapatkan empat tab:** **Correlation** (matriks), **p-values**, **95% CIs** (interval Fisher's *z*) dan **Heatmap**.
+**Anda mendapatkan empat tab:** **Correlation** (matriks), **p-values**, **95% CIs** (interval Fisher's *z*, dengan galat baku Bonett dan Wright, 2000, untuk Spearman dan Kendall) dan **Heatmap**.
 
 **Interpretasi.** Pedoman Cohen (1988): |*r*| ≈ .10 kecil, .30 sedang, .50 besar. Korelasi bukan kausalitas, dan pada banyak variabel sebagian hasil yang "signifikan" muncul secara kebetulan, sehingga tersedia opsi koreksi. Selalu periksa diagram pencar (scatterplot) (Bab 6) sebelum memercayai *r*.
 
@@ -516,7 +519,7 @@ Jika asumsi sangat dilanggar (pencilan yang kuat, sampel yang sangat kecil), ber
 
 * tabel **ANOVA** dengan ukuran efek (η², η² parsial), dan pemeriksaan asumsi seperti **uji Levene**;
 * **uji Levene** (berpusat median, yaitu Brown–Forsythe) pada semua sel rancangan dan, untuk rancangan satu arah, **ANOVA Welch** (robust terhadap varians yang tidak sama; R: `oneway.test`);
-* **perbandingan berpasangan** (post-hoc) dengan koreksi untuk pengujian berganda: Tukey, Games–Howell bila varians tidak sama (rancangan satu arah), Bonferroni; dan uji Dunn setelah Kruskal–Wallis. Dengan kovariat (ANCOVA) atau beberapa faktor, perbandingannya **berbasis model**: perbandingan ini membandingkan *rerata yang disesuaikan (estimated marginal means)* dengan suku galat model dan penyesuaian Tukey, persis seperti yang dilakukan `emmeans` di R;
+* **perbandingan berpasangan** (post-hoc) dengan koreksi untuk pengujian berganda: Tukey, Games–Howell bila varians tidak sama (rancangan satu arah), Bonferroni; dan **uji Dunn** (Dunn, 1964) setelah Kruskal–Wallis dengan tiga kelompok atau lebih. Uji Dunn membandingkan rerata peringkat dan melaporkan nilai *p* mentah serta nilai *p* terkoreksi Holm; gunakan yang terkoreksi. Dengan kovariat (ANCOVA) atau beberapa faktor, perbandingannya **berbasis model**: perbandingan ini membandingkan *rerata yang disesuaikan (estimated marginal means)* dengan suku galat model dan penyesuaian Tukey, persis seperti yang dilakukan `emmeans` di R;
 * untuk ANCOVA, **rerata kelompok yang disesuaikan** dan pemeriksaan asumsi **homogenitas kemiringan regresi**;
 * untuk beberapa variabel terikat, tab **MANOVA** (Wilks' λ, Pillai's trace) dengan Box's M untuk homogenitas kovarians;
 * plot **Raincloud** per kelompok dan tab **Syntax** dengan kode **R** (`ez`) dan **Python** (`pingouin`) yang dapat direproduksi.
@@ -1081,7 +1084,7 @@ Di kanan atas jendela, sakelar **Exploratory Mode / APA Mode** mengatur tampilan
 
 ## 24. Simpan otomatis dan pemulihan setelah crash
 
-PsyStat menyimpan salinan dataset Anda (bukan hasilnya) di latar belakang **setiap dua menit** ke dalam **folder privat di direktori sementara sistem operasi Anda**; tidak ada yang diunggah ke mana pun. Jika program tertutup secara tak terduga (crash, listrik padam), saat Anda menjalankan PsyStat berikutnya program akan menawarkan untuk **memulihkan sesi terakhir Anda**.
+PsyStat menyimpan salinan pekerjaan yang belum disimpan (data, label, hasil, dan sintaks model) di latar belakang **setiap dua menit** ke dalam **folder privat di direktori sementara sistem operasi Anda**; tidak ada yang diunggah ke mana pun. Jika program tertutup secara tak terduga (crash, listrik padam), saat Anda menjalankan PsyStat berikutnya program akan menawarkan untuk **memulihkan sesi terakhir Anda**. Jendela PsyStat yang masih terbuka tidak pernah ditawarkan. Sesi yang tidak dipulihkan dalam seminggu akan dihapus.
 
 * Simpan otomatis adalah jaring pengaman, **bukan pengganti penyimpanan manual**. Gunakan **File → Save Project** secara rutin.
 * Jika simpan otomatis gagal (misalnya karena disk penuh), PsyStat menampilkan **dialog peringatan** dan pesan di bilah status. Kosongkan ruang disk dan simpan data Anda secara manual.
@@ -1246,11 +1249,15 @@ Bentler, P. M. (1990). Comparative fit indexes in structural models. *Psychologi
 
 Bernaards, C. A., & Jennrich, R. I. (2005). Gradient projection algorithms and software for arbitrary rotation criteria in factor analysis. *Educational and Psychological Measurement, 65*, 676–696.
 
+Bonett, D. G., & Wright, T. A. (2000). Sample size requirements for estimating Pearson, Kendall and Spearman correlations. *Psychometrika, 65*, 23–28.
+
 Brosseau-Liard, P. E., & Savalei, V. (2014). Adjusting incremental fit indices for nonnormality. *Multivariate Behavioral Research, 49*, 460–470.
 
 Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2nd ed.). Lawrence Erlbaum.
 
 Dallal, G. E., & Wilkinson, L. (1986). An analytic approximation to the distribution of Lilliefors's test statistic for normality. *The American Statistician, 40*, 294–296.
+
+Dunn, O. J. (1964). Multiple comparisons using rank sums. *Technometrics, 6*, 241–252.
 
 Epskamp, S., & Fried, E. I. (2018). A tutorial on regularized partial correlation networks. *Psychological Methods, 23*, 617–634.
 
@@ -1268,6 +1275,8 @@ Friedman, J., Hastie, T., & Tibshirani, R. (2008). Sparse inverse covariance est
 
 Hipp, J. R., & Bauer, D. J. (2006). Local solutions in the estimation of growth mixture models. *Psychological Methods, 11*, 36–53.
 
+Holm, S. (1979). A simple sequentially rejective multiple test procedure. *Scandinavian Journal of Statistics, 6*, 65–70.
+
 Hu, L., & Bentler, P. M. (1999). Cutoff criteria for fit indexes in covariance structure analysis. *Structural Equation Modeling, 6*, 1–55.
 
 Hyndman, R. J., Koehler, A. B., Ord, J. K., & Snyder, R. D. (2008). *Forecasting with exponential smoothing: The state space approach*. Springer.
@@ -1277,6 +1286,8 @@ Jeffreys, H. (1961). *Theory of probability* (3rd ed.). Oxford University Press.
 Kass, R. E., & Raftery, A. E. (1995). Bayes factors. *Journal of the American Statistical Association, 90*, 773–795.
 
 Kerby, D. S. (2014). The simple difference formula: An approach to teaching nonparametric correlation. *Comprehensive Psychology, 3*, Article 11.IT.3.1.
+
+Kim, S. (2015). ppcor: An R package for a fast calculation to semi-partial correlation coefficients. *Communications for Statistical Applications and Methods, 22*, 665–674.
 
 Kline, R. B. (2016). *Principles and practice of structural equation modeling* (4th ed.). Guilford Press.
 
@@ -1326,5 +1337,9 @@ Jika Anda menggunakan PsyStat dalam karya yang dipublikasikan, kutiplah PsyStat,
 > Setiawan, T. (2026). *PsyStat: A statistical analysis application for psychology and the social sciences* (Version 2.0.0) [Computer software]. https://github.com/terysetn02-source/psystat
 
 Berkas sitasi yang dapat dibaca mesin (`CITATION.cff`) disertakan dalam repositori; GitHub menampilkan tombol **"Cite this repository"** berdasarkan berkas tersebut.
+
+### Penggunaan AI
+
+PsyStat digagas, dirancang, dan dikembangkan oleh Tery Setiawan. Asisten AI (Claude, Anthropic) digunakan untuk peninjauan kode, perbaikan bug, fitur tambahan, pengujian, dan dokumentasi. Penulis telah meninjau semua perubahan dan bertanggung jawab penuh atas perangkat lunak ini.
 
 PsyStat dirilis di bawah **MIT License**. Aplikasi ini dibangun di atas proyek sumber terbuka NumPy, pandas, SciPy, statsmodels, scikit-learn, matplotlib, pingouin, semopy, networkx, dan Qt (PyQt6), masing-masing dengan lisensinya sendiri.

@@ -240,6 +240,7 @@ python psystat.py
 </ul>
 <h3 id="44-membaca-hasil">4.4 Membaca hasil</h3>
 <p>Tabel mengikuti <strong>gaya APA 7</strong>: <em>M</em>, <em>SD</em>, <em>t</em>, <em>F</em>, <em>p</em> dicetak miring, nilai <em>p</em> dilaporkan tanpa nol di depan (<em>p</em> = .032; <em>p</em> &lt; .001), dan hasil yang signifikan disorot. Di bawah sebagian besar tabel, sebuah <strong>Note</strong> berwarna abu-abu menjelaskan statistik tersebut, menyatakan asumsi, dan mencantumkan referensinya. Banyak analisis diakhiri dengan <strong>kalimat hasil APA</strong> yang siap disunting dan, bila relevan, <strong>Reproducible Syntax</strong> dalam R dan Python.</p>
+<p><strong>Analisis yang lama</strong> berjalan di latar belakang. Setelah beberapa saat, sebuah jendela kecil menampilkan waktu yang telah berlalu, dan untuk bootstrap juga kemajuannya. <strong>Cancel</strong> menghentikan analisis; tidak ada yang ditambahkan ke hasil dan data Anda tidak berubah.</p>
 <h3 id="45-mode-terang-dan-gelap">4.5 Mode terang dan gelap</h3>
 <p><strong>Settings → Toggle Light/Dark Mode</strong> mengubah antarmuka. Tabel hasil selalu berada di halaman putih, seperti tampilannya saat diekspor atau dicetak. Jalankan ulang analisis untuk menggambar grafiknya dengan warna yang sesuai.</p>
 <h3 id="46-beberapa-dataset-sekaligus">4.6 Beberapa dataset sekaligus</h3>
@@ -597,12 +598,13 @@ python psystat.py
 <p><em>Module bar: <strong>Correlation</strong> (korelasi).</em></p>
 <ol>
 <li>Pilih <strong>dua variabel atau lebih</strong>.</li>
-<li>Pilih <strong>Method</strong>: <em>Pearson (Parametric)</em> untuk hubungan linear antarvariabel kontinu yang kira-kira berdistribusi normal; <em>Spearman (Non-Parametric)</em> untuk data ordinal, adanya pencilan, atau hubungan monotonik yang tidak linear.</li>
+<li>Pilih <strong>Method</strong>: <em>Pearson (Parametric)</em> untuk hubungan linear antarvariabel kontinu yang kira-kira berdistribusi normal; <em>Spearman (Non-Parametric)</em> untuk data ordinal, adanya pencilan, atau hubungan monotonik yang tidak linear; <em>Kendall's tau-b</em> untuk data ordinal dengan banyak nilai kembar atau sampel kecil (nilainya lebih kecil daripada <em>r</em> untuk hubungan yang sama, sehingga pedoman Cohen tidak berlaku).</li>
 <li>Pilih <strong>Missing Value Handling</strong> (penanganan data yang hilang): <em>Listwise</em> (satu sampel yang sama untuk semua korelasi) atau <em>Pairwise</em> (menggunakan semua data yang tersedia untuk setiap pasangan; <em>N</em> kemudian berbeda antarsel).</li>
 <li>Pilih <strong>p-value correction</strong> (koreksi nilai <em>p</em>) untuk banyaknya uji dalam sebuah matriks: <em>None (raw p-values)</em>, <em>Bonferroni</em>, atau <em>Benjamini–Hochberg (FDR)</em>.</li>
+<li>Untuk <strong>korelasi parsial</strong>, pilih satu atau beberapa variabel pada <strong>Control for</strong>. Setiap korelasi kemudian menunjukkan hubungan yang tersisa setelah pengaruh variabel kontrol dikeluarkan dari kedua variabel. Tersedia untuk Pearson dan Spearman; derajat bebasnya <em>n</em> − 2 − jumlah variabel kontrol (Kim, 2015).</li>
 <li>Tekan <strong>▶ Run Correlation</strong>.</li>
 </ol>
-<p><strong>Anda mendapatkan empat tab:</strong> <strong>Correlation</strong> (matriks), <strong>p-values</strong>, <strong>95% CIs</strong> (interval Fisher's <em>z</em>) dan <strong>Heatmap</strong>.</p>
+<p><strong>Anda mendapatkan empat tab:</strong> <strong>Correlation</strong> (matriks), <strong>p-values</strong>, <strong>95% CIs</strong> (interval Fisher's <em>z</em>, dengan galat baku Bonett dan Wright, 2000, untuk Spearman dan Kendall) dan <strong>Heatmap</strong>.</p>
 <p><strong>Interpretasi.</strong> Pedoman Cohen (1988): |<em>r</em>| ≈ .10 kecil, .30 sedang, .50 besar. Korelasi bukan kausalitas, dan pada banyak variabel sebagian hasil yang "signifikan" muncul secara kebetulan, sehingga tersedia opsi koreksi. Selalu periksa diagram pencar (scatterplot) (Bab 6) sebelum memercayai <em>r</em>.</p>
 <p><strong>Contoh pelaporan (data eksperimen).</strong> <em>"Prasangka pra-tes dan kecemasan antarkelompok berkorelasi positif, r(298) = .45, 95% CI [.35, .53], p &lt; .001."</em></p>
 <h3 id="91-grafik-peta-panas-heatmap-korelasi">9.1 Grafik: peta panas (heatmap) korelasi</h3>
@@ -653,7 +655,7 @@ python psystat.py
 <ul>
 <li>tabel <strong>ANOVA</strong> dengan ukuran efek (η², η² parsial), dan pemeriksaan asumsi seperti <strong>uji Levene</strong>;</li>
 <li><strong>uji Levene</strong> (berpusat median, yaitu Brown–Forsythe) pada semua sel rancangan dan, untuk rancangan satu arah, <strong>ANOVA Welch</strong> (robust terhadap varians yang tidak sama; R: <code>oneway.test</code>);</li>
-<li><strong>perbandingan berpasangan</strong> (post-hoc) dengan koreksi untuk pengujian berganda: Tukey, Games–Howell bila varians tidak sama (rancangan satu arah), Bonferroni; dan uji Dunn setelah Kruskal–Wallis. Dengan kovariat (ANCOVA) atau beberapa faktor, perbandingannya <strong>berbasis model</strong>: perbandingan ini membandingkan <em>rerata yang disesuaikan (estimated marginal means)</em> dengan suku galat model dan penyesuaian Tukey, persis seperti yang dilakukan <code>emmeans</code> di R;</li>
+<li><strong>perbandingan berpasangan</strong> (post-hoc) dengan koreksi untuk pengujian berganda: Tukey, Games–Howell bila varians tidak sama (rancangan satu arah), Bonferroni; dan <strong>uji Dunn</strong> (Dunn, 1964) setelah Kruskal–Wallis dengan tiga kelompok atau lebih. Uji Dunn membandingkan rerata peringkat dan melaporkan nilai <em>p</em> mentah serta nilai <em>p</em> terkoreksi Holm; gunakan yang terkoreksi. Dengan kovariat (ANCOVA) atau beberapa faktor, perbandingannya <strong>berbasis model</strong>: perbandingan ini membandingkan <em>rerata yang disesuaikan (estimated marginal means)</em> dengan suku galat model dan penyesuaian Tukey, persis seperti yang dilakukan <code>emmeans</code> di R;</li>
 <li>untuk ANCOVA, <strong>rerata kelompok yang disesuaikan</strong> dan pemeriksaan asumsi <strong>homogenitas kemiringan regresi</strong>;</li>
 <li>untuk beberapa variabel terikat, tab <strong>MANOVA</strong> (Wilks' λ, Pillai's trace) dengan Box's M untuk homogenitas kovarians;</li>
 <li>plot <strong>Raincloud</strong> per kelompok dan tab <strong>Syntax</strong> dengan kode <strong>R</strong> (<code>ez</code>) dan <strong>Python</strong> (<code>pingouin</code>) yang dapat direproduksi.</li>
@@ -1209,7 +1211,7 @@ PR ~ IC + SI
 <p><strong>Settings → Toggle Light/Dark Mode</strong>. Hasil tetap berada di halaman putih pada kedua mode (Bagian 4.5).</p>
 <hr />
 <h2 id="24-simpan-otomatis-dan-pemulihan-setelah-crash">24. Simpan otomatis dan pemulihan setelah crash</h2>
-<p>PsyStat menyimpan salinan dataset Anda (bukan hasilnya) di latar belakang <strong>setiap dua menit</strong> ke dalam <strong>folder privat di direktori sementara sistem operasi Anda</strong>; tidak ada yang diunggah ke mana pun. Jika program tertutup secara tak terduga (crash, listrik padam), saat Anda menjalankan PsyStat berikutnya program akan menawarkan untuk <strong>memulihkan sesi terakhir Anda</strong>.</p>
+<p>PsyStat menyimpan salinan pekerjaan yang belum disimpan (data, label, hasil, dan sintaks model) di latar belakang <strong>setiap dua menit</strong> ke dalam <strong>folder privat di direktori sementara sistem operasi Anda</strong>; tidak ada yang diunggah ke mana pun. Jika program tertutup secara tak terduga (crash, listrik padam), saat Anda menjalankan PsyStat berikutnya program akan menawarkan untuk <strong>memulihkan sesi terakhir Anda</strong>. Jendela PsyStat yang masih terbuka tidak pernah ditawarkan. Sesi yang tidak dipulihkan dalam seminggu akan dihapus.</p>
 <ul>
 <li>Simpan otomatis adalah jaring pengaman, <strong>bukan pengganti penyimpanan manual</strong>. Gunakan <strong>File → Save Project</strong> secara rutin.</li>
 <li>Jika simpan otomatis gagal (misalnya karena disk penuh), PsyStat menampilkan <strong>dialog peringatan</strong> dan pesan di bilah status. Kosongkan ruang disk dan simpan data Anda secara manual.</li>
@@ -1344,9 +1346,11 @@ Tidak. PsyStat berjalan sepenuhnya di komputer Anda dan tidak mengunggah data ma
 <p>Benjamini, Y., &amp; Hochberg, Y. (1995). Controlling the false discovery rate. <em>Journal of the Royal Statistical Society B, 57</em>, 289–300.</p>
 <p>Bentler, P. M. (1990). Comparative fit indexes in structural models. <em>Psychological Bulletin, 107</em>, 238–246.</p>
 <p>Bernaards, C. A., &amp; Jennrich, R. I. (2005). Gradient projection algorithms and software for arbitrary rotation criteria in factor analysis. <em>Educational and Psychological Measurement, 65</em>, 676–696.</p>
+<p>Bonett, D. G., &amp; Wright, T. A. (2000). Sample size requirements for estimating Pearson, Kendall and Spearman correlations. <em>Psychometrika, 65</em>, 23–28.</p>
 <p>Brosseau-Liard, P. E., &amp; Savalei, V. (2014). Adjusting incremental fit indices for nonnormality. <em>Multivariate Behavioral Research, 49</em>, 460–470.</p>
 <p>Cohen, J. (1988). <em>Statistical power analysis for the behavioral sciences</em> (2nd ed.). Lawrence Erlbaum.</p>
 <p>Dallal, G. E., &amp; Wilkinson, L. (1986). An analytic approximation to the distribution of Lilliefors's test statistic for normality. <em>The American Statistician, 40</em>, 294–296.</p>
+<p>Dunn, O. J. (1964). Multiple comparisons using rank sums. <em>Technometrics, 6</em>, 241–252.</p>
 <p>Epskamp, S., &amp; Fried, E. I. (2018). A tutorial on regularized partial correlation networks. <em>Psychological Methods, 23</em>, 617–634.</p>
 <p>Epskamp, S., Borsboom, D., &amp; Fried, E. I. (2018). Estimating psychological networks and their accuracy: A tutorial paper. <em>Behavior Research Methods, 50</em>, 195–212.</p>
 <p>Feldt, L. S. (1965). The approximate sampling distribution of Kuder–Richardson reliability coefficient twenty. <em>Psychometrika, 30</em>, 357–370.</p>
@@ -1355,11 +1359,13 @@ Tidak. PsyStat berjalan sepenuhnya di komputer Anda dan tidak mengunggah data ma
 <p>Foygel, R., &amp; Drton, M. (2010). Extended Bayesian information criteria for Gaussian graphical models. <em>Advances in Neural Information Processing Systems, 23</em>, 604–612.</p>
 <p>Friedman, J., Hastie, T., &amp; Tibshirani, R. (2008). Sparse inverse covariance estimation with the graphical lasso. <em>Biostatistics, 9</em>, 432–441.</p>
 <p>Hipp, J. R., &amp; Bauer, D. J. (2006). Local solutions in the estimation of growth mixture models. <em>Psychological Methods, 11</em>, 36–53.</p>
+<p>Holm, S. (1979). A simple sequentially rejective multiple test procedure. <em>Scandinavian Journal of Statistics, 6</em>, 65–70.</p>
 <p>Hu, L., &amp; Bentler, P. M. (1999). Cutoff criteria for fit indexes in covariance structure analysis. <em>Structural Equation Modeling, 6</em>, 1–55.</p>
 <p>Hyndman, R. J., Koehler, A. B., Ord, J. K., &amp; Snyder, R. D. (2008). <em>Forecasting with exponential smoothing: The state space approach</em>. Springer.</p>
 <p>Jeffreys, H. (1961). <em>Theory of probability</em> (3rd ed.). Oxford University Press.</p>
 <p>Kass, R. E., &amp; Raftery, A. E. (1995). Bayes factors. <em>Journal of the American Statistical Association, 90</em>, 773–795.</p>
 <p>Kerby, D. S. (2014). The simple difference formula: An approach to teaching nonparametric correlation. <em>Comprehensive Psychology, 3</em>, Article 11.IT.3.1.</p>
+<p>Kim, S. (2015). ppcor: An R package for a fast calculation to semi-partial correlation coefficients. <em>Communications for Statistical Applications and Methods, 22</em>, 665–674.</p>
 <p>Kline, R. B. (2016). <em>Principles and practice of structural equation modeling</em> (4th ed.). Guilford Press.</p>
 <p>Liang, F., Paulo, R., Molina, G., Clyde, M. A., &amp; Berger, J. O. (2008). Mixtures of <em>g</em> priors for Bayesian variable selection. <em>Journal of the American Statistical Association, 103</em>, 410–423.</p>
 <p>Ly, A., Verhagen, J., &amp; Wagenmakers, E.-J. (2016). Harold Jeffreys's default Bayes factor hypothesis tests. <em>Journal of Mathematical Psychology, 72</em>, 19–32.</p>
@@ -1386,4 +1392,6 @@ Tidak. PsyStat berjalan sepenuhnya di komputer Anda dan tidak mengunggah data ma
 <p>Setiawan, T. (2026). <em>PsyStat: A statistical analysis application for psychology and the social sciences</em> (Version 2.0.0) [Computer software]. https://github.com/terysetn02-source/psystat</p>
 </blockquote>
 <p>Berkas sitasi yang dapat dibaca mesin (<code>CITATION.cff</code>) disertakan dalam repositori; GitHub menampilkan tombol <strong>"Cite this repository"</strong> berdasarkan berkas tersebut.</p>
+<h3 id="penggunaan-ai">Penggunaan AI</h3>
+<p>PsyStat digagas, dirancang, dan dikembangkan oleh Tery Setiawan. Asisten AI (Claude, Anthropic) digunakan untuk peninjauan kode, perbaikan bug, fitur tambahan, pengujian, dan dokumentasi. Penulis telah meninjau semua perubahan dan bertanggung jawab penuh atas perangkat lunak ini.</p>
 <p>PsyStat dirilis di bawah <strong>MIT License</strong>. Aplikasi ini dibangun di atas proyek sumber terbuka NumPy, pandas, SciPy, statsmodels, scikit-learn, matplotlib, pingouin, semopy, networkx, dan Qt (PyQt6), masing-masing dengan lisensinya sendiri.</p></body></html>

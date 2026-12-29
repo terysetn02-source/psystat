@@ -134,4 +134,9 @@ PsyStat is released under the [MIT License](LICENSE). It builds on NumPy, pandas
 ## Author
 
 **Tery Setiawan**, Universitas Kristen Maranatha & Radboud University.
+
+### Use of AI
+
+PsyStat was conceived, designed and developed by Tery Setiawan. An AI assistant (Claude, Anthropic) was used for code review, bug fixes, additional features, tests and documentation. The author reviewed all changes and takes full responsibility for the software.
+
 [![DOI](https://zenodo.org/badge/github/1316698083.svg)](https://doi.org/10.5281/zenodo.21702055)

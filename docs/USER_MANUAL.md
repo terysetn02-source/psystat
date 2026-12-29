@@ -175,6 +175,8 @@ Most modules use list boxes labelled for their purpose (for example *Dependent V
 
 Tables follow **APA 7 style**: *M*, *SD*, *t*, *F*, *p* are italicised, *p* values are reported without a leading zero (*p* = .032; *p* < .001), and significant results are highlighted. Under most tables a grey **Note** explains the statistic, states assumptions, and gives the reference. Many analyses end with a ready-to-edit **APA results sentence** and, where applicable, **Reproducible Syntax** in R and Python.
 
+**Long analyses** run in the background. After a moment a small window shows the elapsed time, and for bootstraps the progress. **Cancel** stops the analysis; nothing is added to the results and your data are not changed.
+
 ### 4.5 Light and dark mode
 
 **Settings → Toggle Light/Dark Mode** switches the interface. Result tables always stay on a white page, as they will look when exported or printed. Run an analysis again to redraw its charts in the matching colours.
@@ -431,12 +433,13 @@ All graphs share the same controls (Section 6.6) and follow the light/dark setti
 *Module bar: **Correlation**.*
 
 1. Select **two or more variables**.
-2. Choose the **Method**: *Pearson (Parametric)* for linear relationships between roughly normal continuous variables; *Spearman (Non-Parametric)* for ordinal data, outliers or monotonic non-linear relations.
+2. Choose the **Method**: *Pearson (Parametric)* for linear relationships between roughly normal continuous variables; *Spearman (Non-Parametric)* for ordinal data, outliers or monotonic non-linear relations; *Kendall's tau-b* for ordinal data with many ties or small samples (its values are smaller than *r* for the same relationship, so Cohen's guidelines do not apply).
 3. Choose **Missing Value Handling**: *Listwise* (one common sample for all correlations) or *Pairwise* (uses all available data for each pair; the *N* then differs between cells).
 4. Choose a **p-value correction** for the many tests in a matrix: *None (raw p-values)*, *Bonferroni*, or *Benjamini–Hochberg (FDR)*.
-5. Press **▶ Run Correlation**.
+5. For **partial correlations**, select one or more variables under **Control for**. Each correlation then shows the relationship that remains after the control variables are taken out of both variables. Available for Pearson and Spearman; the degrees of freedom are *n* − 2 − number of control variables (Kim, 2015).
+6. Press **▶ Run Correlation**.
 
-**You get four tabs:** **Correlation** (the matrix), **p-values**, **95% CIs** (Fisher's *z* intervals) and a **Heatmap**.
+**You get four tabs:** **Correlation** (the matrix), **p-values**, **95% CIs** (Fisher's *z* intervals, with the standard errors of Bonett and Wright, 2000, for Spearman and Kendall) and a **Heatmap**.
 
 **Interpreting.** Cohen's (1988) guidelines: |*r*| ≈ .10 small, .30 medium, .50 large. A correlation is not causation, and with many variables some "significant" results arise by chance, which is why a correction is offered. Always look at the scatterplot (Chapter 6) before trusting *r*.
 
@@ -516,7 +519,7 @@ If assumptions are badly violated (strong outliers, tiny samples), switch to the
 
 * an **ANOVA** table with effect sizes (η², partial η²), and assumption checks such as **Levene's test**;
 * **Levene's test** (median-centred, i.e. Brown–Forsythe) across all cells of the design and, for one-way designs, **Welch's ANOVA** (robust to unequal variances; R: `oneway.test`);
-* **pairwise comparisons** (post-hoc) with correction for multiple testing: Tukey, Games–Howell when variances are unequal (one-way designs), Bonferroni; and Dunn's test after Kruskal–Wallis. With covariates (ANCOVA) or several factors the comparisons are **model-based**: they compare the *adjusted (estimated marginal) means* with the model's error term and a Tukey adjustment, exactly as `emmeans` does in R;
+* **pairwise comparisons** (post-hoc) with correction for multiple testing: Tukey, Games–Howell when variances are unequal (one-way designs), Bonferroni; and **Dunn's test** (Dunn, 1964) after Kruskal–Wallis with three or more groups. Dunn's test compares mean ranks and reports raw and Holm-adjusted *p*-values; use the adjusted ones. With covariates (ANCOVA) or several factors the comparisons are **model-based**: they compare the *adjusted (estimated marginal) means* with the model's error term and a Tukey adjustment, exactly as `emmeans` does in R;
 * for ANCOVA, **adjusted group means** and a check of the **homogeneity of regression slopes** assumption;
 * for several dependent variables, a **MANOVA** tab (Wilks' λ, Pillai's trace) with Box's M for covariance homogeneity;
 * a **Raincloud** plot per group and a **Syntax** tab with reproducible **R** (`ez`) and **Python** (`pingouin`) code.
@@ -1081,7 +1084,7 @@ At the top right of the window the **Exploratory Mode / APA Mode** switch contro
 
 ## 24. Autosave and crash recovery
 
-PsyStat saves a copy of your dataset (not the results) in the background **every two minutes** into a **private folder in your operating system's temporary directory**; nothing is uploaded anywhere. If the program closes unexpectedly (a crash, a power cut), the next time you start PsyStat it offers to **recover your last session**.
+PsyStat saves a copy of unsaved work (data, labels, results and model syntax) in the background **every two minutes** into a **private folder in your operating system's temporary directory**; nothing is uploaded anywhere. If the program closes unexpectedly (a crash, a power cut), the next time you start PsyStat it offers to **recover your last session**. PsyStat windows that are still open are never offered. Sessions that you do not recover within a week are deleted.
 
 * Autosave is a safety net, **not a substitute for saving**. Use **File → Save Project** regularly.
 * If autosave fails (for example because the disk is full), PsyStat shows a **warning dialog** and a status-bar message. Free up disk space and save your data manually.
@@ -1247,11 +1250,15 @@ Bentler, P. M. (1990). Comparative fit indexes in structural models. *Psychologi
 
 Bernaards, C. A., & Jennrich, R. I. (2005). Gradient projection algorithms and software for arbitrary rotation criteria in factor analysis. *Educational and Psychological Measurement, 65*, 676–696.
 
+Bonett, D. G., & Wright, T. A. (2000). Sample size requirements for estimating Pearson, Kendall and Spearman correlations. *Psychometrika, 65*, 23–28.
+
 Brosseau-Liard, P. E., & Savalei, V. (2014). Adjusting incremental fit indices for nonnormality. *Multivariate Behavioral Research, 49*, 460–470.
 
 Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2nd ed.). Lawrence Erlbaum.
 
 Dallal, G. E., & Wilkinson, L. (1986). An analytic approximation to the distribution of Lilliefors's test statistic for normality. *The American Statistician, 40*, 294–296.
+
+Dunn, O. J. (1964). Multiple comparisons using rank sums. *Technometrics, 6*, 241–252.
 
 Epskamp, S., & Fried, E. I. (2018). A tutorial on regularized partial correlation networks. *Psychological Methods, 23*, 617–634.
 
@@ -1269,6 +1276,8 @@ Friedman, J., Hastie, T., & Tibshirani, R. (2008). Sparse inverse covariance est
 
 Hipp, J. R., & Bauer, D. J. (2006). Local solutions in the estimation of growth mixture models. *Psychological Methods, 11*, 36–53.
 
+Holm, S. (1979). A simple sequentially rejective multiple test procedure. *Scandinavian Journal of Statistics, 6*, 65–70.
+
 Hu, L., & Bentler, P. M. (1999). Cutoff criteria for fit indexes in covariance structure analysis. *Structural Equation Modeling, 6*, 1–55.
 
 Hyndman, R. J., Koehler, A. B., Ord, J. K., & Snyder, R. D. (2008). *Forecasting with exponential smoothing: The state space approach*. Springer.
@@ -1278,6 +1287,8 @@ Jeffreys, H. (1961). *Theory of probability* (3rd ed.). Oxford University Press.
 Kass, R. E., & Raftery, A. E. (1995). Bayes factors. *Journal of the American Statistical Association, 90*, 773–795.
 
 Kerby, D. S. (2014). The simple difference formula: An approach to teaching nonparametric correlation. *Comprehensive Psychology, 3*, Article 11.IT.3.1.
+
+Kim, S. (2015). ppcor: An R package for a fast calculation to semi-partial correlation coefficients. *Communications for Statistical Applications and Methods, 22*, 665–674.
 
 Kline, R. B. (2016). *Principles and practice of structural equation modeling* (4th ed.). Guilford Press.
 
@@ -1327,5 +1338,9 @@ If you use PsyStat in published work, please cite it, and also cite the statisti
 > Setiawan, T. (2026). *PsyStat: A statistical analysis application for psychology and the social sciences* (Version 2.0.0) [Computer software]. https://github.com/terysetn02-source/psystat
 
 A machine-readable citation file (`CITATION.cff`) is included in the repository; GitHub shows a **"Cite this repository"** button from it.
+
+### Use of AI
+
+PsyStat was conceived, designed and developed by Tery Setiawan. An AI assistant (Claude, Anthropic) was used for code review, bug fixes, additional features, tests and documentation. The author reviewed all changes and takes full responsibility for the software.
 
 PsyStat is released under the **MIT License**. It builds on the open-source projects NumPy, pandas, SciPy, statsmodels, scikit-learn, matplotlib, pingouin, semopy, networkx and Qt (PyQt6), each under its own licence.
