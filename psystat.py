@@ -22,6 +22,7 @@ import numpy as np
 import scipy.stats as stats
 
 import psystat_io as pio
+import psystat_ranks as ranks
 from psystat_grid import DataGrid
 import psystat_report as report
 
@@ -6356,8 +6357,15 @@ class PsyStat(QMainWindow):
             direction = "positive" if d['r'] >= 0 else "negative"
             strength = "negligible" if abs(d['r']) < 0.10 else "small" if abs(d['r']) < 0.30 else "medium" if abs(d['r']) < 0.50 else "large"
             sig = "a statistically significant" if (pd.notna(d['p']) and d['p'] < 0.05) else "no statistically significant"
-            return (f"A {d['method']} correlation revealed {sig} {strength} {direction} relationship between "
-                    f"<i>{d['var1']}</i> and <i>{d['var2']}</i>, {'r<sub>s</sub>' if 'spearman' in str(d['method']).lower() else 'r'}({d['n']-2}) = {f(d['r'])}, {p(d['p'])}.")
+            symbol = {'spearman': 'r<sub>s</sub>', 'kendall': 'τ<sub>b</sub>'}.get(str(d['method']).lower(), 'r')
+            covs = d.get('covs') or []
+            if symbol.startswith('τ'):
+                strength, df_txt = "", ""        # Cohen's benchmarks are for r, and tau has no degrees of freedom
+            else:
+                df_txt = f"({d['n'] - 2 - len(covs)})"
+            strength += " " if strength else ""
+            return (f"A {d['method']} {'partial ' if covs else ''}correlation revealed {sig} {strength}{direction} relationship between "
+                    f"<i>{d['var1']}</i> and <i>{d['var2']}</i>{', controlling for ' + ', '.join(covs) if covs else ''}, {symbol}{df_txt} = {f(d['r'])}, {p(d['p'])}.")
 
         if kind == "Reliability":
             # d: {k, alpha, omega}
@@ -7258,7 +7266,7 @@ class PsyStat(QMainWindow):
 
         list_widgets = []
         # Include med_ivs and med_covs BEFORE sync_list runs so they are populated
-        for list_name in ['transform_vars', 'reverse_vars', 'item_cvi_vars', 'corr_vars',
+        for list_name in ['transform_vars', 'reverse_vars', 'item_cvi_vars', 'corr_vars', 'corr_covs',
                           'reg_block1', 'reg_block2', 'reg_block3', 'efa_vars', 'anova_dv', 'anova_covar',
                           'clus_vars', 'lca_vars', 'lgcm_vars', 'rm_vars', 'sna_vars',
                           'med_ivs', 'med_covs']:
@@ -8140,7 +8148,7 @@ class PsyStat(QMainWindow):
         This preserves the user's analysis configuration across a rename.
         """
         all_list_names = [
-            'transform_vars', 'reverse_vars', 'item_vars', 'item_cvi_vars', 'corr_vars',
+            'transform_vars', 'reverse_vars', 'item_vars', 'item_cvi_vars', 'corr_vars', 'corr_covs',
             'reg_block1', 'reg_block2', 'reg_block3', 'efa_vars', 'anova_dv', 'anova_covar',
             'clus_vars', 'lca_vars', 'lgcm_vars', 'rm_vars', 'sna_vars',
             'med_ivs', 'med_covs', 'anova_iv', 'catpca_vars', 'xtab_v1', 'xtab_v2',
@@ -10056,7 +10064,7 @@ class PsyStat(QMainWindow):
 
         cl.addWidget(QLabel("Method:"))
         self.corr_method = QComboBox()
-        self.corr_method.addItems(["Pearson (Parametric)", "Spearman (Non-Parametric)"])
+        self.corr_method.addItems(["Pearson (Parametric)", "Spearman (Non-Parametric)", "Kendall's tau-b (Non-Parametric, small samples or many ties)"])
         cl.addWidget(self.corr_method)
 
         cl.addWidget(QLabel("Missing Value Handling:"))
@@ -10090,6 +10098,11 @@ class PsyStat(QMainWindow):
         self.corr_vars.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.corr_vars.setMinimumHeight(150)
         self.setup_list_selection(cl, "Select Variables:", self.corr_vars, "Correlation Variables")
+
+        self.corr_covs = QListWidget()
+        self.corr_covs.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.corr_covs.setMinimumHeight(80)
+        self.setup_list_selection(cl, "Control for (optional, gives partial correlations):", self.corr_covs, "Covariates")
         
         btn = QPushButton("▶ Run Correlation")
         self._btn_run_corr = btn
@@ -10114,7 +10127,14 @@ class PsyStat(QMainWindow):
             selected = [self.corr_vars.item(i).text() for i in range(self.corr_vars.count())]
         if len(selected) < 2: return
         
-        method = "pearson" if "Pearson" in self.corr_method.currentText() else "spearman"
+        method = self.corr_method.currentText().split("'")[0].split()[0].lower()
+        covs = [item.text() for item in self.corr_covs.selectedItems()]
+        selected = [v for v in selected if v not in covs]
+        if len(selected) < 2:
+            QMessageBox.warning(self, "Too Few Variables", "Select at least two variables that are not also control variables."); return
+        if covs and method == "kendall":
+            QMessageBox.warning(self, "Not Available", "Partial correlations are available for Pearson and Spearman only."); return
+        r_symbol = {"pearson": "r", "spearman": "r<sub>s</sub>", "kendall": "τ<sub>b</sub>"}[method]
         is_pairwise = "Pairwise" in self.corr_missing.currentText()
         
         out = self.get_apa_css() + self.apa_banner()
@@ -10131,19 +10151,21 @@ class PsyStat(QMainWindow):
             # Each cell uses its own maximal available pair -- N can differ cell to cell.
             # No single shared "clean data" exists, so the missing-data note is computed
             # per-variable instead of as one shared listwise drop.
-            out += self.build_missing_data_note(self.df, selected, len(self.df[selected].dropna()))
+            out += self.build_missing_data_note(self.df, selected + covs, len(self.df[selected + covs].dropna()))
             out += ("<p style='font-size:12.5px; color:#6B7280;'><i>Pairwise deletion in use: the figures above "
                     "describe what listwise deletion would have discarded. Each correlation below instead uses "
                     "its own maximum available N (shown in parentheses), which may differ cell to cell.</i></p>")
         else:
-            data = self.df[selected].dropna()
+            data = self.df[selected + covs].dropna()
             try:
-                _assert_variation(data, selected, min_n=3, what='the correlation matrix')
+                _assert_variation(data, selected + covs, min_n=3 + len(covs), what='the correlation matrix')
             except ValueError as _ve:
                 QMessageBox.warning(self, "Cannot run correlation", str(_ve)); return
-            out += self.build_missing_data_note(self.df, selected, len(data))
+            out += self.build_missing_data_note(self.df, selected + covs, len(data))
 
-        out += f"<h2>{method.capitalize()} Correlation Matrix ({'Pairwise' if is_pairwise else 'Listwise'} Deletion)</h2>"
+        out += f"<h2>{method.capitalize()} {'Partial ' if covs else ''}Correlation Matrix ({'Pairwise' if is_pairwise else 'Listwise'} Deletion)</h2>"
+        if covs:
+            out += f"<p>Partial correlations, controlling for <b>{', '.join(covs)}</b>.</p>"
 
         # --- Pass 1: compute every unique pairwise correlation first (without rendering),
         # so a multiple-comparisons correction can be applied across the full set of
@@ -10155,14 +10177,14 @@ class PsyStat(QMainWindow):
                 if i >= j:
                     continue
                 if is_pairwise:
-                    pair_data = self.df[[var1, var2]].dropna()
+                    pair_data = self.df[[var1, var2] + covs].dropna()
                 else:
-                    pair_data = data[[var1, var2]]
+                    pair_data = data
                 n_pair = len(pair_data)
                 if n_pair < 3:
                     r, p = np.nan, np.nan
                 else:
-                    r, p = stats.pearsonr(pair_data[var1], pair_data[var2]) if method == "pearson" else stats.spearmanr(pair_data[var1], pair_data[var2])
+                    r, p = ranks.correlation(pair_data[var1], pair_data[var2], method, pair_data[covs] if covs else None)
                 cell_results[(var1, var2)] = (r, p, n_pair)
                 r_mat.loc[var1, var2] = r; r_mat.loc[var2, var1] = r
                 p_mat.loc[var1, var2] = p; p_mat.loc[var2, var1] = p
@@ -10220,6 +10242,8 @@ class PsyStat(QMainWindow):
             
         out += "</table><p style='font-size:13px;'><i>* p < .05, ** p < .01, *** p < .001 (uncorrected). Bolded values are significant after any correction applied below.</i></p>"
         out += "<div class='interpret'><i>Note.</i> <b>Interpretation (Cohen, 1988):</b> Effect sizes for correlations: <i>r</i> &approx; .10 (Small), .30 (Medium), .50 (Large). Significant values are bolded.</div>"
+        if method == "kendall":
+            out += "<p style='font-size:12.5px;color:#6B7280;'>Kendall's τ is on a different scale from <i>r</i>: the same relationship gives a smaller number, so Cohen's benchmarks do not apply to it.</p>"
         if "None" not in correction_choice:
             n_tests = len([v for v in cell_results.values() if not pd.isna(v[1])])
             out += (
@@ -10235,7 +10259,7 @@ class PsyStat(QMainWindow):
             _, v1, v2, r_s, p_s, n_s = strongest
             out += self.build_apa_writeup("Correlation", {
                 "method": method.capitalize(), "var1": v1, "var2": v2,
-                "r": r_s, "p": p_s, "n": n_s
+                "r": r_s, "p": p_s, "n": n_s, "covs": covs
             })
         
         tv = ResultView(); tv.setHtml(out)
@@ -10280,11 +10304,13 @@ class PsyStat(QMainWindow):
 
         # ── ENHANCEMENT: 95% CI matrix tab (Fisher's Z) ───────────────────────
         try:
-            out_ci = self.get_apa_css() + self.apa_banner() + f"<h2>95% Confidence Intervals for r (Fisher's Z)</h2>"
+            out_ci = self.get_apa_css() + self.apa_banner() + f"<h2>95% Confidence Intervals for {r_symbol} (Fisher's Z)</h2>"
             out_ci += ("<p style='font-size:12.5px;color:#6B7280;'>"
                        "CIs computed via Fisher's Z transformation: "
                        "Z' = arctanh(r), CI on Z scale, back-transformed to r. "
-                       "CIs that exclude 0 correspond to p &lt; .05.</p>")
+                       + {"pearson": "", "spearman": "Standard error after Bonett and Wright (2000). ",
+                          "kendall": "Standard error after Bonett and Wright (2000). "}[method] +
+                       "CIs are not adjusted for multiple comparisons.</p>")
             out_ci += "<table class='apa'><tr><th>Variable</th>"
             for col in selected: out_ci += f"<th>{col}</th>"
             out_ci += "</tr>"
@@ -10296,17 +10322,12 @@ class PsyStat(QMainWindow):
                     else:
                         key = (var1, var2) if (var1, var2) in cell_results else (var2, var1)
                         r_val, p_val, n_pair = cell_results.get(key, (np.nan, np.nan, 0))
-                        if pd.isna(r_val) or n_pair < 4:
+                        ci_lo, ci_hi = ranks.correlation_ci(r_val, n_pair, method, len(covs))
+                        if pd.isna(ci_lo):
                             out_ci += "<td>N/A</td>"
                         else:
-                            # Fisher Z transform
-                            z_r   = np.arctanh(np.clip(r_val, -0.9999, 0.9999))
-                            se_z  = 1.0 / np.sqrt(n_pair - 3)
-                            z_crit = 1.95996  # z for α=.05, two-tailed
-                            ci_lo = np.tanh(z_r - z_crit * se_z)
-                            ci_hi = np.tanh(z_r + z_crit * se_z)
                             sig   = (ci_lo > 0 or ci_hi < 0)  # CI excludes 0
-                            cell_str = (f"r = {self.fmt(r_val)}<br>"
+                            cell_str = (f"{r_symbol} = {self.fmt(r_val)}<br>"
                                         f"<span style='font-size:11px;'>"
                                         f"[{self.fmt(ci_lo)}, {self.fmt(ci_hi)}]</span>")
                             if sig:
@@ -10323,7 +10344,7 @@ class PsyStat(QMainWindow):
         # --- Modern diagonal correlation heatmap (lower triangle only) ---
         if MATPLOTLIB_AVAILABLE:
             try:
-                heat_widget = self.build_correlation_heatmap(r_mat, p_mat, method)
+                heat_widget = self.build_correlation_heatmap(r_mat, p_mat, method + (" partial" if covs else ""))
                 if heat_widget is not None:
                     self.corr_tabs.addTab(heat_widget, f"Heatmap ({timestamp})")
             except Exception:
@@ -11094,9 +11115,20 @@ class PsyStat(QMainWindow):
                                 f"<div class='interpret'><i>Note.</i> The Kruskal-Wallis H test (Kruskal &amp; Wallis, 1952) "
                                 f"compares the ranked distributions of <i>{dv}</i> across <i>{first_iv}</i> groups without "
                                 f"assuming normality or equal variances. A significant result (p &lt; .05) indicates at "
-                                f"least one group's distribution differs; consider Dunn's test (not yet implemented here) "
-                                f"or pairwise Mann-Whitney U tests with a Bonferroni correction for post-hoc comparisons.</div>"
+                                f"least one group's distribution differs. Dunn's test below shows which.</div>"
                             )
+                            if len(kw_groups) > 2:
+                                levels = _sorted_levels(data_sub[first_iv])
+                                by_level = {g: data_sub.loc[data_sub[first_iv] == g, dv].to_numpy(dtype=float) for g in levels}
+                                out += ("<h3>Dunn's Test (Pairwise Comparisons of Mean Ranks)</h3><table class='apa'><tr><th>Comparison</th>"
+                                        "<th>Mean rank 1</th><th>Mean rank 2</th><th>z</th><th>p</th><th>p (Holm)</th></tr>")
+                                for g1, g2, m1, m2, z, p, p_holm in ranks.dunn_test(by_level):
+                                    holm_txt = f"<span class='sig'>{self.apa_p(p_holm)}</span>" if p_holm < 0.05 else self.apa_p(p_holm)
+                                    out += (f"<tr><td style='text-align:left;'>{g1} vs {g2}</td><td>{self.fmt(m1)}</td><td>{self.fmt(m2)}</td>"
+                                            f"<td>{self.fmt(z)}</td><td>{self.apa_p(p)}</td><td>{holm_txt}</td></tr>")
+                                out += ("</table><div class='interpret'><i>Note.</i> Dunn's (1964) test uses the ranks and the tie correction of the "
+                                        "Kruskal-Wallis test. Judge significance by the Holm-adjusted p-value (Holm, 1979)"
+                                        + ("" if kw_p < 0.05 else "; the overall test is not significant, so do not interpret single comparisons") + ".</div>")
                     except Exception:
                         pass
                 elif self.anova_kw.isChecked():
