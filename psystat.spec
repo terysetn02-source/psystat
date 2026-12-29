@@ -41,9 +41,9 @@ def _no_tests(name):
 HIDDEN = ["resources", "mistune", "openpyxl", "xlrd", "pyreadstat", "docx",
           "matplotlib.backends.backend_qtagg", "matplotlib.backends.backend_agg",
           "scipy.special._cdflib", "scipy.special.cython_special"]
-for pkg in ("statsmodels", "pingouin", "semopy", "altair", "seaborn",
+for pkg in ("statsmodels", "patsy", "pingouin", "semopy", "altair", "seaborn",
             "pandas_flavor", "networkx.algorithms.community", "sklearn.covariance", "sklearn.mixture",
-            "sklearn.cluster", "sklearn.decomposition", "sklearn.utils", "sklearn.neighbors"):
+            "sklearn.cluster", "sklearn.decomposition", "sklearn.linear_model", "sklearn.utils", "sklearn.neighbors"):
     try:
         HIDDEN += collect_submodules(pkg, filter=_no_tests)
     except Exception as exc:                                   # an optional package that is not installed

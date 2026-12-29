@@ -3,9 +3,10 @@
 import numpy as np
 import pandas as pd
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFormLayout, QGroupBox, QLabel, QMessageBox,
+from PyQt6.QtWidgets import (QApplication, QComboBox, QFormLayout, QGroupBox, QLabel, QMessageBox,
     QPushButton, QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
+from psystat_lib.ui.cfa_reports import CfaReportMixin
 from psystat_lib.ui.result_page import ResultPage
 from psystat_lib import libs
 from psystat_lib.background import _cancellable
@@ -15,12 +16,12 @@ from psystat_lib.libs import _lazy_load_sem, SEM_AVAILABLE
 from psystat_lib.widgets import _make_err_tab, _mono_font
 
 
-class CfaMixin:
+class CfaMixin(CfaReportMixin):
     def init_cfa_tab(self):
         cw = QWidget(); cl = QVBoxLayout(cw)
         cl.setAlignment(Qt.AlignmentFlag.AlignTop)
         _lazy_load_sem()  # trigger semopy availability check
-        if not SEM_AVAILABLE: 
+        if not SEM_AVAILABLE:
             lbl = QLabel("Missing module: semopy")
             lbl.setWordWrap(True); lbl.setMinimumWidth(10)
             cl.addWidget(lbl)
@@ -32,12 +33,12 @@ class CfaMixin:
         lbl_ex = QLabel("Example Syntax (Do not edit):")
         lbl_ex.setWordWrap(True); lbl_ex.setMinimumWidth(10)
         cl.addWidget(lbl_ex)
-        
+
         ex_box = QTextEdit()
         ex_box.setReadOnly(True)
         ex_box.setStyleSheet("background-color: #F3F4F6; color: #4B5563; font-family: Consolas, Menlo, 'DejaVu Sans Mono', monospace;")
         if self.is_dark_mode: ex_box.setStyleSheet("background-color: #1F2937; color: #9CA3AF; font-family: Consolas, Menlo, 'DejaVu Sans Mono', monospace;")
-        ex_box.setPlainText("# Use '=~' to assign indicators to a Latent factor\nAnxiety =~ item1 + item2 + item3\nDepression =~ item4 + item5 + item6")
+        ex_box.setPlainText("# factor =~ its items\nAnxiety =~ item1 + item2 + item3\nDepression =~ item4 + item5 + item6")
         # Size the box to fit its actual 3-line example exactly, rather than letting a
         # generic QTextEdit expand and eat space the syntax editor below needs more.
         fm = ex_box.fontMetrics()
@@ -51,7 +52,7 @@ class CfaMixin:
         lbl_syn = QLabel("Your Lavaan Syntax:")
         lbl_syn.setWordWrap(True); lbl_syn.setMinimumWidth(10)
         cl.addWidget(lbl_syn)
-        
+
         self.cfa_syntax = QTextEdit()
         self.cfa_syntax.setFont(_mono_font(12))
         self.cfa_syntax.setMinimumHeight(150)
@@ -67,12 +68,16 @@ class CfaMixin:
         self.cfa_estimator_combo.addItems([
             "ML — Maximum Likelihood (normal-theory SE)",
             "MLR — ML with robust (sandwich) SE & scaled \u03c7\u00b2",
+            "WLSMV — for ordinal items (Likert, yes/no)",
         ])
         self.cfa_estimator_combo.setToolTip(
             "ML: standard errors and \u03c7\u00b2 assume multivariate normality.\n\n"
             "MLR: same ML estimates, but Huber-White sandwich standard errors and a Yuan-Bentler\n"
             "scaled \u03c7\u00b2 (with scaled and robust CFI / TLI / RMSEA). Use when the data show marked multivariate\n"
-            "non-normality (skew / kurtosis). Uses the Yuan-Bentler (Mplus variant) scaled test, as lavaan does."
+            "non-normality (skew / kurtosis). Uses the Yuan-Bentler (Mplus variant) scaled test, as lavaan does.\n\n"
+            "WLSMV: treats every item as ordinal. The model is fitted to polychoric correlations with diagonally weighted\n"
+            "least squares, robust standard errors and a mean- and variance-adjusted \u03c7\u00b2 (lavaan: ordered = TRUE).\n"
+            "Recommended for items with 2 to 5 response options."
         )
         _md_lay.addRow("Estimator:", self.cfa_estimator_combo)
 
@@ -101,22 +106,34 @@ class CfaMixin:
             "FIML works with both ML and MLR and gives all fit indices (lavaan-equivalent)."
         )
         _md_lay.addRow("Missing data method:", self.cfa_missing_combo)
-        self.cfa_ordinal_warn = QCheckBox("My indicators are ordinal (Likert ≤ 5 pts) — show warning")
-        self.cfa_ordinal_warn.setChecked(False)
-        self.cfa_ordinal_warn.setToolTip(
-            "When checked, PsyStat appends a note that ML on Pearson correlations\n"
-            "can inflate χ² and distort fit indices for ordinal data.\n"
-            "For fully correct ordinal CFA, use lavaan with estimator='WLSMV'."
-        )
-        _md_lay.addRow("", self.cfa_ordinal_warn)
         cl.addWidget(_md_grp)
+
+        _mg_grp = QGroupBox("Compare Groups (Measurement Invariance)")
+        _mg_grp.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        _mg_lay = QFormLayout(_mg_grp)
+        _mg_lay.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        self.cfa_group = QComboBox()
+        self.enable_drag_drop_combo(self.cfa_group)
+        self.cfa_group.setToolTip(
+            "Leave empty for an ordinary CFA. With a grouping variable (for example gender or country), the model is fitted\n"
+            "in all groups at once with increasing equality constraints: configural, metric (equal loadings), scalar\n"
+            "(also equal intercepts) and strict (also equal residual variances)."
+        )
+        _mg_lay.addRow("Grouping variable (optional):", self.cfa_group)
+        cl.addWidget(_mg_grp)
+
+        def _match_controls(_index=None):
+            ordinal = self.cfa_estimator_combo.currentIndex() == 2
+            for combo in (self.cfa_metric_combo, self.cfa_missing_combo, self.cfa_group):
+                combo.setEnabled(not ordinal)            # WLSMV: polychoric correlations of complete cases, one group
+        self.cfa_estimator_combo.currentIndexChanged.connect(_match_controls)
 
         btn = QPushButton("▶ Run CFA")
         self._btn_run_cfa = btn
         btn.clicked.connect(self.run_cfa)
         btn.setStyleSheet("margin-top: 15px;")
         cl.addWidget(btn)
-        
+
         tab, self.cfa_tabs = self.create_split_module(cw)
         self.tabs.addWidget(tab)
 
@@ -150,6 +167,7 @@ class CfaMixin:
             # missing on unrelated columns were incorrectly dropped.
             lat_vars = []
             obs_vars_in_model = []
+            indicators = set()
             for line in syn.split('\n'):
                 line = line.strip()
                 if not line or line.startswith('#'):
@@ -162,6 +180,7 @@ class CfaMixin:
                     # Parse RHS indicators: split on + and strip comments/whitespace
                     for token in re.split(r'[+,]', rhs):
                         token = re.sub(r'#.*', '', token).strip()
+                        indicators.add(token)
                         if token and token not in obs_vars_in_model and token not in lat_vars:
                             obs_vars_in_model.append(token)
                 elif '~' in line and '=~' not in line:
@@ -192,6 +211,19 @@ class CfaMixin:
             missing_note = self.build_missing_data_note(self.df, cols_to_use, clean_n)
 
             # ── Estimator / metric / missing-data choices ─────────────────────────
+            ordinal = self.cfa_estimator_combo.currentIndex() == 2
+            group_var = "" if ordinal else self.cfa_group.currentText()
+            if ordinal or group_var:
+                others = [c for c in obs_vars_in_model if c in self.df.columns and c not in indicators]
+                if others:
+                    raise ValueError(f"{', '.join(others)}: {'WLSMV' if ordinal else 'the comparison of groups'} works for measurement "
+                                     "models, in which every observed variable is an indicator of a factor (=~).")
+            if ordinal:
+                self._run_cfa_ordinal(syn, clean_df, cols_to_use, lat_vars, missing_note)
+                return
+            if group_var:
+                self._run_cfa_groups(syn, cols_to_use, group_var)
+                return
             use_mlr  = self.cfa_estimator_combo.currentIndex() == 1
             want_raw = self.cfa_metric_combo.currentIndex() == 1
             want_fiml = 'FIML' in self.cfa_missing_combo.currentText()
@@ -245,8 +277,8 @@ class CfaMixin:
 
             # Prepend method note
             if use_mlr:
-                _est_txt = (f"<b>Estimator: MLR</b> (ML estimates; Huber-White sandwich SE with observed information; "
-                            f"Yuan-Bentler scaled &chi;&sup2;, Mplus variant)")
+                _est_txt = ("<b>Estimator: MLR</b> (ML estimates; Huber-White sandwich SE with observed information; "
+                            "Yuan-Bentler scaled &chi;&sup2;, Mplus variant)")
             else:
                 _est_txt = (f"<b>Estimator: ML</b> (normal-theory SE, {fit_info['information']} information)")
             if use_fiml:
@@ -278,114 +310,18 @@ class CfaMixin:
                                  if use_mlr else "Maximum Likelihood (ML)"),
                 metric_raw=want_raw, robust_info=None, fit_unavailable=False,
                 std_all_df=_std_all_df, std_lv_df=_std_lv_df, fit_info=fit_info)
-            # Append ordinal indicator warning if user flagged Likert items (Fix 6)
-            _ordinal_warn_chk = getattr(self, 'cfa_ordinal_warn', None)
-            if _ordinal_warn_chk is not None and _ordinal_warn_chk.isChecked():
-                html += (
-                    "<div style='background:#FEF3C7; border-left:4px solid #D97706; padding:10px 14px; "
-                    "margin:12px 0; font-size:13px; color:#78350F;'>"
-                    "<b>⚠ Ordinal Indicator Warning:</b> You indicated your items are ordinal (Likert). "
-                    "PsyStat uses ML on Pearson correlations, which can inflate χ² and produce "
-                    "underestimated CFI / overestimated RMSEA compared to WLSMV on polychoric correlations. "
-                    "For fully correct ordinal CFA, run the same model in R with:<br>"
-                    "<code style='background:#FDE68A; padding:2px 6px; border-radius:3px;'>"
-                    "lavaan::cfa(model, data=df, estimator='WLSMV', ordered=TRUE)</code>"
-                    "</div>"
-                )
             html = method_note + html
 
-            # ── Standardized loadings for reliability/AVE ─────────────────────
-            # We need Std.all (fully standardized) loadings for CR and AVE.
-            # Try sources in order of accuracy, same hierarchy as the report generator.
-            std_load_src = None   # will be a DataFrame with lval/op/rval/std_col
-            std_col      = None
+            if _std_all_df is None:
+                _std_all_df = ins.assign(**{'Est. Std': np.nan})
+            html += self._cfa_reliability_html(_std_all_df, lat_vars, num_df)
 
-            try:
-                _ins_all = model.inspect(std_est=True)
-                if 'Est. Std' in _ins_all.columns:
-                    std_load_src = _ins_all
-                    std_col      = 'Est. Std'
-            except Exception as _std_e:
-                import sys as _s; print(f"[PsyStat] SEM std solution failed: {_std_e}", file=_s.stderr)
-
-            if std_load_src is None:
-                # Manual fallback: compute Std.all from implied covariance matrix
-                try:
-                    lv_var = {r['lval']: float(r['Estimate'])
-                              for _, r in ins[ins['op'] == '~~'].iterrows()
-                              if r['lval'] == r['rval']}
-                    sigma_raw = model.calculate_sigma()[0]
-                    obs_cols  = [c for c in num_df.columns
-                                 if c in ins['rval'].values or c in ins['lval'].values]
-                    obs_cols  = obs_cols[:sigma_raw.shape[0]]
-                    sigma     = pd.DataFrame(sigma_raw, index=obs_cols, columns=obs_cols)
-
-                    def _sd(name):
-                        if name in sigma.columns:
-                            v = sigma.loc[name, name]
-                            return float(np.sqrt(v)) if v > 0 else 1.0
-                        return float(np.sqrt(lv_var.get(name, 1.0))) if lv_var.get(name, 1.0) > 0 else 1.0
-
-                    rows_manual = ins.copy()
-                    rows_manual['Est. Std'] = rows_manual.apply(
-                        lambda r: float(r['Estimate']) * _sd(r['rval']) / _sd(r['lval'])
-                        if _sd(r['lval']) != 0 else np.nan, axis=1
-                    )
-                    std_load_src = rows_manual
-                    std_col      = 'Est. Std'
-                except Exception:
-                    std_load_src = ins   # last resort: use unstandardized
-                    std_col      = 'Estimate'
-
-            if _std_all_df is not None:
-                std_load_src, std_col = _std_all_df, 'Est. Std'
-            html += "<h2>Construct Reliability and Validity</h2>"
-            html += ("<table class='apa'><tr>"
-                     "<th>Latent Construct</th>"
-                     "<th>Cronbach's &alpha;</th>"
-                     "<th>McDonald's &omega; (= CR)</th>"
-                     "<th>Average Variance Extracted (AVE)</th>"
-                     "</tr>")
-
-            for lat in lat_vars:
-                try:
-                    rows = std_load_src[
-                        ((std_load_src['lval'] == lat) & (std_load_src['op'] == '=~')) |
-                        ((std_load_src['rval'] == lat) & (std_load_src['op'] == '~'))
-                    ]
-                    std_loadings = pd.to_numeric(rows[std_col], errors='coerce').dropna().values
-
-                    if len(std_loadings) > 0:
-                        sum_lam      = np.sum(std_loadings)
-                        sum_lam2     = np.sum(std_loadings ** 2)
-                        error_vars   = 1 - (std_loadings ** 2)
-                        sum_errors   = np.sum(error_vars)
-
-                        cr  = (sum_lam ** 2) / ((sum_lam ** 2) + sum_errors) if (sum_lam ** 2 + sum_errors) > 0 else np.nan
-                        ave = sum_lam2 / (sum_lam2 + sum_errors) if (sum_lam2 + sum_errors) > 0 else np.nan
-
-                        # Cronbach's alpha from raw item scores
-                        item_names  = rows['rval'].tolist() + rows['lval'].tolist()
-                        valid_items = [i for i in item_names if i in num_df.columns and i != lat]
-                        alpha       = calc_cronbach_alpha(num_df[valid_items].dropna()) if len(valid_items) > 1 else np.nan
-
-                        omega_cell = (f"<span style='font-weight:900; color:#047857; font-size:16px;'>"
-                                      f"{self.fmt(cr)}</span>")
-                        html += (f"<tr><td>{lat}</td><td>{self.fmt(alpha)}</td>"
-                                 f"<td>{omega_cell}</td><td>{self.fmt(ave)}</td></tr>")
-                    else:
-                        html += f"<tr><td>{lat}</td><td>-</td><td>-</td><td>-</td></tr>"
-                except Exception:
-                    html += f"<tr><td>{lat}</td><td>-</td><td>-</td><td>-</td></tr>"
-                    
-            html += "</table><div class='interpret'><i>Note.</i> <b>Guidelines (Fornell & Larcker, 1981):</b> Excellent construct validity is established when AVE ≥ 0.50 and CR ≥ 0.70. <b>CR (Composite Reliability) is computed identically to McDonald's ω (total)</b> from standardized factor loadings (ω = (Σλ)² / [(Σλ)² + Σθ]; McDonald, 1999) -- the two terms are used interchangeably in the SEM/CFA literature.</div>"
-            
             # Appending Hu & Bentler 1999 Interpretation Guide for CFA Fit
             html += "<div class='interpret' style='margin-top:15px; border-top: 1px dashed #9CA3AF; padding-top: 10px;'><i>Note.</i> <b>Model Fit Interpretation Guidelines (Hu & Bentler, 1999):</b><br>"
             html += "<b>Excellent Fit:</b> CFI &ge; .95, TLI &ge; .95, RMSEA &le; .06, SRMR &le; .08.<br>"
             html += "<b>Acceptable Fit:</b> CFI/TLI &ge; .90, RMSEA &le; .08, SRMR &le; .10.<br>"
             html += "<b>Comparison to R (lavaan):</b> estimates, SEs, &chi;&sup2; and fit indices are computed with lavaan's formulas and should agree to ~4 decimals when the same estimator, missing-data method and (raw) data metric are used.</div>"
-            
+
             page = ResultPage(self.cfa_tabs, "CFA")
             page.add("Results", html)
 
@@ -399,3 +335,47 @@ class CfaMixin:
         except Exception as e:
             self.statusBar().clearMessage()
             self.cfa_tabs.addTab(_make_err_tab(e), "⚠ Error")
+
+    def _cfa_reliability_html(self, std, lat_vars, num_df):
+        """Alpha, omega and AVE per factor. std: parameter table with the fully standardised estimates in 'Est. Std'."""
+        html = "<h2>Construct Reliability and Validity</h2>"
+        html += ("<table class='apa'><tr>"
+                 "<th>Latent Construct</th>"
+                 "<th>Cronbach's &alpha;</th>"
+                 "<th>McDonald's &omega; (= CR)</th>"
+                 "<th>Average Variance Extracted (AVE)</th>"
+                 "</tr>")
+
+        for lat in lat_vars:
+            try:
+                rows = std[
+                    ((std['lval'] == lat) & (std['op'] == '=~')) |
+                    ((std['rval'] == lat) & (std['op'] == '~'))
+                ]
+                std_loadings = pd.to_numeric(rows['Est. Std'], errors='coerce').dropna().values
+
+                if len(std_loadings) > 0:
+                    sum_lam      = np.sum(std_loadings)
+                    sum_lam2     = np.sum(std_loadings ** 2)
+                    error_vars   = 1 - (std_loadings ** 2)
+                    sum_errors   = np.sum(error_vars)
+
+                    cr  = (sum_lam ** 2) / ((sum_lam ** 2) + sum_errors) if (sum_lam ** 2 + sum_errors) > 0 else np.nan
+                    ave = sum_lam2 / (sum_lam2 + sum_errors) if (sum_lam2 + sum_errors) > 0 else np.nan
+
+                    # Cronbach's alpha from raw item scores
+                    item_names  = rows['rval'].tolist() + rows['lval'].tolist()
+                    valid_items = [i for i in item_names if i in num_df.columns and i != lat]
+                    alpha       = calc_cronbach_alpha(num_df[valid_items].dropna()) if len(valid_items) > 1 else np.nan
+
+                    omega_cell = (f"<span style='font-weight:900; color:#047857; font-size:16px;'>"
+                                  f"{self.fmt(cr)}</span>")
+                    html += (f"<tr><td>{lat}</td><td>{self.fmt(alpha)}</td>"
+                             f"<td>{omega_cell}</td><td>{self.fmt(ave)}</td></tr>")
+                else:
+                    html += f"<tr><td>{lat}</td><td>-</td><td>-</td><td>-</td></tr>"
+            except Exception:
+                html += f"<tr><td>{lat}</td><td>-</td><td>-</td><td>-</td></tr>"
+
+        html += "</table><div class='interpret'><i>Note.</i> <b>Guidelines (Fornell & Larcker, 1981):</b> Excellent construct validity is established when AVE ≥ 0.50 and CR ≥ 0.70. <b>CR (Composite Reliability) is computed identically to McDonald's ω (total)</b> from standardized factor loadings (ω = (Σλ)² / [(Σλ)² + Σθ]; McDonald, 1999) -- the two terms are used interchangeably in the SEM/CFA literature.</div>"
+        return html

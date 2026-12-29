@@ -150,7 +150,7 @@ def generate_nav_icon(kind, dark=False, size_px=48, dpi=100):
     from matplotlib.backends.backend_agg import FigureCanvasAgg
 
     accent = '#6FCF97' if dark else '#334155'
-    accent2 = '#A7F3C5' if dark else '#EFF3F8'
+    accent2 = '#A7F3C5' if dark else '#94A3B8'
     accent3 = '#FBBF24' if dark else '#F59E0B'
     fig = Figure(figsize=(size_px / dpi, size_px / dpi), dpi=dpi)
     ax = fig.add_subplot(111)
@@ -244,11 +244,28 @@ def generate_nav_icon(kind, dark=False, size_px=48, dpi=100):
             y = 1 / (1 + np.exp(-12 * (x - 0.5)))
             ax.plot(x, y, color=accent, linewidth=1.8)
             ax.axhline(0.8, color=accent3, linewidth=1, linestyle='--')
+        elif "Mixed" in kind:
+            for start, slope in ((0.55, 0.35), (0.35, 0.3), (0.2, 0.2), (0.05, 0.3)):
+                ax.plot([0, 1], [start, start + slope], color=accent, linewidth=1.0, alpha=0.7)
+            ax.plot([0, 1], [0.29, 0.58], color=accent3, linewidth=2.0)
+        elif "Imputation" in kind:
+            for r in range(3):
+                for c in range(3):
+                    gap = (r, c) in ((0, 1), (1, 2), (2, 0))
+                    ax.scatter([0.15 + 0.35 * c], [0.15 + 0.35 * r], marker="s", s=36, color="none" if gap else accent,
+                               edgecolor=accent3 if gap else accent, linewidth=1.3)
+        elif "Bayesian" in kind:
+            x = np.linspace(0, 1, 60)
+            ax.plot(x, 0.45 * np.exp(-((x - 0.35) / 0.2) ** 2), color=accent, linewidth=1.4, linestyle="--")
+            ax.plot(x, 0.95 * np.exp(-((x - 0.62) / 0.1) ** 2), color=accent3, linewidth=1.8)
         else:
             ax.scatter([0.5], [0.5], color=accent, s=40)
 
-        ax.set_xlim(-0.05, 1.05)
-        ax.set_ylim(-0.05, 1.05)
+        if any(k in kind for k in ("Descriptives", "Item Analysis", "Correlation", "Compare", "Variance", "Regression", "Forecasting", "EFA")):
+            ax.margins(0.06)                       # these are drawn in the units of their data
+        else:
+            ax.set_xlim(-0.05, 1.05)
+            ax.set_ylim(-0.05, 1.05)
         fig.patch.set_alpha(0)
         ax.patch.set_alpha(0)
         fig.tight_layout(pad=0.15)

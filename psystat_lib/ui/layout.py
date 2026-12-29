@@ -30,7 +30,7 @@ class LayoutMixin:
             self.item_vars, self.anova_iv, self.dummy_var, self.catpca_vars,
             self.xtab_v1, self.xtab_v2, self.desc_list,
             # Bayes widgets accept all variable types — show all columns
-            self.bayes_dv, self.bayes_iv, self.bayes_covs, self.bayes_med,
+            self.bayes_dv, self.bayes_iv, self.bayes_covs, self.bayes_med, self.mix_fixed, self.imp_vars, self.imp_x,
         ]
         for attr in ('t_iv', 'bayes_iv', 'remove_filter_var'):
             if hasattr(self, attr) and getattr(self, attr) is list_widget:
@@ -486,7 +486,7 @@ class LayoutMixin:
         for list_name in ['transform_vars', 'reverse_vars', 'item_cvi_vars', 'corr_vars', 'corr_covs',
                           'reg_block1', 'reg_block2', 'reg_block3', 'efa_vars', 'anova_dv', 'anova_covar',
                           'clus_vars', 'lca_vars', 'lgcm_vars', 'rm_vars', 'sna_vars',
-                          'med_ivs', 'med_covs']:
+                          'med_ivs', 'med_covs', 'mix_wide', 'mix_slopes']:
             if hasattr(self, list_name): list_widgets.append(getattr(self, list_name))
         for w in list_widgets: sync_list(w, cols)
 
@@ -494,17 +494,18 @@ class LayoutMixin:
         # bayes_dv/iv/covs/med added here: Bayesian analyses accept any variable type
         # (continuous, binary, ordinal) so all columns must be shown, not just numeric.
         for list_name in ['item_vars', 'anova_iv', 'catpca_vars', 'xtab_v1', 'xtab_v2', 'desc_list',
-                          'bayes_dv', 'bayes_iv', 'bayes_covs', 'bayes_med']:
+                          'bayes_dv', 'bayes_iv', 'bayes_covs', 'bayes_med', 'mix_fixed', 'imp_vars', 'imp_x']:
             if hasattr(self, list_name): all_col_lists.append(getattr(self, list_name))
         for w in all_col_lists: sync_list(w, all_cols)
             
         combo_num = []
-        for combo_name in ['t_dv', 'reg_dv', 'inter_var1', 'inter_var2', 'viz_y', 'fore_y', 'viz_m', 'med_m', 'med_y']:
+        for combo_name in ['t_dv', 'reg_dv', 'inter_var1', 'inter_var2', 'viz_y', 'fore_y', 'viz_m', 'med_m', 'med_y', 'mix_y', 'imp_y']:
             if hasattr(self, combo_name): combo_num.append(getattr(self, combo_name))
         for w in combo_num: sync_combo(w, cols)
             
         combo_all = []
-        for combo_name in ['dummy_var', 't_iv', 'sem_var_combo', 'recode_var_combo', 'viz_x', 'fore_t', 'dup_var_combo', 'remove_filter_var']:
+        for combo_name in ['dummy_var', 't_iv', 'sem_var_combo', 'recode_var_combo', 'viz_x', 'fore_t', 'dup_var_combo', 'remove_filter_var',
+                           'cfa_group', 'mix_group']:
             if hasattr(self, combo_name): combo_all.append(getattr(self, combo_name))
         for w in combo_all: sync_combo(w, all_cols)
 

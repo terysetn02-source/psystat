@@ -33,7 +33,7 @@ class SemReportMixin:
 
     def generate_sem_html_report(self, model, stats, ins, std_ins, num_obs, data_df=None, estimator_label=None,
                                  metric_raw=False, robust_info=None, fit_unavailable=False, std_all_df=None, std_lv_df=None,
-                                 fit_info=None):
+                                 fit_info=None, fit_html=None):
         # ── calc_stats returns a DataFrame with one row (index='Value')
         # and named columns: DoF, chi2, chi2 p-value, CFI, TLI, RMSEA, AIC, BIC …
         # Access via stats[col].values[0] or stats.loc['Value', col]
@@ -104,7 +104,9 @@ class SemReportMixin:
                         "positive value or 0 (e.g. a fixed slope in a growth model), or collect more data.</div>")
         except Exception:
             pass
-        if fit_info is not None:
+        if fit_html is not None:
+            out += fit_html
+        elif fit_info is not None:
             out += self._cfa_fit_html(fit_info, metric_raw, estimator_label, num_obs)
         else:
             out += "<h2>Model Information</h2><table class='apa'><tr><th>Property</th><th>Value</th></tr>"

@@ -8,6 +8,11 @@ import scipy.stats as stats
 from PyQt6.QtWidgets import QApplication
 
 from psystat_lib import libs
+from psystat_lib.engines.design import build_design
+from psystat_lib.engines.imputation import impute
+from psystat_lib.engines.invariance import fit_invariance
+from psystat_lib.engines.mixed import fit_lmm
+from psystat_lib.engines.ordinal import fit_wlsmv
 from psystat_lib.engines.catpca import _catpca
 from psystat_lib.engines.efa import _EFAResult
 from psystat_lib.engines.forecasting import _ets_aan_fit
@@ -75,6 +80,27 @@ def _psystat_selftest(log_path=None):
         r_ = _sem_run(ins_, obs_, X[obs_].values, estimator='MLR', fiml=True)
         assert np.isfinite(r_['fit']['chisq']) and r_['fit']['df'] == 8, r_['fit']['df']
     check("lavaan-equivalent CFA/SEM engine (MLR + FIML)", _cfa_engine)
+    def _groups_and_ordinal():
+        syn = "f1 =~ a + b + c\nf2 =~ d + e + f"
+        m_ = libs.Model(syn); m_.fit(X, tol=1e-8); obs_ = list(m_.vars['observed'])
+        half = [X[obs_].values[:60], X[obs_].values[60:]]
+        assert [r["fit"]["df"] for r in fit_invariance(m_.inspect(), obs_, half)] == [16, 20, 24, 30]
+        assert fit_wlsmv(m_.inspect(), obs_, X[obs_].round().clip(-1, 1).values)["fit"]["df"] == 8
+    check("multi-group CFA and WLSMV", _groups_and_ordinal)
+
+    def _mixed():
+        d = X.assign(g=np.repeat(list("xyz"), 40))
+        design, names, terms = build_design(d, ["b", "g"], ["g"], 2)
+        r = fit_lmm(d["a"].values, design, np.ones((120, 1)), np.tile(np.arange(20), 6), names, ["Intercept"], True, terms)
+        assert np.isfinite(r["loglik"]) and len(r["coef"]) == 6
+    check("mixed models", _mixed)
+
+    def _imputation():
+        d = X[["a", "b"]].assign(g=np.where(X["a"] > 0, "x", "y")).astype({"g": object})
+        d.loc[::7, "a"] = np.nan
+        d.loc[::9, "g"] = None
+        assert not any(q.isna().any().any() for q in impute(d, 2, 2, categorical=["g"])[0])
+    check("multiple imputation", _imputation)
     check("latent profile mixture engine", lambda: _fit_lpa(X.values, 2, 'VVV', n_starts=6))
     check("psych-equivalent EFA", lambda: _EFAResult(np.corrcoef(X, rowvar=False), 2, 'minres', 'oblimin'))
     check("CATPCA (optimal scaling)", lambda: _catpca(X.round(0).astype(int).clip(-2, 2), {c: 'Ordinal' for c in X.columns}, 2))
@@ -113,10 +139,10 @@ def _psystat_selftest(log_path=None):
         app_ = QApplication.instance() or QApplication(sys.argv[:1])
         win = PsyStat()
         n_modules = len(win.nav_items)
-        assert n_modules >= 18, n_modules
+        assert n_modules >= 20, n_modules
         win.close()
         app_.processEvents()
-    check("main window (18 modules)", _window)
+    check("main window (20 modules)", _window)
 
     lines.append("RESULT: " + ("ALL CHECKS PASSED" if not failures else f"{len(failures)} FAILED -> " + ", ".join(failures)))
     text = "\n".join(lines)

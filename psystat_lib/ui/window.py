@@ -22,10 +22,12 @@ from psystat_lib.ui.descriptives import DescriptivesMixin
 from psystat_lib.ui.efa import EfaMixin
 from psystat_lib.ui.forecasting import ForecastingMixin
 from psystat_lib.ui.history import HistoryMixin
+from psystat_lib.ui.imputation import ImputationMixin
 from psystat_lib.ui.item_analysis import ItemAnalysisMixin
 from psystat_lib.ui.layout import LayoutMixin
 from psystat_lib.ui.mediation import MediationMixin
 from psystat_lib.ui.menus import GLOBAL_WINDOWS, MenusMixin
+from psystat_lib.ui.mixed import MixedMixin
 from psystat_lib.ui.network import NetworkMixin
 from psystat_lib.ui.output import OutputMixin
 from psystat_lib.ui.power import PowerMixin
@@ -41,9 +43,9 @@ from psystat_lib.widgets import _make_psystat_qicon, generate_nav_icon, NavTopBu
 
 class PsyStat(MenusMixin, BackgroundMixin, SessionMixin, SemReportMixin, ChartsMixin, OutputMixin, ThemeMixin,
               LayoutMixin, HistoryMixin, DataMixin, TransformMixin, VisualizationMixin, DescriptivesMixin,
-              ItemAnalysisMixin, CorrelationMixin, CompareMeansMixin, AnovaMixin, RegressionMixin, MediationMixin,
+              ItemAnalysisMixin, CorrelationMixin, CompareMeansMixin, AnovaMixin, RegressionMixin, MediationMixin, MixedMixin,
               CatpcaMixin, ClustersMixin, ForecastingMixin, EfaMixin, CfaMixin, SemMixin, NetworkMixin, PowerMixin,
-              BayesianMixin, QMainWindow):
+              BayesianMixin, ImputationMixin, QMainWindow):
     NAV_ITEMS = [
         "Data Management",
         "Data Visualization",
@@ -54,6 +56,7 @@ class PsyStat(MenusMixin, BackgroundMixin, SessionMixin, SemReportMixin, ChartsM
         "Analysis of Variance",
         "Regression",
         "Mediation Analysis",
+        "Mixed Models (Multilevel)",
         "Categorical PCA (CATPCA)",
         "Cluster & Profile Analysis (LCA)",
         "Forecasting (Time Series)",
@@ -63,6 +66,7 @@ class PsyStat(MenusMixin, BackgroundMixin, SessionMixin, SemReportMixin, ChartsM
         "Network Analysis",
         "Power Analysis",
         "Bayesian Analysis",
+        "Multiple Imputation",
     ]
 
     def __init__(self):
@@ -112,13 +116,8 @@ class PsyStat(MenusMixin, BackgroundMixin, SessionMixin, SemReportMixin, ChartsM
 
         self.nav_items = list(self.NAV_ITEMS)
 
-        # --- Two-row top navigation bar. Each of the 17 module buttons is a
-        # NavTopButton: a custom QWidget with a 34px matplotlib icon above a
-        # two-line text label. Arranged in two rows of 9 columns (9 + 8 = 17),
-        # so the full menu is visible at once on a 1366px+ wide screen without
-        # any scrolling. The bar height (~190px) is proportional to the window
-        # below -- it takes ~21% of a 900px-tall window, leaving the analysis
-        # panels the other 79%. ---
+        # Top navigation: one NavTopButton (icon above a two-line label) per module, in two rows, so that every module
+        # is visible without scrolling.
         nav_bar_container = QWidget()
         nav_bar_container.setObjectName("NavBarContainer")
         nav_bar_outer = QVBoxLayout(nav_bar_container)
@@ -130,7 +129,7 @@ class PsyStat(MenusMixin, BackgroundMixin, SessionMixin, SemReportMixin, ChartsM
         nav_grid.setContentsMargins(4, 4, 4, 4)
         nav_grid.setHorizontalSpacing(3)
         nav_grid.setVerticalSpacing(3)
-        COLS = 9  # 9 + 8 = 17 items across two rows
+        COLS = 10
 
         self.nav_buttons = []
         for i, item in enumerate(self.nav_items):
@@ -141,12 +140,7 @@ class PsyStat(MenusMixin, BackgroundMixin, SessionMixin, SemReportMixin, ChartsM
             row, col = divmod(i, COLS)
             nav_grid.addWidget(btn, row, col)
 
-        # Fill remaining cells in the last row so buttons stretch proportionally.
-        # CRITICAL: only fill if the last row is INCOMPLETE (nav_items % COLS != 0).
-        # When nav_items is an exact multiple of COLS (e.g. 18 % 9 == 0), every
-        # cell is already occupied by a real button — adding spacers here would
-        # overwrite the entire last row of buttons with invisible QWidget covers,
-        # making all of CATPCA through Bayesian unclickable.
+        # Empty cells of an incomplete last row, so that all buttons keep the same width
         remainder = len(self.nav_items) % COLS
         if remainder != 0:
             last_row = (len(self.nav_items) - 1) // COLS
@@ -231,6 +225,7 @@ class PsyStat(MenusMixin, BackgroundMixin, SessionMixin, SemReportMixin, ChartsM
         self.init_anova_tab()
         self.init_regression_tab()
         self.init_mediation_tab()
+        self.init_mixed_tab()
         self.init_catpca_tab()
         self.init_lca_tab()
         self.init_forecast_tab()
@@ -239,7 +234,8 @@ class PsyStat(MenusMixin, BackgroundMixin, SessionMixin, SemReportMixin, ChartsM
         self.init_sem_tab()
         self.init_sna_tab()
         self.init_power_tab()
-        self.init_bayes_tab()   # NEW: Bayesian Analysis module
+        self.init_bayes_tab()
+        self.init_imputation_tab()
 
         self.inter_var1.setAccessibleName("First variable to multiply")
         self.inter_var2.setAccessibleName("Second variable to multiply")

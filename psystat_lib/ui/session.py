@@ -140,10 +140,12 @@ class SessionMixin:
     RESULT_TABS = {
         'viz_tabs': "Data Visualization", 'desc_tabs': "Descriptives & Crosstabs", 'ia_tabs': "Item Analysis & CVI",
         'corr_tabs': "Correlation", 't_tabs': "Compare Means", 'anova_tabs': "Analysis of Variance",
-        'reg_tabs': "Regression", 'med_tabs': "Mediation Analysis", 'catpca_tabs': "Categorical PCA",
+        'reg_tabs': "Regression", 'med_tabs': "Mediation Analysis", 'mix_tabs': "Mixed Models",
+        'catpca_tabs': "Categorical PCA",
         'lca_tabs': "Cluster & Profile Analysis", 'fore_tabs': "Forecasting", 'efa_tabs': "Exploratory Factor Analysis",
         'cfa_tabs': "Confirmatory Factor Analysis", 'sem_out_tabs': "Structural Equation Modeling",
         'sna_tabs': "Network Analysis", 'power_tabs': "Power Analysis", 'bayes_tabs': "Bayesian Analysis",
+        'imp_tabs': "Multiple Imputation",
     }
 
     @staticmethod

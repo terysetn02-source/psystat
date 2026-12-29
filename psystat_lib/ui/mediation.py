@@ -408,7 +408,7 @@ class MediationMixin:
 
         draw_path(pos['X'], pos['M'], 'a', a, a_p, color='#334155' if is_dark else '#334155', label_offset=(-0.07, 0))
         draw_path(pos['M'], pos['Y'], 'b', b, b_p, color='#334155' if is_dark else '#334155', label_offset=(0.07, 0))
-        draw_path(pos['X'], pos['Y'], "c'", cprime, cprime_p, color='#334155', shrink=48, label_offset=(0, 0.07))
+        draw_path(pos['X'], pos['Y'], "c'", cprime, cprime_p, color='#334155', shrink=48, label_offset=(0, 0.17))
 
         ax.set_xlim(-0.35, 1.35)
         ax.set_ylim(-0.25, 1.2)

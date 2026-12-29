@@ -863,7 +863,8 @@ class DataMixin:
             'reg_block1', 'reg_block2', 'reg_block3', 'efa_vars', 'anova_dv', 'anova_covar',
             'clus_vars', 'lca_vars', 'lgcm_vars', 'rm_vars', 'sna_vars',
             'med_ivs', 'med_covs', 'anova_iv', 'catpca_vars', 'xtab_v1', 'xtab_v2',
-            'desc_list', 'bayes_dv', 'bayes_iv', 'bayes_covs', 'bayes_med',
+            'desc_list', 'bayes_dv', 'bayes_iv', 'bayes_covs', 'bayes_med', 'mix_wide', 'mix_slopes',
+            'mix_fixed', 'imp_vars', 'imp_x',
         ]
         for name in all_list_names:
             w = getattr(self, name, None)
@@ -876,7 +877,8 @@ class DataMixin:
         all_combo_names = [
             't_dv', 'reg_dv', 'inter_var1', 'inter_var2', 'viz_y', 'fore_y', 'viz_m',
             'med_m', 'med_y', 'dummy_var', 't_iv', 'sem_var_combo', 'recode_var_combo',
-            'viz_x', 'fore_t', 'dup_var_combo', 'remove_filter_var',
+            'viz_x', 'fore_t', 'dup_var_combo', 'remove_filter_var', 'cfa_group', 'mix_group',
+            'mix_y', 'imp_y',
         ]
         for name in all_combo_names:
             w = getattr(self, name, None)

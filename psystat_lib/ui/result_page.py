@@ -98,12 +98,13 @@ class ResultPage(QWidget):
         box.setSpacing(4)
         heading = None
         if collapsed:
-            heading = QPushButton(f"▸  {title}")
+            shown = title.replace("&", "&&")
+            heading = QPushButton(f"▸  {shown}")
             heading.setObjectName("SectionToggle")
             heading.setCheckable(True)
 
             def toggle(on):
-                heading.setText(f"{'▾' if on else '▸'}  {title}")
+                heading.setText(f"{'▾' if on else '▸'}  {shown}")
                 content.setVisible(on)
             heading.toggled.connect(toggle)
             box.addWidget(heading)
@@ -134,7 +135,7 @@ class ResultPage(QWidget):
             self._half_open = half
         self.sections.append((title, content))
 
-        jump = QPushButton(title)
+        jump = QPushButton(title.replace("&", "&&"))              # a single & would become a keyboard mark
         jump.setObjectName("SectionJump")
         jump.setToolTip(f"Go to {title}")
 

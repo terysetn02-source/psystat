@@ -182,6 +182,7 @@ class ThemeMixin:
                 QSpinBox:focus, QDoubleSpinBox:focus, QLineEdit:focus { border: 1px solid #2D9E5F; }
                 QComboBox { min-width: 50px; padding: 7px 12px; border: 1px solid #4B5563; border-radius: 5px; background-color: #1E293B; color: #F1F5F9; font-size: 13px; }
                 QComboBox:hover { border: 1px solid #2D9E5F; }
+                QComboBox:disabled { background-color: #111827; color: #6B7280; border-color: #374151; }
                 QComboBox::drop-down { border: none; width: 24px; }
                 QComboBox::down-arrow { image: url("@UI/arrow_down.png"); width: 12px; height: 12px; margin-right: 8px; }
                 QAbstractSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 22px; border: none; }
@@ -280,6 +281,7 @@ class ThemeMixin:
                 QSpinBox:focus, QDoubleSpinBox:focus, QLineEdit:focus { border: 1px solid #334155; }
                 QComboBox { min-width: 50px; padding: 7px 12px; border: 1px solid #DDD9D2; border-radius: 5px; background-color: #FFFFFF; color: #1A1A2E; font-size: 13px; }
                 QComboBox:hover { border: 1px solid #334155; }
+                QComboBox:disabled { background-color: #F1EFEB; color: #9CA3AF; border-color: #E7E4DE; }
                 QComboBox::drop-down { border: none; width: 24px; }
                 QComboBox::down-arrow { image: url("@UI/arrow_down.png"); width: 12px; height: 12px; margin-right: 8px; }
                 QAbstractSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 22px; border: none; }
