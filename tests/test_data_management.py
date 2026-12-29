@@ -117,7 +117,7 @@ def test_clipboard_parsing():
 
 
 def test_fill_down(win):
-    win.data_table.setRangeSelected(__import__("PyQt6.QtWidgets", fromlist=["x"]).QTableWidgetSelectionRange(0, 0, 2, 1), True)
+    win.data_table.selectCells(0, 0, 2, 1)
     win.fill_down_selection()
     assert list(win.df["a"]) == [1, 1, 1, 4] and list(win.df["b"]) == [1.5, 1.5, 1.5, 9.0]
 

@@ -1,7 +1,11 @@
+import ctypes
+import functools
 import io
 import sys
 import os
 import re
+import threading
+import time
 
 # Built-in resource loader — resolves paths to bundled docs and datasets
 # whether running from source or as a frozen PyInstaller / Nuitka bundle.
@@ -18,6 +22,7 @@ import numpy as np
 import scipy.stats as stats
 
 import psystat_io as pio
+from psystat_grid import DataGrid
 import psystat_report as report
 
 APP_VERSION = "2.0.0"
@@ -1116,40 +1121,101 @@ class SEMCanvas(QGraphicsView):
 # MAIN APPLICATION
 # ==========================================
 
+_NOT_A_TAG = re.compile(
+    r"<(?!/?(?:a|b|big|blockquote|body|br|caption|center|code|dd|details|div|dl|dt|em|font|h[1-6]|head|hr|html|i|img|li|meta|"
+    r"nobr|ol|p|pre|s|small|span|strong|style|sub|summary|sup|table|tbody|td|tfoot|th|thead|title|tr|tt|u|ul)"
+    r"(?:\s[^<>]*|/)?>|!)", re.IGNORECASE)
+
+
+class ResultView(QTextEdit):
+    """Read-only results page. Names and labels from the data, such as the group '<18', are shown as text: only the tags
+    that PsyStat itself writes count as HTML."""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.setReadOnly(True)
+
+    def setHtml(self, html):
+        super().setHtml(_NOT_A_TAG.sub("&lt;", html))
+
+
+
+def _bootstrap_indirect(data, n_boot, rng, progress_cb=None):
+    """Bootstrap the indirect effect a*b. Columns of data: X, M, covariates..., Y. A resample that cannot be fitted is NaN."""
+    n = len(data)
+    out = np.full(n_boot, np.nan)
+    for i in range(n_boot):
+        d = np.column_stack([np.ones(n), data[rng.integers(0, n, n)]])           # 1, X, M, covariates..., Y
+        try:
+            a = np.linalg.lstsq(np.delete(d[:, :-1], 2, axis=1), d[:, 2], rcond=None)[0][1]
+            b = np.linalg.lstsq(d[:, :-1], d[:, -1], rcond=None)[0][2]
+        except np.linalg.LinAlgError:
+            continue
+        out[i] = a * b
+        if progress_cb and i % 50 == 0:
+            progress_cb(i, n_boot)
+    return out
+
+
+def _bayes_mediation_draws(x, m, y, draws, rng, progress_cb=None):
+    """Bayesian bootstrap (Rubin, 1981): Dirichlet(1, ..., 1) case weights give a posterior under a non-informative prior
+    (weighted least squares per draw). Returns the draws of a, b and c'."""
+    n = len(x)
+    xa = np.column_stack([np.ones(n), x])
+    xm = np.column_stack([xa, m])
+    out = np.zeros((3, draws))
+    for i in range(draws):
+        w = np.sqrt(rng.dirichlet(np.ones(n)) * n)
+        try:
+            a = np.linalg.lstsq(xa * w[:, None], m * w, rcond=None)[0][1]
+            _, cp, b = np.linalg.lstsq(xm * w[:, None], y * w, rcond=None)[0]
+            out[:, i] = a, b, cp
+        except np.linalg.LinAlgError:
+            pass
+        if progress_cb and i % 50 == 0:
+            progress_cb(i, draws)
+    return out
+
+
+class AnalysisCancelled(BaseException):
+    """The user pressed Cancel. Not an Exception, so that 'except Exception' inside an analysis cannot swallow it."""
+
+
 class AnalysisWorker(QThread):
-    """
-    Generic off-main-thread worker for heavy statistical computations.
+    """Runs one computation outside the window's thread (see PsyStat._compute). The function may only use plain Python,
+    numpy and pandas values, never widgets, because Qt objects belong to the window's thread."""
 
-    Usage:
-        worker = AnalysisWorker(fn, *args, **kwargs)
-        worker.result_ready.connect(on_result)   # receives the return value of fn
-        worker.error_raised.connect(on_error)    # receives the Exception on failure
-        worker.start()
-
-    The callable `fn` runs in a background thread.  All UI updates MUST happen
-    in the connected slots (which execute on the main thread), never inside `fn`.
-    Inputs (args/kwargs) must be plain Python/numpy/pandas values — never pass
-    live Qt widget references into fn, because Qt objects are not thread-safe.
-
-    Why QThread over QRunnable: QThread emits finished() which lets callers
-    call deleteLater() for clean cleanup, and direct signal connections work
-    without needing a QObject wrapper around QRunnable.
-    """
-    result_ready = pyqtSignal(object)   # emits fn's return value
-    error_raised  = pyqtSignal(object)   # emits the Exception on failure
-
-    def __init__(self, fn, *args, **kwargs):
+    def __init__(self, fn, args, kwargs):
         super().__init__()
-        self._fn     = fn
-        self._args   = args
-        self._kwargs = kwargs
+        self._call = (fn, args, kwargs)
+        self._ident = None
+        self.result = self.error = None
 
     def run(self):
+        fn, args, kwargs = self._call
+        self._ident = threading.get_ident()
         try:
-            result = self._fn(*self._args, **self._kwargs)
-            self.result_ready.emit(result)
-        except Exception as exc:
-            self.error_raised.emit(exc)
+            self.result = fn(*args, **kwargs)
+        except BaseException as exc:
+            self.error = exc
+        finally:
+            self._ident = None
+
+    def cancel(self):
+        """Raise AnalysisCancelled inside the computation, at its next Python instruction."""
+        if self._ident is not None:
+            ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(self._ident), ctypes.py_object(AnalysisCancelled))
+
+
+def _cancellable(run):
+    """For run_... methods that call _compute: Cancel ends the run quietly and adds no result tab."""
+    @functools.wraps(run)
+    def wrapper(self):
+        try:
+            run(self)
+        except AnalysisCancelled:
+            self.statusBar().showMessage("Analysis cancelled. No results were added.", 6000)
+    return wrapper
 
 
 def _make_err_tab(exc):
@@ -1168,8 +1234,7 @@ def _make_err_tab(exc):
         f"<pre style='font-size:10.5px;white-space:pre-wrap;margin-top:4px;'>{_detail}</pre>"
         "</details></p></div>"
     )
-    _tv = QTextEdit()
-    _tv.setReadOnly(True)
+    _tv = ResultView()
     _tv.setHtml(_html)
     return _tv
 
@@ -3810,8 +3875,8 @@ def _lpa_estep(Z, pro, mu, sig):
             L = np.linalg.cholesky(sig[j])
         except np.linalg.LinAlgError:
             return None, -np.inf
-        dev = np.linalg.solve(L, (Z - mu[j]).T)
-        logd[:, j] = -0.5 * (p * np.log(2 * np.pi) + 2 * np.log(np.diag(L)).sum() + np.sum(dev ** 2, axis=0)) + np.log(pro[j])
+        dev = (Z - mu[j]) @ np.linalg.inv(L).T
+        logd[:, j] = -0.5 * (p * np.log(2 * np.pi) + 2 * np.log(np.diag(L)).sum() + np.einsum('ij,ij->i', dev, dev)) + np.log(pro[j])
     m = logd.max(axis=1, keepdims=True)
     lse = m[:, 0] + np.log(np.exp(logd - m).sum(axis=1))
     return np.exp(logd - lse[:, None]), float(lse.sum())
@@ -4106,7 +4171,7 @@ class PsyStat(QMainWindow):
         # Unique ID so multiple open windows never clobber each other's autosave file.
         # id(self) is unique within a process (two windows in one process share the same
         # PID, so os.getpid() alone is insufficient).
-        self._autosave_id = str(id(self))
+        self._autosave_id = f"{os.getpid()}_{id(self)}"
 
         self.df = None
         self.history = []
@@ -4274,6 +4339,7 @@ class PsyStat(QMainWindow):
         self.autosave_timer.setInterval(120_000)  # 2 minutes
         self.autosave_timer.timeout.connect(self.autosave_session)
         self.autosave_timer.start()
+        self._hold_autosave_lock()
         # Defer the recovery check until after the window is shown, so the prompt
         # doesn't appear before the user can see the app exists.
         QTimer.singleShot(300, self.check_for_crash_recovery)
@@ -4320,64 +4386,20 @@ class PsyStat(QMainWindow):
         return self._autosave_private_dir
 
     def get_autosave_path(self):
-        """Return the path stem for this window instance's autosave files.
-
-        FIX (Pickle security): Changed from a single .pkl file to a pair of
-        safe, inspectable files — {stem}_data.csv (the DataFrame) and
-        {stem}_meta.json (metadata). pickle.load() on an attacker-controlled
-        file in a world-readable /tmp folder is an arbitrary-code-execution
-        vector; CSV and JSON carry no executable payload.
-
-        Returns the path STEM (no extension); callers append _data.csv / _meta.json.
-        """
+        """Path stem of this window's autosave: the session is stem + ".psystat", its lock is stem + ".lock"."""
         return os.path.join(self.get_autosave_base(), f"session_{self._autosave_id}")
 
     def autosave_session(self):
-        """
-        Periodically snapshots the current dataset + variable metadata to a temp
-        file so an unexpected crash doesn't lose an entire working session. This is
-        a lightweight safety net, not a substitute for the user explicitly saving
-        their dataset/results -- it only stores the data and labels, not analysis
-        results or undo history, to keep autosave fast and unobtrusive.
-        """
-        if self.df is None:
+        """Every two minutes: write unsaved work (data, labels, results, model syntax) to the private autosave folder, in the
+        project format. A crash then loses at most the last minutes."""
+        if not self._has_unsaved_work():
+            return
+        state = (self._change_count, self._result_ids())
+        if state == self._autosaved_state:
             return
         try:
-            import time, json
-            stem = self.get_autosave_path()
-            csv_path  = stem + "_data.csv"
-            meta_path = stem + "_meta.json"
-
-            # ── DataFrame → CSV (safe: no executable payload) ─────────────────
-            # index=False so row indices don't create a spurious extra column
-            # on reload. dtype info is not perfectly round-tripped (all columns
-            # come back as object/float/int based on content), but that matches
-            # what the user gets when they load a CSV normally, so it is safe.
-            self.df.to_csv(csv_path, index=False)
-
-            # ── Metadata → JSON (human-readable, not executable) ──────────────
-            # JSON cannot serialise all Python objects; coerce all values to str
-            # for var_value_labels which may contain mixed-type keys.
-            def _safe_json(d):
-                """Recursively coerce dict keys/values to JSON-safe types."""
-                if isinstance(d, dict):
-                    return {str(k): _safe_json(v) for k, v in d.items()}
-                if isinstance(d, (list, tuple)):
-                    return [_safe_json(x) for x in d]
-                if isinstance(d, float) and (d != d):  # NaN
-                    return None
-                return d
-
-            meta = {
-                'var_labels'      : _safe_json(getattr(self, 'var_labels', {})),
-                'var_scales'      : _safe_json(getattr(self, 'var_scales', {})),
-                'var_value_labels': _safe_json(getattr(self, 'var_value_labels', {})),
-                'timestamp'       : time.time(),
-                'n_rows'          : len(self.df),
-                'n_cols'          : len(self.df.columns),
-            }
-            with open(meta_path, 'w', encoding='utf-8') as fj:
-                json.dump(meta, fj, indent=2)
+            pio.save_project(self.get_autosave_path() + ".psystat", self._project_content())
+            self._autosaved_state = state
             self._autosave_warned = False        # succeeded again -> a later failure should be reported again
 
         except Exception as _autosave_err:
@@ -4396,103 +4418,48 @@ class PsyStat(QMainWindow):
                 except Exception:
                     pass
 
+    def _hold_autosave_lock(self):
+        """Mark this window's autosave file as in use. The operating system knows when the process is gone, so a file whose
+        lock can be taken belongs to a session that ended without closing."""
+        self._autosave_lock = QLockFile(self.get_autosave_path() + ".lock")
+        self._autosave_lock.setStaleLockTime(0)
+        self._autosave_lock.tryLock(0)
+
     def check_for_crash_recovery(self):
-        """
-        On startup, scans the per-user autosave directory for ALL orphaned
-        session_*_meta.json files left by prior instances (clean exits delete
-        their own files in closeEvent). Pairs each .json with its companion
-        _data.csv to load the DataFrame.
-
-        Security: uses CSV + JSON instead of pickle. pickle.load() on an
-        attacker-controlled file in /tmp is an arbitrary-code-execution vector;
-        CSV and JSON carry no executable payload.
-
-        Per-user isolation: scans only the current user's subdirectory, so
-        files from other users on shared machines are never touched.
-        """
-        import time, glob, json
-        base = self.get_autosave_base()   # already user-isolated
-        if not os.path.isdir(base):
-            return
-
-        # Discover all orphaned meta files for OTHER instances (not our own)
-        own_stem = self.get_autosave_path()
-        candidate_metas = [
-            p for p in glob.glob(os.path.join(base, "session_*_meta.json"))
-            if not p.startswith(own_stem)
-        ]
-        # Also find any legacy .pkl files left by an older PsyStat version and
-        # delete them silently — they are no longer loaded (security fix).
-        for old_pkl in glob.glob(os.path.join(base, "session_*.pkl")):
-            try: os.remove(old_pkl)
-            except Exception: pass
-
-        if not candidate_metas:
-            return
-
-        best_meta   = None
-        best_stem   = None
-        best_age_h  = float('inf')
-
-        for meta_path in candidate_metas:
-            # Derive the stem: strip "_meta.json"
-            stem = meta_path[:-len("_meta.json")]
-            csv_path = stem + "_data.csv"
-            try:
-                with open(meta_path, 'r', encoding='utf-8') as fj:
-                    meta = json.load(fj)
-                age_hours = (time.time() - meta.get('timestamp', 0)) / 3600
-                if age_hours > 24:
-                    for p in (meta_path, csv_path):
-                        try: os.remove(p)
-                        except Exception: pass
-                    continue
-                if not os.path.isfile(csv_path):
-                    # meta without data — clean up orphan
-                    try: os.remove(meta_path)
-                    except Exception: pass
-                    continue
-                if age_hours < best_age_h:
-                    best_age_h  = age_hours
-                    best_meta   = meta
-                    best_stem   = stem
-            except Exception:
-                # Corrupt meta — remove both files immediately
-                for p in (meta_path, csv_path):
-                    try: os.remove(p)
-                    except Exception: pass
-
-        if best_meta is None or best_stem is None:
-            return
-
-        _n_rows = best_meta.get('n_rows', '?')
-        _n_cols = best_meta.get('n_cols', '?')
-
-        try:
+        """Offer the newest session of this user that ended without closing, and forget sessions older than a week."""
+        import glob
+        found = []
+        for path in glob.glob(os.path.join(self.get_autosave_base(), "session_*.psystat")):
+            stem = path[:-len(".psystat")]
+            if stem == self.get_autosave_path():
+                continue
+            lock = QLockFile(stem + ".lock")
+            lock.setStaleLockTime(0)
+            if not lock.tryLock(0):
+                continue                         # another PsyStat window is still working on it
+            lock.unlock()
+            age = time.time() - os.path.getmtime(path)
+            if age > 7 * 86400:
+                os.remove(path)
+            else:
+                found.append((age, path))
+        for age, path in sorted(found)[:1]:
+            minutes = round(age / 60)
+            ago = f"{minutes} minutes" if minutes < 120 else f"{round(minutes / 60)} hours"
             reply = QMessageBox.question(
                 self, "Recover Previous Session?",
-                f"It looks like PsyStat closed unexpectedly. A saved session from "
-                f"{best_age_h * 60:.0f} minutes ago is available "
-                f"({_n_rows} rows, {_n_cols} columns).\n\n"
-                f"Would you like to recover it?",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
-            )
+                f"PsyStat closed unexpectedly. Your data and results from {ago} ago are available.\n\n"
+                "Recover them? If you choose No, they are deleted.",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
             if reply == QMessageBox.StandardButton.Yes:
-                self.df = pd.read_csv(best_stem + "_data.csv")
-                self.var_labels       = best_meta.get('var_labels', {})
-                self.var_scales       = best_meta.get('var_scales', {})
-                self.var_value_labels = best_meta.get('var_value_labels', {})
-                self.update_global_dropdowns()
-                self.populate_data_tables()
+                try:
+                    self._load_project_content(pio.load_project(path))
+                except (OSError, ValueError) as e:
+                    QMessageBox.critical(self, "Could Not Recover the Session", f"{e}\n\nThe file was kept: {path}")
+                    return
                 self._mark_dirty()
-        except Exception as _rec_err:
-            import sys as _s
-            print(f"[PsyStat] Recovery apply failed: {_rec_err}", file=_s.stderr)
-        finally:
-            # Always delete both files — whether user accepted or declined
-            for p in (best_stem + "_meta.json", best_stem + "_data.csv"):
-                try: os.remove(p)
-                except Exception: pass
+                self.autosave_session()          # protected again before the old copy goes
+            os.remove(path)
 
     def closeEvent(self, event):
         """Clean shutdown: stop background timers, remove this window from the
@@ -4514,6 +4481,9 @@ class PsyStat(QMainWindow):
             event.ignore()
             return
 
+        for worker in self._stopping_workers:              # a thread must not outlive its Qt object
+            worker.wait(5000)
+
         # Stop the background autosave timer BEFORE any widget teardown.
         try:
             self.autosave_timer.stop()
@@ -4526,18 +4496,14 @@ class PsyStat(QMainWindow):
         except Exception:
             pass
 
-        # Delete both per-instance autosave files (clean exit marker).
-        # These are now a _data.csv + _meta.json pair (no longer a .pkl).
+        # A closed window leaves nothing to recover.
+        self._autosave_lock.unlock()
         try:
-            stem = self.get_autosave_path()
-            for _ext in ("_data.csv", "_meta.json"):
-                _p = stem + _ext
-                if os.path.exists(_p):
-                    os.remove(_p)
-        except Exception as _close_err:
-            import sys as _sys
-            print(f"[PsyStat] Warning: could not delete autosave files on close: {_close_err}",
-                  file=_sys.stderr)
+            os.remove(self.get_autosave_path() + ".psystat")
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            print(f"[PsyStat] Warning: could not delete the autosave file on close: {e}", file=sys.stderr)
         event.accept()
 
     # ==========================================
@@ -5372,7 +5338,62 @@ class PsyStat(QMainWindow):
     # ==========================================
     # GLOBAL SETTINGS & STYLING
     # ==========================================
-    # ── Run-button lock helpers (Agent 5) ────────────────────────────────
+    def _compute(self, label, fn, *args, progress=False, **kwargs):
+        """Return fn(*args, **kwargs), computed in a background thread so that the window keeps responding. After a short
+        delay a dialog with a Cancel button appears. With progress=True, fn receives progress_cb(done, total)."""
+        done_total = [0, 0]
+        if progress:
+            def report_progress(done, total):
+                done_total[:] = done, total
+                return True
+            kwargs['progress_cb'] = report_progress
+        worker = AnalysisWorker(fn, args, kwargs)
+        loop = QEventLoop()
+        worker.finished.connect(loop.quit)
+        clock = QTimer()                         # first the delay before the dialog, then its updates
+        clock.timeout.connect(loop.quit)
+        dialog = None
+        started = time.monotonic()
+        worker.start()
+        try:
+            # Input is held back until the dialog is there, so that a second click cannot start another analysis.
+            clock.start(self.BUSY_DIALOG_DELAY_MS)
+            if not worker.isFinished():
+                loop.exec(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
+            if not worker.isFinished():
+                dialog = QProgressDialog(label, "Cancel", 0, 0, self)
+                dialog.setWindowTitle("Working")
+                dialog.setWindowModality(Qt.WindowModality.ApplicationModal)
+                dialog.setAutoClose(False)
+                dialog.setAutoReset(False)
+                dialog.canceled.connect(loop.quit)
+                dialog.show()
+                clock.start(250)
+                while not worker.isFinished() and not dialog.wasCanceled():
+                    done, total = done_total
+                    if total:
+                        dialog.setMaximum(total)
+                        dialog.setValue(done)
+                    dialog.setLabelText(f"{label}\n{int(time.monotonic() - started)} s elapsed")
+                    loop.exec()
+        finally:
+            clock.stop()
+            cancelled = dialog is not None and dialog.wasCanceled() and not worker.isFinished()
+            if dialog is not None:
+                dialog.canceled.disconnect()
+                dialog.hide()
+                dialog.deleteLater()
+        if cancelled:
+            worker.cancel()
+            # The thread stops by itself once the current numerical step returns; keep it alive until then.
+            self._stopping_workers = [w for w in self._stopping_workers if not w.isFinished()] + [worker]
+            raise AnalysisCancelled()
+        worker.wait()
+        if worker.error is not None:
+            raise worker.error
+        return worker.result
+
+    # ── Run-button lock helpers ────────────────────────────────
     def _lock_run_btn(self, attr, label):
         """Disable a run button and grey it out while a computation runs."""
         btn = getattr(self, attr, None)
@@ -5909,7 +5930,7 @@ class PsyStat(QMainWindow):
                 QTabWidget::pane { border: 1px solid #374151; background: #1F2937; }
                 QTabBar::tab { background: #1E293B; border: 1px solid #374151; padding: 8px 16px; color: #94A3B8; font-size: 12px; }
                 QTabBar::tab:selected { background: #1F2937; color: #6FCF97; border-bottom: 2px solid #2D9E5F; }
-                QTableWidget { background-color: #1F2937; alternate-background-color: #273449; color: #F9FAFB; gridline-color: #374151; }
+                QTableView { background-color: #1F2937; alternate-background-color: #273449; color: #F9FAFB; gridline-color: #374151; }
                 QHeaderView::section { background-color: #1E293B; color: #94A3B8; border: 1px solid #374151; font-size: 12px; }
                 QTextEdit { background-color: #1F2937; color: #F1F5F9; border: 1px solid #374151; font-size: 13px; }
                 QListWidget#VarBank { background-color: #1B3A28; border: 1px solid #2D9E5F; border-radius: 4px; }
@@ -5959,7 +5980,7 @@ class PsyStat(QMainWindow):
                 QPushButton#NavTopButton:hover { background-color: #263448; }
                 QPushButton#NavTopButton:checked { background-color: #1B3A28; border-bottom: 3px solid #2D9E5F; }
                 QPushButton#NavTopButton:focus { border: 2px solid #FBBF24; }
-                QListWidget:focus, QTableWidget:focus, QComboBox:focus { border: 2px solid #FBBF24; }
+                QListWidget:focus, QTableView:focus, QComboBox:focus { border: 2px solid #FBBF24; }
                 QCheckBox:focus, QRadioButton:focus { border: 1px solid #FBBF24; border-radius: 3px; }
             """)
         else:
@@ -5996,7 +6017,7 @@ class PsyStat(QMainWindow):
                 QTabWidget::pane { border: 1px solid #DDD9D2; background: #FFFFFF; }
                 QTabBar::tab { background: #F8F7F5; border: 1px solid #E0DDD8; border-bottom: none; padding: 7px 15px; color: #5F5B56; font-size: 12px; }
                 QTabBar::tab:selected { background: #FFFFFF; color: #1A1A2E; font-weight: 600; border-bottom: 2px solid #334155; }
-                QTableWidget { background-color: #FFFFFF; alternate-background-color: #F6F5F2; color: #1A1A2E; gridline-color: #EFF0EC; border: 1px solid #DDD9D2; }
+                QTableView { background-color: #FFFFFF; alternate-background-color: #F6F5F2; color: #1A1A2E; gridline-color: #EFF0EC; border: 1px solid #DDD9D2; }
                 QHeaderView::section { background-color: #F8F7F5; color: #5F5B56; border: 1px solid #E0DDD8; font-size: 12px; font-weight: 600; }
                 QTextEdit { background-color: #FFFFFF; color: #1A1A2E; border: 1px solid #E0DDD8; font-size: 13px; }
                 QListWidget#VarBank { background-color: #F0F7F2; border: 1px solid #B7D9C5; border-radius: 4px; }
@@ -6030,7 +6051,7 @@ class PsyStat(QMainWindow):
                 QPushButton#NavTopButton:hover { background-color: #EFF0EC; }
                 QPushButton#NavTopButton:checked { background-color: #EEF2F7; border-bottom: 3px solid #334155; }
                 QPushButton#NavTopButton:focus { border: 2px solid #2563EB; }
-                QListWidget:focus, QTableWidget:focus, QComboBox:focus { border: 2px solid #2563EB; }
+                QListWidget:focus, QTableView:focus, QComboBox:focus { border: 2px solid #2563EB; }
                 QCheckBox:focus, QRadioButton:focus { border: 1px solid #2563EB; border-radius: 3px; }
             """)
 
@@ -7662,7 +7683,7 @@ class PsyStat(QMainWindow):
         self.data_tabs = QTabWidget()
 
         # ── Main data grid ─────────────────────────────────────────────────────
-        self.data_table = QTableWidget()
+        self.data_table = DataGrid(lambda: self.df)
         self.data_table.setAlternatingRowColors(True)
         self.data_table.setSelectionMode(QAbstractItemView.SelectionMode.ContiguousSelection)
         self.data_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
@@ -7790,11 +7811,6 @@ class PsyStat(QMainWindow):
             def _disp(v):
                 return "" if (v is None or v is pd.NA or (isinstance(v, float) and v != v)) else str(v)
 
-            def _set_item_text(txt):
-                self.data_table.blockSignals(True)
-                item.setText(txt)
-                self.data_table.blockSignals(False)
-
             def _assign(value):
                 try:
                     self.df.iat[row, col] = value
@@ -7807,7 +7823,6 @@ class PsyStat(QMainWindow):
 
             if raw.lower() in ("", "nan", "na", "null"):
                 _assign(np.nan)
-                _set_item_text("")
                 return
 
             num = self._parse_cell_number(raw)
@@ -7817,12 +7832,9 @@ class PsyStat(QMainWindow):
             if is_numeric_col:
                 if num is not None:
                     _assign(num)
-                    _set_item_text(_disp(self.df.iat[row, col]))
                 elif others.empty:
                     _assign(raw)                      # blank column: this is the first value, and it is text
-                    _set_item_text(raw)
                 else:
-                    _set_item_text(_disp(old))        # restore
                     msg = (f"'{raw}' is not a valid number.\n\nColumn '{name}' is numeric ({dtype}), so the previous "
                            f"value ({_disp(old) or 'blank'}) was restored.\n\nTo store text in this column, change the "
                            f"variable's type in Variable View first.")
@@ -7832,7 +7844,6 @@ class PsyStat(QMainWindow):
                 has_text = bool(others.map(lambda v: isinstance(v, str)).any()) if len(others) else False
                 if num is not None and not has_text:
                     _assign(num)
-                    _set_item_text(_disp(num))
                 else:
                     _assign(raw)
         except Exception as _edit_e:
@@ -8231,8 +8242,6 @@ class PsyStat(QMainWindow):
             self.lbl_sheet_status.setText(
                 f"{len(self.df):,} rows × {len(self.df.columns)} columns"
                 + (f"  |  {n_missing:,} missing cells" if n_missing > 0 else "  |  No missing")
-                + (f"  |  showing the first {self.data_table.rowCount():,} rows (analyses use all rows)"
-                   if self.data_table.rowCount() < len(self.df) else "")
             )
 
     def read_csv_robust(self, file_name):
@@ -8449,6 +8458,10 @@ class PsyStat(QMainWindow):
             QMessageBox.critical(self, "Error", f"Could not save file:\n{str(e)}")
 
     # ── Projects: data, labels and results in one file ────────────────────────
+    BUSY_DIALOG_DELAY_MS = 400
+    _change_count = 0
+    _autosaved_state = None
+    _stopping_workers = ()
     RESULT_TABS = {
         'viz_tabs': "Data Visualization", 'desc_tabs': "Descriptives & Crosstabs", 'ia_tabs': "Item Analysis & CVI",
         'corr_tabs': "Correlation", 't_tabs': "Compare Means", 'anova_tabs': "Analysis of Variance",
@@ -8508,6 +8521,7 @@ class PsyStat(QMainWindow):
 
     def _mark_dirty(self):
         self._dirty = True
+        self._change_count += 1
         self._update_title()
 
     def _has_unsaved_work(self):
@@ -8527,6 +8541,16 @@ class PsyStat(QMainWindow):
             return self.save_project()
         return answer == B.Discard
 
+    def _project_content(self):
+        return {
+            "df": self.df if self.df is not None else pd.DataFrame(),
+            "app_version": APP_VERSION,
+            "var_labels": self.var_labels, "var_value_labels": self.var_value_labels, "var_scales": self.var_scales,
+            "results": {a: self._result_sections(getattr(self, a)) for a in self.RESULT_TABS
+                        if getattr(self, a, None) is not None},
+            "syntax": {a: getattr(self, a).toPlainText() for a in ("cfa_syntax", "sem_syntax") if hasattr(self, a)},
+        }
+
     def save_project(self, save_as=False):
         """Save data, labels, results and model syntax to a .psystat file. True when it was saved."""
         path = self.project_path
@@ -8535,14 +8559,7 @@ class PsyStat(QMainWindow):
         if not path:
             return False
         try:
-            pio.save_project(path, {
-                "df": self.df if self.df is not None else pd.DataFrame(),
-                "app_version": APP_VERSION,
-                "var_labels": self.var_labels, "var_value_labels": self.var_value_labels, "var_scales": self.var_scales,
-                "results": {a: self._result_sections(getattr(self, a)) for a in self.RESULT_TABS
-                            if getattr(self, a, None) is not None},
-                "syntax": {a: getattr(self, a).toPlainText() for a in ("cfa_syntax", "sem_syntax") if hasattr(self, a)},
-            })
+            pio.save_project(path, self._project_content())
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Could not save the project:\n{e}")
             return False
@@ -8563,6 +8580,14 @@ class PsyStat(QMainWindow):
         except (OSError, ValueError) as e:
             QMessageBox.critical(self, "Could Not Open Project", str(e))
             return
+        self._load_project_content(project)
+        self.project_path = path
+        self._dirty = False
+        self._saved_result_ids = self._result_ids()
+        self._update_title()
+        self.statusBar().showMessage(f"Project opened: {path}", 6000)
+
+    def _load_project_content(self, project):
         df = project["df"]
         self.df = df if len(df.columns) else None
         self.var_labels = project.get("var_labels", {})
@@ -8580,63 +8605,17 @@ class PsyStat(QMainWindow):
             while tabs.count():
                 tabs.removeTab(0)
             for title, html in project.get("results", {}).get(attr, []):
-                view = QTextEdit()
-                view.setReadOnly(True)
+                view = ResultView()
                 view.setHtml(html)
                 tabs.addTab(view, title)
         for attr, text in project.get("syntax", {}).items():
             if attr in ("cfa_syntax", "sem_syntax") and hasattr(self, attr):
                 getattr(self, attr).setPlainText(text)
-        self.project_path = path
-        self._dirty = False
-        self._saved_result_ids = self._result_ids()
-        self._update_title()
-        self.statusBar().showMessage(f"Project opened: {path}", 6000)
 
     def populate_data_tables(self):
         if self.df is None: return
         
-        limit = min(10000, len(self.df))
-        self.data_table.blockSignals(True)
-        self.data_table.setUpdatesEnabled(False)  # suppress per-cell repaints
-        self.data_table.clear()
-        self.data_table.setRowCount(limit)
-        self.data_table.setColumnCount(len(self.df.columns))
-        self.data_table.setHorizontalHeaderLabels(self.df.columns.astype(str))
-        # UNIVERSAL BUG FIX — "index N has type 'int' but str is expected"
-        # Root cause: pandas nullable extension types (Int8-64, UInt8-64, Float32/64,
-        # boolean, string) all use pd.NA as the missing sentinel.  When you call
-        # .astype(str) or .astype(str).values on a column containing pd.NA the result
-        # depends on the dtype:
-        #   • Int64/boolean/Float64 → pd.NA stays as a Python float nan (type float)
-        #   • string → pd.NA converts to the literal string "<NA>" (type str, wrong)
-        # Either way, QTableWidgetItem(non_str) crashes with the "type int" error.
-        # Fix: iterate column-by-column, convert each to plain Python object, then
-        # replace every sentinel (None / pd.NA / float-nan) with '' before str().
-        # 7.8 ms for 500 rows × 30 cols — negligible vs. the Qt cell-set loop.
-        _slice = self.df.iloc[:limit]
-        ncols  = len(self.df.columns)
-        # Build column-major string array then transpose to row-major for setItem
-        col_strs = []
-        for _c in _slice.columns:
-            as_obj = _slice[_c].astype(object)   # strips all extension-type wrappers
-            col_vals = []
-            for _v in as_obj:
-                if _v is None or _v is pd.NA or (isinstance(_v, float) and _v != _v):
-                    col_vals.append('')
-                else:
-                    col_vals.append(str(_v))
-            col_strs.append(col_vals)
-        for i in range(limit):
-            for j in range(ncols):
-                self.data_table.setItem(i, j, QTableWidgetItem(col_strs[j][i]))
-        self.data_table.setUpdatesEnabled(True)   # single repaint when done
-        self.data_table.blockSignals(False)
-        # Resize columns to reasonable widths (cap at 200px)
-        for j in range(self.data_table.columnCount()):
-            self.data_table.resizeColumnToContents(j)
-            if self.data_table.columnWidth(j) > 200:
-                self.data_table.setColumnWidth(j, 200)
+        self.data_table.reload()
         self._update_sheet_status()
 
         self.var_table.blockSignals(True)
@@ -9497,7 +9476,7 @@ class PsyStat(QMainWindow):
                 "and a legend below if colours encode group membership. "
                 "Avoid unnecessary gridlines, 3D effects, and chartjunk (Tufte, 2001).</div>"
             )
-            tv_interp = QTextEdit(); tv_interp.setReadOnly(True); tv_interp.setHtml(interp_html)
+            tv_interp = ResultView(); tv_interp.setHtml(interp_html)
             self.viz_tabs.addTab(tv_interp, f"Chart Guide ({timestamp})")
         except Exception as e:
             self.viz_tabs.addTab(_make_err_tab(e), "⚠ Error")
@@ -9686,7 +9665,7 @@ class PsyStat(QMainWindow):
                 
         if not self.chk_desc.isChecked() and not self.chk_freq.isChecked(): return
         
-        tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+        tv = ResultView(); tv.setHtml(out)
         timestamp = datetime.now().strftime("%H:%M:%S")
         self.desc_tabs.addTab(tv, f"Descriptives ({timestamp})")
         self.desc_tabs.setCurrentIndex(self.desc_tabs.count() - 1)
@@ -9784,7 +9763,7 @@ class PsyStat(QMainWindow):
                 
         out += "<div class='interpret'><i>Note.</i> <b>Interpretation:</b> A significant Pearson Chi-Square (p &lt; .05) indicates that the row and column categorical variables are dependent.</div>"
 
-        tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+        tv = ResultView(); tv.setHtml(out)
         self.desc_tabs.addTab(tv, f"Crosstabs ({timestamp})")
         self.desc_tabs.setCurrentIndex(self.desc_tabs.count() - 1)
 
@@ -9988,7 +9967,7 @@ class PsyStat(QMainWindow):
             })
             out += apa_block
             
-            tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+            tv = ResultView(); tv.setHtml(out)
             timestamp = datetime.now().strftime("%H:%M:%S")
             self.ia_tabs.addTab(tv, f"Item Stats ({timestamp})")
             self.ia_tabs.setCurrentIndex(self.ia_tabs.count() - 1)
@@ -10056,7 +10035,7 @@ class PsyStat(QMainWindow):
                     "&ge; .78 with 6 or more experts. S-CVI/Ave &ge; .90 is recommended for the scale. Modified kappa &kappa;* adjusts I-CVI for chance agreement "
                     "(Polit, Beck &amp; Owen, 2007): &ge; .74 excellent, .60&ndash;.73 good, .40&ndash;.59 fair, &lt; .40 poor.</div>")
 
-            tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+            tv = ResultView(); tv.setHtml(out)
             timestamp = datetime.now().strftime("%H:%M:%S")
             self.ia_tabs.addTab(tv, f"I-CVI ({timestamp})")
             self.ia_tabs.setCurrentIndex(self.ia_tabs.count() - 1)
@@ -10259,7 +10238,7 @@ class PsyStat(QMainWindow):
                 "r": r_s, "p": p_s, "n": n_s
             })
         
-        tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+        tv = ResultView(); tv.setHtml(out)
         timestamp = datetime.now().strftime("%H:%M:%S")
         self.corr_tabs.addTab(tv, f"Correlation ({timestamp})")
         self.corr_tabs.setCurrentIndex(self.corr_tabs.count() - 1)
@@ -10294,7 +10273,7 @@ class PsyStat(QMainWindow):
             if "None" not in correction_choice:
                 out_p += (f"<p style='font-size:12px;color:#6B7280;'><i>Showing "
                           f"{correction_choice}-corrected p-values.</i></p>")
-            tv_p = QTextEdit(); tv_p.setReadOnly(True); tv_p.setHtml(out_p)
+            tv_p = ResultView(); tv_p.setHtml(out_p)
             self.corr_tabs.addTab(tv_p, f"p-values ({timestamp})")
         except Exception:
             pass
@@ -10336,7 +10315,7 @@ class PsyStat(QMainWindow):
                                 out_ci += f"<td>{cell_str}</td>"
                 out_ci += "</tr>"
             out_ci += "</table>"
-            tv_ci = QTextEdit(); tv_ci.setReadOnly(True); tv_ci.setHtml(out_ci)
+            tv_ci = ResultView(); tv_ci.setHtml(out_ci)
             self.corr_tabs.addTab(tv_ci, f"95% CIs ({timestamp})")
         except Exception:
             pass
@@ -10525,7 +10504,7 @@ class PsyStat(QMainWindow):
         out += self.build_sample_size_warning(n, "ttest")
         verdict = "differed significantly" if p < 0.05 else "did not differ significantly"
         out += self.build_apa_writeup("Text", {"text": f"A {name} showed that the {what} of <i>{dv}</i> {verdict} from {mu_txt}, {result}."})
-        tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+        tv = ResultView(); tv.setHtml(out)
         self.t_tabs.addTab(tv, f"One Sample ({datetime.now().strftime('%H:%M:%S')})")
         self.t_tabs.setCurrentIndex(self.t_tabs.count() - 1)
 
@@ -10768,7 +10747,7 @@ class PsyStat(QMainWindow):
         out += locals().get('es_extra', '')
         if apa_payload is not None:
             out += self.build_apa_writeup("TTest", apa_payload)
-        tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+        tv = ResultView(); tv.setHtml(out)
         timestamp = datetime.now().strftime("%H:%M:%S")
         self.t_tabs.addTab(tv, f"T-Test ({timestamp})")
         self.t_tabs.setCurrentIndex(self.t_tabs.count() - 1)
@@ -11191,7 +11170,7 @@ class PsyStat(QMainWindow):
                     out += ("<p style='color:#6B7280;'><i>No post-hoc tests run — "
                             "no factor had more than 2 distinct groups.</i></p>")
 
-                tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+                tv = ResultView(); tv.setHtml(out)
                 self.anova_tabs.addTab(tv, f"ANOVA ({timestamp})")
 
                 # ── ANOVA reproducible syntax tab ──────────────────────────────
@@ -11233,7 +11212,7 @@ class PsyStat(QMainWindow):
                     "<div class='interpret'><i>Note.</i> Type III Sums of Squares is used throughout PsyStat (matching SPSS defaults). "
                     "Specify <code>type = 3</code> in R to match.</div>"
                 )
-                _syn_anova_tv = QTextEdit(); _syn_anova_tv.setReadOnly(True); _syn_anova_tv.setHtml(_syn_anova_html)
+                _syn_anova_tv = ResultView(); _syn_anova_tv.setHtml(_syn_anova_html)
                 self.anova_tabs.addTab(_syn_anova_tv, f"Syntax ({timestamp})")
 
                 # Raincloud plot is hard-coded to trigger alongside One-Way ANOVA
@@ -11290,7 +11269,7 @@ class PsyStat(QMainWindow):
                 if not post_hoc_run:
                     out += "<p style='color:#6B7280;'><i>No post-hoc tests run because no categorical factor had more than 2 distinct groups.</i></p>"
 
-                tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+                tv = ResultView(); tv.setHtml(out)
                 self.anova_tabs.addTab(tv, f"MANOVA ({timestamp})")
 
             self.anova_tabs.setCurrentIndex(self.anova_tabs.count() - 1)
@@ -11489,7 +11468,7 @@ class PsyStat(QMainWindow):
                 except Exception as e:
                     out += f"<p class='warn'>Friedman test could not be computed: {str(e)}</p>"
 
-            tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+            tv = ResultView(); tv.setHtml(out)
             self.anova_tabs.addTab(tv, f"Repeated Measures ({timestamp})")
 
             # Raincloud-style visual: one "group" per timepoint, reusing the same
@@ -11986,11 +11965,11 @@ class PsyStat(QMainWindow):
                 )
 
                 # ── Tab 1 of 3: Assumptions ──────────────────────────────────
-                t1 = QTextEdit(); t1.setReadOnly(True); t1.setHtml(_asm_html_for_tab)
+                t1 = ResultView(); t1.setHtml(_asm_html_for_tab)
                 self.reg_tabs.addTab(t1, f"📋 Assumptions ({timestamp})")
 
                 # ── Tab 2 of 3: Results + Syntax (combined) ──────────────────
-                t_main = QTextEdit(); t_main.setReadOnly(True); t_main.setHtml(out)
+                t_main = ResultView(); t_main.setHtml(out)
                 self.reg_tabs.addTab(t_main, f"📊 Results ({timestamp})")
 
                 # ── Tab 3 of 3: Diagnostics — all 4 plots in one 2×2 figure ─
@@ -12485,7 +12464,7 @@ class PsyStat(QMainWindow):
             
             if "Linear" not in reg_type:
                 # Non-linear models: emit a single Results tab (Tab 1 of ≤3)
-                t_main = QTextEdit(); t_main.setReadOnly(True); t_main.setHtml(out)
+                t_main = ResultView(); t_main.setHtml(out)
                 self.reg_tabs.addTab(t_main, f"📊 Results ({timestamp})")
                 # For logistic regression: add ROC / Diagnostics as Tab 2 (if built)
                 if "Logistic" in reg_type and MATPLOTLIB_AVAILABLE:
@@ -12589,6 +12568,7 @@ class PsyStat(QMainWindow):
             'model_a': model_a, 'model_bc': model_bc, 'model_c': model_c,
         }
 
+    @_cancellable
     def run_mediation(self):
         self._lock_run_btn('_btn_run_med', 'Running…')
         QTimer.singleShot(50, lambda: self._unlock_run_btn('_btn_run_med', '▶ Run Mediation Analysis'))
@@ -12685,13 +12665,6 @@ class PsyStat(QMainWindow):
                     f"Fritz &amp; MacKinnon (2007) recommend N ≥ 100–200 for reliable mediation inference.</div>"
                 )
 
-            # ── Show non-blocking progress indicator while bootstrap runs ─────
-            self.statusBar().showMessage(
-                f"⏳ Running mediation bootstrap ({n_boot} resamples × {len(ivs)} IV(s)) "
-                "— UI remains responsive…", 0
-            )
-            QApplication.processEvents()   # paint the status bar before blocking
-
             # ── Run one mediation chain per IV ─────────────────────────────────
             rng = np.random.default_rng(42)  # Fixed seed for reproducibility
             n_rows = len(data)
@@ -12702,56 +12675,8 @@ class PsyStat(QMainWindow):
                 a, b, cprime, c = res['a'], res['b'], res['cprime'], res['c']
                 indirect = a * b
 
-                # ── Bootstrap — FAST: numpy lstsq instead of statsmodels OLS ──
-                # 62x speedup over the previous statsmodels-in-loop approach.
-                # numpy.linalg.lstsq gives identical OLS coefficients but ~2ms
-                # per iteration vs ~3.4ms for statsmodels. Validated on test data.
-                all_vars_med = [x, m] + covs + [y]
-                _dat = data[all_vars_med].values.copy()   # contiguous array
-                _x_col  = all_vars_med.index(x)
-                _m_col  = all_vars_med.index(m)
-                _y_col  = all_vars_med.index(y)
-                _cov_cols = [all_vars_med.index(c_) for c_ in covs]
-
-                boot_indirect = np.full(n_boot, np.nan)
-                try:
-                    for i in range(n_boot):
-                        idx = rng.integers(0, n_rows, n_rows)
-                        bd  = _dat[idx]
-                        # Path a: M ~ X [+ covs]
-                        _Xa = np.column_stack(
-                            [np.ones(n_rows), bd[:, _x_col]] +
-                            [bd[:, c_] for c_ in _cov_cols]
-                        )
-                        _ya = bd[:, _m_col]
-                        try:
-                            _coef_a = np.linalg.lstsq(_Xa, _ya, rcond=None)[0]
-                            a_b = _coef_a[1]        # X → M coefficient
-                        except np.linalg.LinAlgError:
-                            continue
-                        # Path b: Y ~ X + M [+ covs]
-                        _Xb = np.column_stack(
-                            [np.ones(n_rows), bd[:, _x_col], bd[:, _m_col]] +
-                            [bd[:, c_] for c_ in _cov_cols]
-                        )
-                        _yb = bd[:, _y_col]
-                        try:
-                            _coef_b = np.linalg.lstsq(_Xb, _yb, rcond=None)[0]
-                            b_b = _coef_b[2]        # M → Y coefficient
-                        except np.linalg.LinAlgError:
-                            continue
-                        boot_indirect[i] = a_b * b_b
-                except Exception:
-                    # Fallback to statsmodels if numpy path fails
-                    for i in range(n_boot):
-                        idx = rng.integers(0, n_rows, n_rows)
-                        boot_df = data.iloc[idx].reset_index(drop=True)
-                        try:
-                            r = self._mediation_fit_paths(boot_df, x, m, y, covariates=covs)
-                            boot_indirect[i] = r['a'] * r['b']
-                        except Exception:
-                            continue
-
+                boot_indirect = self._compute(f"Bootstrapping the indirect effect of {x}…", _bootstrap_indirect,
+                                              data[[x, m] + covs + [y]].to_numpy(dtype=float), n_boot, rng, progress=True)
                 boot_indirect = boot_indirect[~np.isnan(boot_indirect)]
                 boot_n_used = len(boot_indirect)
                 if boot_n_used > 50:
@@ -12883,7 +12808,7 @@ class PsyStat(QMainWindow):
             self.statusBar().clearMessage()
 
             # ── Tab 1 of 3: Results (all IVs in one scrollable panel) ─────────
-            tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+            tv = ResultView(); tv.setHtml(out)
             self.med_tabs.addTab(tv, f"📊 Results ({timestamp})")
 
             # ── Tabs 2 & 3: Path Diagrams and Bootstrap distributions ─────────
@@ -13095,6 +13020,7 @@ class PsyStat(QMainWindow):
         tab, self.catpca_tabs = self.create_split_module(cw, bank=self.build_bank_panel())
         self.tabs.addWidget(tab)
         
+    @_cancellable
     def run_catpca(self):
         self._lock_run_btn('_btn_run_catpca', 'Running\u2026')
         QTimer.singleShot(50, lambda: self._unlock_run_btn('_btn_run_catpca', '\u25b6 Run CATPCA'))
@@ -13134,7 +13060,7 @@ class PsyStat(QMainWindow):
                 else:
                     scaling[col] = 'Numeric'
 
-            res = _catpca(data, scaling, k)
+            res = self._compute("Scaling the categories…", _catpca, data, scaling, k)
             eig = res['eigenvalues']
             m_var = len(selected)
             explained = [float(e) / m_var * 100 for e in eig[:k]]
@@ -13190,7 +13116,7 @@ class PsyStat(QMainWindow):
                     "For ordinal variables they are constrained to be non-decreasing in the category order (monotone regression); "
                     "nominal variables are unconstrained.</div>")
 
-            tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+            tv = ResultView(); tv.setHtml(out)
             self.catpca_tabs.addTab(tv, f"Results ({timestamp})")
 
             # Biplot: object scores and variable loading vectors (dimensions 1 and 2)
@@ -13284,6 +13210,7 @@ class PsyStat(QMainWindow):
         tab, self.lca_tabs = self.create_split_module(cw, bank=self.build_bank_panel())
         self.tabs.addWidget(tab)
 
+    @_cancellable
     def run_lca(self):
         self._lock_run_btn('_btn_run_lca', 'Running…')
         QTimer.singleShot(50, lambda: self._unlock_run_btn('_btn_run_lca', '▶ Run Latent Profile / Cluster Analysis'))
@@ -13324,15 +13251,15 @@ class PsyStat(QMainWindow):
             # ══════════════════════════════════════════════════════════════════
             if "K-Means" in method:
                 model  = KMeans(n_clusters=k, random_state=42, n_init=20)
-                labels = model.fit_predict(z_data)
+                labels = self._compute("Clustering the cases…", model.fit_predict, z_data)
                 probs  = None
             elif "Hierarchical" in method:
                 model  = AgglomerativeClustering(n_clusters=k)
-                labels = model.fit_predict(z_data)
+                labels = self._compute("Clustering the cases…", model.fit_predict, z_data)
                 probs  = None
             else:   # Latent Profile Analysis (Gaussian Mixture)
                 _cov_model = self.lca_cov.currentText().split(" ")[0]
-                _lpa_main = _fit_lpa(z_data.to_numpy(dtype=float), k, _cov_model, n_starts=40)
+                _lpa_main = self._compute(f"Fitting {k} profiles…", _fit_lpa, z_data.to_numpy(dtype=float), k, _cov_model, n_starts=40)
                 model  = _lpa_main
                 labels = _lpa_main['labels']
                 probs  = _lpa_main['resp']
@@ -13356,7 +13283,7 @@ class PsyStat(QMainWindow):
             if is_lpa:
                 for ki in range(max(2, k - 1), k + 3):
                     try:
-                        _fk = _lpa_main if ki == k else _fit_lpa(z_data.to_numpy(dtype=float), ki, _cov_model, n_starts=40)
+                        _fk = _lpa_main if ki == k else self._compute(f"Comparing models: {ki} profiles…", _fit_lpa, z_data.to_numpy(dtype=float), ki, _cov_model, n_starts=40)
                         _info_ki = _fk
                         labs_ki = _fk['labels']
                         probs_ki = _fk['resp']
@@ -13518,7 +13445,7 @@ class PsyStat(QMainWindow):
                         for _m in _LPA_MODELS:
                             for _kk in _ks:
                                 try:
-                                    _g = _fit_lpa(_Zv, _kk, _m, n_starts=40)
+                                    _g = self._compute(f"Comparing covariance structures: {_m} with {_kk} profiles…", _fit_lpa, _Zv, _kk, _m, n_starts=40)
                                     _grid[(_m, _kk)] = (-_g['bic'], _g['degenerate_fallback'], _g['n_replicated'], _g['n_valid'])
                                 except Exception:
                                     _grid[(_m, _kk)] = (np.nan, True, 0, 0)
@@ -13559,7 +13486,7 @@ class PsyStat(QMainWindow):
                     "Report the full model comparison table, not just the selected model. "
                     "Validate classes by predicting distal outcomes or covariates not used in extraction.</div>")
 
-            tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+            tv = ResultView(); tv.setHtml(out)
             self.lca_tabs.addTab(tv, f"LCA Results ({timestamp})")
 
             # ══════════════════════════════════════════════════════════════════
@@ -13719,6 +13646,7 @@ class PsyStat(QMainWindow):
         tab, self.fore_tabs = self.create_split_module(cw)
         self.tabs.addWidget(tab)
 
+    @_cancellable
     def run_forecast(self):
         self._lock_run_btn('_btn_run_forecast', 'Running…')
         QTimer.singleShot(50, lambda: self._unlock_run_btn('_btn_run_forecast', '▶ Run Model'))
@@ -13790,7 +13718,7 @@ class PsyStat(QMainWindow):
                     "criterion on a different scale). Prediction intervals assume normal innovations; a significant Ljung-Box test indicates remaining "
                     "autocorrelation, so the model (e.g. seasonality or ARIMA terms) should be revised. MASE &lt; 1 means the model beats the naive one-step forecast.</div>")
             
-            tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+            tv = ResultView(); tv.setHtml(out)
             self.fore_tabs.addTab(tv, f"Forecast Stats ({timestamp})")
             
             if MATPLOTLIB_AVAILABLE:
@@ -13815,6 +13743,7 @@ class PsyStat(QMainWindow):
         except Exception as e:
             self.fore_tabs.addTab(_make_err_tab(e), "⚠ Error")
 
+    @_cancellable
     def run_lgcm(self):
         if self.df is None: return
         if not SEM_AVAILABLE:
@@ -13841,10 +13770,10 @@ class PsyStat(QMainWindow):
             # observed intercepts fixed at 0, residual variances free; all cases with at least one observed wave are used (FIML).
             start_df = data if len(data) >= len(vars) + 3 else data_all.fillna(data_all.mean())
             model = Model(syn)
-            model.fit(start_df, tol=1e-10)
+            self._compute("Finding start values…", model.fit, start_df, tol=1e-10)
             ins0 = model.inspect()
             _obs = list(model.vars['observed']); _lat = set(model.vars['latent'])
-            res = _sem_run(ins0, _obs, data_all[_obs].values, estimator='MLR', fiml=True, latent_means=True)
+            res = self._compute("Estimating the model…", _sem_run, ins0, _obs, data_all[_obs].values, estimator='MLR', fiml=True, latent_means=True)
             fit_info = res['fit']
             ins = _sem_update_table(ins0, res, _obs)
             try:
@@ -13860,7 +13789,7 @@ class PsyStat(QMainWindow):
             html += self.generate_standardized_residuals_html(model, resid=(res['h1Sig'], res['Sig_hat'], _obs))
             
             timestamp = datetime.now().strftime("%H:%M:%S")
-            tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(html)
+            tv = ResultView(); tv.setHtml(html)
             self.fore_tabs.addTab(tv, f"LGCM Results ({timestamp})")
             
             if MATPLOTLIB_AVAILABLE:
@@ -13953,6 +13882,7 @@ class PsyStat(QMainWindow):
         tab, self.efa_tabs = self.create_split_module(cw, bank=self.build_bank_panel(numeric_only=True))
         self.tabs.addWidget(tab)
 
+    @_cancellable
     def run_efa(self):
         if self.df is None: return
         self._lock_run_btn('_btn_run_efa', 'Running…')
@@ -14006,7 +13936,7 @@ class PsyStat(QMainWindow):
             ev = np.sort(np.linalg.eigvalsh(R_efa))[::-1]       # eigenvalues of the correlation matrix (psych: e.values)
             if n_fac == 0:
                 n_fac = max(int(np.sum(ev > 1)), 1)
-            fa = _EFAResult(R_efa, n_fac, fm=ext, rotate=rot, n_obs=n_cases, items=items)
+            fa = self._compute("Extracting and rotating factors…", _EFAResult, R_efa, n_fac, fm=ext, rotate=rot, n_obs=n_cases, items=items)
             loadings = pd.DataFrame(fa.loadings_, index=items, columns=[f"Factor {i+1}" for i in range(n_fac)])
 
             # --- 1. Assumption & Scree Plot Merge ---
@@ -14032,7 +13962,7 @@ class PsyStat(QMainWindow):
                          "computed as in <code>psych::fa</code> (diag(Phi &middot; L'L)) and the percentages are not strictly additive.</p>")
 
             w_assump = QWidget(); l_assump = QVBoxLayout(w_assump)
-            tv1 = QTextEdit(); tv1.setReadOnly(True); tv1.setHtml(out1)
+            tv1 = ResultView(); tv1.setHtml(out1)
             
             splitter = QSplitter(Qt.Orientation.Vertical)
             splitter.addWidget(tv1)
@@ -14236,7 +14166,7 @@ class PsyStat(QMainWindow):
                 else:
                     mat += "<p style='color:#6B7280;'><i>Inter-factor correlations are assumed to be zero (0) because you used an Orthogonal rotation method (e.g., Varimax) or extracted factors without rotation. Use 'promax' or 'oblimin' rotation to allow factors to correlate with one another.</i></p>"
 
-            tv2 = QTextEdit(); tv2.setReadOnly(True); tv2.setHtml(mat)
+            tv2 = ResultView(); tv2.setHtml(mat)
             self.efa_tabs.addTab(tv2, f"Matrix & Corr ({timestamp})")
 
             # ── EFA reproducible syntax tab ────────────────────────────────────
@@ -14264,7 +14194,7 @@ class PsyStat(QMainWindow):
                 "SS loadings agree with this R code. KMO and Bartlett's test correspond to <code>psych::KMO()</code> and "
                 "<code>psych::cortest.bartlett()</code>.</div>"
             )
-            _syn2_tv = QTextEdit(); _syn2_tv.setReadOnly(True); _syn2_tv.setHtml(_syn2_html)
+            _syn2_tv = ResultView(); _syn2_tv.setHtml(_syn2_html)
             self.efa_tabs.addTab(_syn2_tv, f"Syntax ({timestamp})")
 
             self.efa_tabs.setCurrentIndex(self.efa_tabs.count() - 1)
@@ -14381,6 +14311,7 @@ class PsyStat(QMainWindow):
         tab, self.cfa_tabs = self.create_split_module(cw)
         self.tabs.addWidget(tab)
 
+    @_cancellable
     def run_cfa(self):
         if not SEM_AVAILABLE or self.df is None: return
         self._lock_run_btn('_btn_run_cfa', 'Running…')
@@ -14478,12 +14409,12 @@ class PsyStat(QMainWindow):
             # lavaan-equivalent ML / MLR / FIML engine (see _sem_run).
             start_df = _prep(clean_df) if clean_n >= max(len(cols_to_use) + 3, 10) else num_df.fillna(num_df.mean())
             model = Model(syn)
-            model.fit(start_df, tol=1e-10)
+            self._compute("Finding start values…", model.fit, start_df, tol=1e-10)
             ins0 = model.inspect()
             _obs_list = list(model.vars['observed'])
             _lat_set  = set(model.vars['latent'])
 
-            res = _sem_run(ins0, _obs_list, num_df[_obs_list].values,
+            res = self._compute("Estimating the model…", _sem_run, ins0, _obs_list, num_df[_obs_list].values,
                            estimator='MLR' if use_mlr else 'ML', fiml=use_fiml)
             fit_info = res['fit']
             ins = _sem_update_table(ins0, res, _obs_list)
@@ -14646,7 +14577,7 @@ class PsyStat(QMainWindow):
             html += "<b>Acceptable Fit:</b> CFI/TLI &ge; .90, RMSEA &le; .08, SRMR &le; .10.<br>"
             html += "<b>Comparison to R (lavaan):</b> estimates, SEs, &chi;&sup2; and fit indices are computed with lavaan's formulas and should agree to ~4 decimals when the same estimator, missing-data method and (raw) data metric are used.</div>"
             
-            tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(html)
+            tv = ResultView(); tv.setHtml(html)
             timestamp = datetime.now().strftime("%H:%M:%S")
             self.cfa_tabs.addTab(tv, f"CFA Results ({timestamp})")
 
@@ -14655,7 +14586,7 @@ class PsyStat(QMainWindow):
             # "what should I add to improve fit?" diagnostic researchers look for.
             mi_html = self.get_apa_css() + self.apa_banner() + self.generate_standardized_residuals_html(
                 model, resid=(res['h1Sig'], res['Sig_hat'], _obs_list))
-            mi_tv = QTextEdit(); mi_tv.setReadOnly(True); mi_tv.setHtml(mi_html)
+            mi_tv = ResultView(); mi_tv.setHtml(mi_html)
             self.cfa_tabs.addTab(mi_tv, f"Residual Correlations ({timestamp})")
 
             self.cfa_tabs.setCurrentWidget(tv)
@@ -14842,6 +14773,7 @@ class PsyStat(QMainWindow):
         if name:
             self.sem_canvas.add_node(name, is_latent=False)
 
+    @_cancellable
     def run_sem(self):
         if not SEM_AVAILABLE or self.df is None: return
         self._lock_run_btn('_btn_run_sem', 'Running…')
@@ -14933,12 +14865,12 @@ class PsyStat(QMainWindow):
             num_df = num_df.astype(float)
             start_df = clean_df_sem.astype(float) if clean_n_sem >= max(len(cols_to_use_sem) + 3, 10) else num_df.fillna(num_df.mean())
             model = Model(syntax)
-            model.fit(start_df, tol=1e-10)
+            self._compute("Finding start values…", model.fit, start_df, tol=1e-10)
             ins0 = model.inspect()
             _sem_obs = list(model.vars['observed']); _sem_lat = set(model.vars['latent'])
             # lavaan-equivalent ML / MLR / FIML engine (see _sem_run). Observed exogenous predictors are treated as random
             # (lavaan fixed.x = FALSE): estimates, SEs and chi-square equal lavaan's default; only npar / logLik / AIC / BIC differ from fixed.x = TRUE.
-            res = _sem_run(ins0, _sem_obs, num_df[_sem_obs].values, estimator='MLR' if _sem_use_mlr else 'ML', fiml=_sem_use_fiml)
+            res = self._compute("Estimating the model…", _sem_run, ins0, _sem_obs, num_df[_sem_obs].values, estimator='MLR' if _sem_use_mlr else 'ML', fiml=_sem_use_fiml)
             fit_info = res['fit']
             ins = _sem_update_table(ins0, res, _sem_obs)
             stats = pd.DataFrame([{'chi2': fit_info['chisq'], 'DoF': fit_info['df']}])
@@ -14998,7 +14930,7 @@ class PsyStat(QMainWindow):
                 )
             html = sem_method_note + html
 
-            tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(html)
+            tv = ResultView(); tv.setHtml(html)
             self.sem_out_tabs.addTab(tv, f"SEM Results ({timestamp})")
             self.sem_out_tabs.setCurrentWidget(tv)
             self.statusBar().clearMessage()
@@ -15240,27 +15172,11 @@ class PsyStat(QMainWindow):
     def _sna_run_bootstrap(self, X, variables, method_idx, corr_idx, gamma, alpha, adj_idx, threshold,
                            base_lambda, W_main, timestamp):
         nboot = int(self.sna_boot_n.value())
-        dlg = QProgressDialog("Bootstrapping the network (this can take several minutes)...", "Cancel", 0, nboot * 8, self)
-        dlg.setWindowTitle("Bootstrap stability analysis")
-        dlg.setWindowModality(Qt.WindowModality.WindowModal)
-        dlg.setMinimumDuration(0)
-        dlg.setValue(0)
-
-        def _cb(done, tot):
-            dlg.setMaximum(tot)
-            dlg.setValue(done)
-            QApplication.processEvents()
-            return not dlg.wasCanceled()
-        try:
-            res = _sna_bootstrap(X, method_idx, corr_idx, gamma, alpha, adj_idx, threshold, base_lambda, W_main,
-                                 nboot=nboot, progress_cb=_cb)
-        finally:
-            dlg.close()
-        if res is None:
-            self.statusBar().showMessage("Bootstrap cancelled.", 4000)
-            return
+        res = self._compute("Bootstrapping the network. This can take several minutes…", _sna_bootstrap,
+                            X, method_idx, corr_idx, gamma, alpha, adj_idx, threshold, base_lambda, W_main,
+                            nboot=nboot, progress=True)
         html_body = _sna_boot_summary_html(res, variables, W_main, method_idx)
-        tv = QTextEdit(); tv.setReadOnly(True)
+        tv = ResultView()
         tv.setHtml(self.get_apa_css() + self.apa_banner() + html_body)
         self.sna_tabs.addTab(tv, f"Bootstrap Summary ({timestamp})")
         if MATPLOTLIB_AVAILABLE:
@@ -15389,6 +15305,7 @@ class PsyStat(QMainWindow):
         self._sna_popups = alive + [dlg]
         dlg.show()
 
+    @_cancellable
     def run_sna(self):
         self._lock_run_btn('_btn_run_sna', 'Running…')
         QTimer.singleShot(50, lambda: self._unlock_run_btn('_btn_run_sna', '▶ Run Network Analysis'))
@@ -15452,20 +15369,16 @@ class PsyStat(QMainWindow):
                 return
             vif_vals = None if is_singular else np.diag(np.linalg.inv(R))      # VIF = 1 / (1 - R\u00b2)
 
-            QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
             try:
-                partial_corr, est_info = _sna_estimate(X, method_idx, corr_idx, gamma, sig_alpha, adj_idx)
+                partial_corr, est_info = self._compute("Estimating the network…", _sna_estimate, X, method_idx, corr_idx, gamma, sig_alpha, adj_idx)
             except ImportError:
-                QApplication.restoreOverrideCursor()
                 QMessageBox.critical(self, "scikit-learn required",
                     "EBICglasso uses the graphical lasso from scikit-learn. Install it with:\n\n    pip install scikit-learn\n\n"
                     "or choose another estimation method.")
                 return
             except Exception as e_est:
-                QApplication.restoreOverrideCursor()
                 QMessageBox.warning(self, "Network estimation failed", f"{type(e_est).__name__}: {e_est}")
                 return
-            QApplication.restoreOverrideCursor()
 
             corr_matrix = pd.DataFrame(partial_corr, index=data.columns, columns=data.columns)
             # -------------------------------------------------------------------
@@ -15579,7 +15492,7 @@ class PsyStat(QMainWindow):
                             f"<td>{self.fmt(_d['weight'])}</td><td>{'positive' if _d['weight'] > 0 else 'negative'}</td></tr>")
                 out += "</table>"
             
-            tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+            tv = ResultView(); tv.setHtml(out)
             self.sna_tabs.addTab(tv, f"Network Metrics ({timestamp})")
             
             if MATPLOTLIB_AVAILABLE:
@@ -15861,7 +15774,7 @@ detection. For psychometric networks, the <b>walktrap</b> algorithm (Pons &amp; 
 via igraph is also widely used and may give different community assignments.</p>
 <p><b>References:</b> Epskamp, S., Borsboom, D., &amp; Fried, E. I. (2018). <i>Behavior Research Methods</i>, 50, 195–212.</p>
 </div>"""
-                _note_tv = QTextEdit(); _note_tv.setReadOnly(True); _note_tv.setHtml(_note_html)
+                _note_tv = ResultView(); _note_tv.setHtml(_note_html)
                 self.sna_tabs.addTab(_note_tv, "📋 Guidance Notes")
 
             self.sna_tabs.setCurrentIndex(self.sna_tabs.count() - 1)
@@ -16398,7 +16311,7 @@ via igraph is also widely used and may give different community assignments.</p>
                     "and <i>b</i> paths individually — run each as its own Correlation or Regression power analysis "
                     "above — rather than relying on a single N for the whole mediation model.</div>"
                 )
-                tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+                tv = ResultView(); tv.setHtml(out)
                 self.power_tabs.addTab(tv, f"Power Calculation ({timestamp})")
                 self.power_tabs.setCurrentIndex(self.power_tabs.count() - 1)
                 return
@@ -16931,7 +16844,7 @@ via igraph is also widely used and may give different community assignments.</p>
                 "</div>"
             )
 
-            tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+            tv = ResultView(); tv.setHtml(out)
             self.power_tabs.addTab(tv, f"Power Calculation ({timestamp})")
             
             if MATPLOTLIB_AVAILABLE:
@@ -17254,6 +17167,7 @@ via igraph is also widely used and may give different community assignments.</p>
         self.tabs.addWidget(tab)
 
     # ─────────────────────────────────────────────────────────────────────
+    @_cancellable
     def run_bayes(self):
         if self.df is None:
             QMessageBox.warning(self, "No Data", "Please load a dataset first.")
@@ -17617,26 +17531,10 @@ via igraph is also widely used and may give different community assignments.</p>
                 # This is equivalent to Preacher & Hayes (2008) and does not require PyMC.
                 rng = np.random.default_rng(42)
                 n_obs = len(Xz)
-                boot_a, boot_b, boot_cp, boot_ab = [], [], [], []
-                # Bayesian bootstrap (Rubin, 1981): Dirichlet(1,...,1) case weights give a genuine posterior
-                # under a non-informative prior (weighted least squares per draw), unlike the frequentist bootstrap.
-                _Xa = np.column_stack([np.ones(n_obs), Xz])
-                _XM = np.column_stack([np.ones(n_obs), Xz, Mz])
-                for _ in range(draws):
-                    _sw = np.sqrt(rng.dirichlet(np.ones(n_obs)) * n_obs)
-                    try:
-                        _a = np.linalg.lstsq(_Xa * _sw[:, None], Mz * _sw, rcond=None)[0][1]
-                        _coef = np.linalg.lstsq(_XM * _sw[:, None], Yz * _sw, rcond=None)[0]
-                        _cp_val, _b_val = _coef[1], _coef[2]
-                    except Exception:
-                        _a, _cp_val, _b_val = 0.0, 0.0, 0.0
-                    boot_a.append(_a); boot_b.append(_b_val)
-                    boot_cp.append(_cp_val); boot_ab.append(_a * _b_val)
-
-                a_post  = np.array(boot_a)
-                b_post  = np.array(boot_b)
-                cp_post = np.array(boot_cp)
-                ab_post = np.array(boot_ab)
+                a_post, b_post, cp_post = self._compute("Drawing from the posterior distribution…", _bayes_mediation_draws,
+                                                        *(np.asarray(v, dtype=float) for v in (Xz, Mz, Yz)), draws, rng,
+                                                        progress=True)
+                ab_post = a_post * b_post
 
                 # Point estimates (original sample)
                 a_est  = np.cov(Xz, Mz)[0,1] / np.var(Xz) if np.var(Xz) > 0 else 0
@@ -17699,7 +17597,7 @@ via igraph is also widely used and may give different community assignments.</p>
                         f"{'The indirect effect a×b = ' + str(round(ab_post.mean(),3)) + ' with 95% CrI [' + str(round(ab_lo,3)) + ', ' + str(round(ab_hi,3)) + '], which excludes 0, providing credible evidence for mediation.' if mediated else 'The 95% CrI for a×b includes 0, consistent with no mediation.'} "
                         f"Compare with the Mediation tab for convergent validity.</div>")
 
-            tv = QTextEdit(); tv.setReadOnly(True); tv.setHtml(out)
+            tv = ResultView(); tv.setHtml(out)
             self.bayes_tabs.addTab(tv, f"{analysis.split('(')[0][:20]} ({timestamp})")
             self.bayes_tabs.setCurrentIndex(self.bayes_tabs.count()-1)
             self.statusBar().showMessage(f"Bayesian analysis complete — {timestamp}", 4000)
