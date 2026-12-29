@@ -1,3 +1,14 @@
+# Upgrading from PsyStat 2.0.0 to 2.1.0
+
+Install the new version over the old one. Your data files work as before. Results can differ from 2.0.0 in these cases:
+
+* **Independent-samples tests:** the sign of *t*, *d* and the mean difference no longer depends on the order of the rows.
+* **Median and mean splits, dummy codes and Remove Matching Rows** now leave missing values missing. Repeat them if your
+  variable had missing values.
+* **Split-half reliability** uses the scoring key.
+* **Spearman confidence intervals** are slightly wider (Bonett & Wright, 2000).
+* **SPSS files:** numeric codes are kept; value labels appear under Variable Info.
+
 # Upgrading from PsyStat 1.2.x to 2.0.0
 
 PsyStat 2.0.0 is a drop-in upgrade: same file layout, same application ID in the Windows installer (the installer upgrades

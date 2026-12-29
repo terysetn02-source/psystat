@@ -52,6 +52,13 @@ Every release lists a **SHA-256 checksum** for each file (`SHA256SUMS.txt`) so y
   <img src="assets/screenshots/03_cfa_results.png" width="48%" alt="Confirmatory factor analysis results">
 </p>
 
+### What is new in 2.1.0
+
+* **New analyses:** mixed models (multilevel and longitudinal), multiple imputation, CFA for ordinal items (WLSMV), measurement invariance across groups, one-sample tests, partial correlations, Kendall's tau-b and Dunn's test. The new models were checked against R (`lavaan`, `lmerTest`, `mice`).
+* **One page per run:** all tables and charts of an analysis are on one page, with buttons to jump to a section.
+* **Project files** keep data, labels, results and model syntax together, and results can be exported to Word with editable tables.
+* **Corrections:** some of them can change earlier results, for example splits and dummy codes of variables with missing values, and the sign of *t* in independent-samples tests. Read the [upgrade notes](docs/UPGRADING.md) and the [changelog](CHANGELOG.md).
+
 ### What is new in 2.0.0
 
 2.0.0 is a **statistical-accuracy release**. Every inferential module was re-checked against R (`lavaan`, `psych`, `mclust`, `emmeans`, `glmnet`, `forecast`, `qgraph`, `BayesFactor`, `pwr` and others) on real datasets (about 650 numerical comparisons, all in agreement) and the defects that this revealed were fixed. **Read the [upgrade notes](docs/UPGRADING.md) if you published or relied on results from 1.2.0**: a few outputs changed because they were wrong.
@@ -123,7 +130,7 @@ PsyStat is designed for teaching and for routine research analyses. Some models 
 
 If you use PsyStat in published research, please cite it (GitHub's **"Cite this repository"** button uses [`CITATION.cff`](CITATION.cff)):
 
-> Setiawan, T. (2026). PsyStat: A statistical analysis application for psychology and the social sciences (Version v2.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24784926
+> Setiawan, T. (2026). PsyStat: A statistical analysis application for psychology and the social sciences (Version 2.1.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.21702055
 
 Please also cite the statistical methods you used (the manual lists references for each module).
 
