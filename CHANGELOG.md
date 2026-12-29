@@ -5,6 +5,11 @@ All notable changes to PsyStat are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-29
+
+New models (mixed models, multiple imputation, ordinal and multi-group CFA), one page of results per run, project files and
+Word export. The new models were checked against R (`lavaan`, `lmerTest`, `mice`; see `docs/VALIDATION.md`).
+
 Items marked ⚠ can change a number, a sign or a dataset compared with 2.0.0.
 
 ### Added
