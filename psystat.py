@@ -1,3 +1,4 @@
+import io
 import sys
 import os
 import re
@@ -17,6 +18,7 @@ import numpy as np
 import scipy.stats as stats
 
 import psystat_io as pio
+import psystat_report as report
 
 APP_VERSION = "2.0.0"
 
@@ -4089,6 +4091,9 @@ class PsyStat(QMainWindow):
         self.df = None
         self.history = []
         self.redo_stack = []
+        self.project_path = None
+        self._dirty = False            # data or labels changed since they were last saved
+        self._saved_result_ids = []
         self.MAX_UNDO_HISTORY = 50  # single-cell edits are undoable too; cap full-DataFrame snapshots to bound memory use
         self.decimals = 3
         self.is_dark_mode = False
@@ -4474,6 +4479,7 @@ class PsyStat(QMainWindow):
                 self.var_value_labels = best_meta.get('var_value_labels', {})
                 self.update_global_dropdowns()
                 self.populate_data_tables()
+                self._mark_dirty()
         except Exception as _rec_err:
             import sys as _s
             print(f"[PsyStat] Recovery apply failed: {_rec_err}", file=_s.stderr)
@@ -4499,6 +4505,10 @@ class PsyStat(QMainWindow):
         trigger a segfault or a delayed crash dialog. Stopping it here eliminates
         that race.
         """
+        if not self._confirm_unsaved():
+            event.ignore()
+            return
+
         # Stop the background autosave timer BEFORE any widget teardown.
         try:
             self.autosave_timer.stop()
@@ -5440,7 +5450,20 @@ class PsyStat(QMainWindow):
         
         file_menu.addSeparator()
         
+        def _add(text, slot, shortcut=None):
+            act = QAction(text, self)
+            act.triggered.connect(lambda _checked=False: slot())
+            if shortcut:
+                act.setShortcut(QKeySequence(shortcut))
+            file_menu.addAction(act)
+
+        _add("Open Project...", self.open_project, "Ctrl+Shift+O")
+        _add("Save Project", self.save_project, "Ctrl+S")
+        _add("Save Project As...", lambda: self.save_project(save_as=True), "Ctrl+Shift+S")
+        file_menu.addSeparator()
+
         open_action = QAction("Open Dataset (CSV, Excel, SPSS)", self)
+        open_action.setShortcut("Ctrl+O")
         open_action.triggered.connect(self.load_data)
         file_menu.addAction(open_action)
         
@@ -5461,6 +5484,9 @@ class PsyStat(QMainWindow):
         save_action = QAction("Save Dataset As...", self)
         save_action.triggered.connect(self.save_dataset)
         file_menu.addAction(save_action)
+        file_menu.addSeparator()
+        _add("Export All Results (Word/HTML)...", self.export_all_results, "Ctrl+E")
+        _add("Close Window", self.close, "Ctrl+W")
         
         edit_menu = menubar.addMenu("Edit")
         self.undo_action = QAction("Undo", self)
@@ -5509,28 +5535,15 @@ class PsyStat(QMainWindow):
         # Use resources.py loader — resolves correctly from both source and bundle
         try:
             from resources import load_example_dataset, get_example_dataset_info
-            self.df = load_example_dataset(filename)
-            info    = get_example_dataset_info().get(filename, {})
-            label   = info.get("label", filename)
+            df    = load_example_dataset(filename)
+            info  = get_example_dataset_info().get(filename, {})
+            label = info.get("label", filename)
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to load sample dataset:\n{str(e)}")
             return
-
-        # Re-initialize variable metadata
-        self.var_labels       = {col: "" for col in self.df.columns}
-        self.var_value_labels = {col: "" for col in self.df.columns}
-        self.var_scales       = {}
-        for col in self.df.columns:
-            if _is_text_col(self.df[col]):
-                self.var_scales[col] = "Nominal"
-            elif self.df[col].dtype in ['float64', 'float32']:
-                self.var_scales[col] = "Ratio"
-            else:
-                self.var_scales[col] = "Interval"
-
-        self.update_global_dropdowns()
-        if hasattr(self, 'populate_data_tables'):
-            self.populate_data_tables()
+        scales = {c: ("Nominal" if _is_text_col(df[c]) else
+                      "Ratio" if pd.api.types.is_float_dtype(df[c]) else "Interval") for c in df.columns}
+        self._set_dataset(df, {c: "" for c in df.columns}, {c: "" for c in df.columns}, scales)
 
         QMessageBox.information(
             self, "Sample Dataset Loaded",
@@ -5741,12 +5754,7 @@ class PsyStat(QMainWindow):
                 f"</div>"
             )
 
-        _result_tab_names = [
-            'viz_tabs', 'desc_tabs', 'corr_tabs', 't_tabs', 'anova_tabs',
-            'reg_tabs', 'med_tabs', 'catpca_tabs', 'lca_tabs', 'fore_tabs',
-            'efa_tabs', 'cfa_tabs', 'sem_out_tabs', 'sna_tabs', 'power_tabs',
-            'bayes_tabs', 'ia_tabs',
-        ]
+        _result_tab_names = list(self.RESULT_TABS)
         _injected = 0
         for attr in _result_tab_names:
             tab_widget = getattr(self, attr, None)
@@ -6759,6 +6767,7 @@ class PsyStat(QMainWindow):
             self.history.pop(0)
         self.redo_stack.clear()
         self._sync_history_controls()
+        self._mark_dirty()
 
     def _rollback_state(self):
         """Take back a save_state() whose operation failed or was cancelled. Unlike undo, this leaves no Redo step."""
@@ -6784,6 +6793,7 @@ class PsyStat(QMainWindow):
         if len(target) > self.MAX_UNDO_HISTORY:
             target.pop(0)
         self._restore_snapshot(source.pop())
+        self._mark_dirty()
         self.update_global_dropdowns()
         self.populate_data_tables()
         self._sync_history_controls()
@@ -7074,7 +7084,7 @@ class PsyStat(QMainWindow):
 
         toolbar = QHBoxLayout()
         toolbar.addStretch()
-        btn_export = QPushButton("💾 Export to HTML/Word")
+        btn_export = QPushButton("💾 Export to Word/HTML")
         btn_export.setStyleSheet("background-color: #334155; color: white;")
         toolbar.addWidget(btn_export)
         rp_layout.addLayout(toolbar)
@@ -7089,30 +7099,7 @@ class PsyStat(QMainWindow):
 
         rp_layout.addWidget(out_tabs)
 
-        def export_results():
-            if out_tabs.count() == 0:
-                return QMessageBox.warning(self, "Export Empty", "No results to export.")
-            path, _ = QFileDialog.getSaveFileName(
-                self, "Export Results", "",
-                "HTML Document (*.html);;Word Document (*.doc)")
-            if path:
-                try:
-                    with open(path, "w", encoding="utf-8") as f:
-                        f.write(f"<html><head><meta charset='utf-8'>"
-                                f"{self.get_apa_css() + self.apa_banner()}</head><body>")
-                        for i in range(out_tabs.count()):
-                            f.write(f"<h1 style='color:#334155;'>{out_tabs.tabText(i)}</h1>")
-                            widget = out_tabs.widget(i)
-                            if isinstance(widget, QTextEdit):
-                                f.write(widget.toHtml())
-                            f.write("<br><hr><br>")
-                        f.write("</body></html>")
-                    QMessageBox.information(self, "Success",
-                                            f"Results exported to:\n{path}")
-                except Exception as e:
-                    QMessageBox.critical(self, "Error", str(e))
-
-        btn_export.clicked.connect(export_results)
+        btn_export.clicked.connect(lambda: self._export_sections(self._result_sections(out_tabs)))
 
         splitter.addWidget(results_panel)
 
@@ -7405,6 +7392,11 @@ class PsyStat(QMainWindow):
         rcl.addRow("", self.recode_force_num)
         btn_recode = QPushButton("Recode Values"); btn_recode.clicked.connect(self.run_recode)
         rcl.addRow(btn_recode)
+        btn_labels = QPushButton("Create Text Copy from Value Labels")
+        btn_labels.setToolTip("Creates a text version of the variable, e.g. 1 becomes 'Female', using the value labels in\n"
+                              "Variable Info. Useful for group names in tables and charts.")
+        btn_labels.clicked.connect(self.apply_value_labels)
+        rcl.addRow(btn_labels)
         rcl_outer.addWidget(rcg)
 
         rg = QGroupBox("Reverse-Score Variables")
@@ -8234,57 +8226,61 @@ class PsyStat(QMainWindow):
                 continue
         raise last_err if last_err is not None else IOError("Could not read CSV file with any supported encoding.")
 
+    def _read_dataset(self, path):
+        """Read a data file: (df, var_labels, var_value_labels, var_scales, note), or None when the user cancels."""
+        ext = os.path.splitext(path)[1].lower()
+        note = ""
+        labels = values = scales = None
+        if ext in ('.csv', '.tsv', '.txt'):
+            df, enc_used, delim_used = self.read_csv_robust(path)
+            if enc_used != 'utf-8' or delim_used != ',':
+                note = f"\n(Detected encoding: {enc_used}, delimiter: '{delim_used}')"
+        elif ext in ('.xlsx', '.xls', '.xlsm'):
+            with pd.ExcelFile(path) as xl:        # closed afterwards: an open handle locks the file on Windows
+                sheet = xl.sheet_names[0]
+                if len(xl.sheet_names) > 1:
+                    sheet, ok = QInputDialog.getItem(self, "Select Sheet", "Multiple sheets found. Select one to load:", xl.sheet_names, 0, False)
+                    if not ok or not sheet:
+                        return None
+                df = xl.parse(sheet)
+        elif ext == '.sav':
+            df, labels, values, scales = pio.read_spss(path)
+            n_labelled = sum(1 for v in values.values() if v)
+            note = (f"\n(SPSS file: {n_labelled} variable(s) have value labels, shown under Variable Info. "
+                    "The data keep their numeric codes.)" if n_labelled else "")
+        else:
+            raise ValueError(f"'{ext}' files are not supported. Use CSV, TSV, Excel (.xlsx/.xls) or SPSS (.sav).")
+        # Files without a header row give integer column names; Qt widgets need text.
+        df.columns = [str(c) for c in df.columns]
+        if labels is None:
+            labels = {c: "" for c in df.columns}
+            values = {c: "" for c in df.columns}
+            scales = {c: ("Nominal" if _is_text_col(df[c]) else
+                          "Ratio" if pd.api.types.is_float_dtype(df[c]) else "Interval") for c in df.columns}
+        return df, labels, values, scales, note
+
+    def _set_dataset(self, df, labels, value_labels, scales):
+        """Replace the dataset. Undo brings the previous one back; the new data are not part of the open project file."""
+        self.save_state()
+        self.df = df
+        self.var_labels, self.var_value_labels, self.var_scales = labels, value_labels, scales
+        self.project_path = None
+        self._dirty = False
+        self.update_global_dropdowns()
+        self.populate_data_tables()
+        self._update_title()
+
     def load_data(self):
-        file_name, _ = QFileDialog.getOpenFileName(self, "Open Dataset", "", "Data Files (*.csv *.tsv *.txt *.xlsx *.xls *.xlsm *.sav);;All Files (*)")
+        file_name, _ = QFileDialog.getOpenFileName(self, "Open Dataset", "", "Data Files (*.csv *.tsv *.txt *.xlsx *.xls *.xlsm *.sav);;PsyStat Project (*.psystat);;All Files (*)")
+        if file_name.lower().endswith(".psystat"):
+            return self.open_project(file_name)
         if file_name:
             try:
-                self.save_state()
-                encoding_note = ""
-                _ext = os.path.splitext(file_name)[1].lower()
-                if _ext in ('.csv', '.tsv', '.txt'):
-                    self.df, enc_used, delim_used = self.read_csv_robust(file_name)
-                    if enc_used != 'utf-8' or delim_used != ',':
-                        encoding_note = f"\n(Detected encoding: {enc_used}, delimiter: '{delim_used}')"
-                elif _ext in ('.xlsx', '.xls', '.xlsm'):
-                    with pd.ExcelFile(file_name) as xl:        # closed afterwards: an open handle locks the file on Windows
-                        if len(xl.sheet_names) > 1:
-                            sheet, ok = QInputDialog.getItem(self, "Select Sheet", "Multiple sheets found. Select one to load:", xl.sheet_names, 0, False)
-                            if ok and sheet:
-                                self.df = xl.parse(sheet)
-                            else:
-                                self._rollback_state()
-                                return
-                        else:
-                            self.df = xl.parse(xl.sheet_names[0])
-                
-                elif _ext == '.sav':
-                    try:
-                        self.df = pd.read_spss(file_name)
-                    except Exception:
-                        return QMessageBox.critical(self, "Missing Module", "To read SPSS files, please run: pip install pyreadstat")
-                else:
-                    self._rollback_state()
-                    return QMessageBox.warning(self, "Unsupported file type", f"'{_ext}' files are not supported. Use CSV, TSV, Excel (.xlsx/.xls) or SPSS (.sav).")
-                
-                # CRITICAL FIX: Normalize ALL column names to str immediately.
-                # Excel/CSV files loaded without a header row produce integer column
-                # names (0, 1, 2 …). Qt's addItems() and QTableWidgetItem require str;
-                # passing int raises "index N has type 'int' but str is expected".
-                self.df.columns = [str(c) for c in self.df.columns]
-
-                # Initialize label storage for new data
-                self.var_labels = {col: "" for col in self.df.columns}
-                self.var_value_labels = {col: "" for col in self.df.columns}
-                self.var_scales = {}
-                
-                for col in self.df.columns:
-                    if _is_text_col(self.df[col]): self.var_scales[col] = "Nominal"
-                    elif self.df[col].dtype in ['float64', 'float32']: self.var_scales[col] = "Ratio"
-                    else: self.var_scales[col] = "Interval"
-
-                self.update_global_dropdowns()
-                self.populate_data_tables()
-                self._update_sheet_status()
+                loaded = self._read_dataset(file_name)
+                if loaded is None:
+                    return
+                df, labels, value_labels, scales, encoding_note = loaded
+                self._set_dataset(df, labels, value_labels, scales)
 
                 # ENHANCEMENT: Rich data-load summary with missing data report
                 n_rows, n_cols = len(self.df), len(self.df.columns)
@@ -8318,36 +8314,194 @@ class PsyStat(QMainWindow):
             except Exception as e:
                 QMessageBox.critical(self, "Error", f"Could not load data:\n{str(e)}")
 
+    def _ask_save_path(self, title, filters, suggested=""):
+        """Save dialog that always returns a path whose extension is one of the offered types ('' when cancelled).
+
+        filters: [("CSV — comma separated", ".csv"), ...]. Without a known extension, the chosen type decides."""
+        text = ";;".join(f"{label} (*{ext})" for label, ext in filters)
+        path, chosen = QFileDialog.getSaveFileName(self, title, suggested, text)
+        if not path:
+            return ""
+        if os.path.splitext(path)[1].lower() in [ext for _, ext in filters]:
+            return path
+        path += next((ext for label, ext in filters if chosen.startswith(label)), filters[0][1])
+        # The dialog asked about replacing the name without the extension, not about this file
+        if os.path.exists(path) and QMessageBox.question(
+                self, "Replace File?", f"{path} already exists. Replace it?") != QMessageBox.StandardButton.Yes:
+            return ""
+        return path
+
     def save_dataset(self):
         if self.df is None or len(self.df.columns) == 0:
             return QMessageBox.warning(self, "Nothing to Save",
                 "The dataset is empty. Add some data first.")
-        path, filt = QFileDialog.getSaveFileName(
-            self, "Save Dataset", "",
-            "CSV — comma separated (*.csv);;"
-            "Excel Workbook (*.xlsx);;"
-            "TSV — tab separated (*.tsv)"
-        )
-        if path:
-            try:
-                if path.endswith('.csv') or filt.startswith('CSV'):
-                    self.df.to_csv(path, index=False, encoding='utf-8-sig')
-                    fmt = "CSV (UTF-8 with BOM — Excel-compatible)"
-                elif path.endswith('.xlsx') or filt.startswith('Excel'):
-                    self.df.to_excel(path, index=False, engine='openpyxl')
-                    fmt = "Excel (.xlsx)"
-                elif path.endswith('.tsv') or filt.startswith('TSV'):
-                    self.df.to_csv(path, index=False, sep='\t', encoding='utf-8')
-                    fmt = "TSV (tab-separated)"
-                else:
-                    self.df.to_csv(path, index=False, encoding='utf-8-sig')
-                    fmt = "CSV"
-                QMessageBox.information(self, "Saved",
-                    f"Dataset saved as {fmt}:\n{path}\n\n"
-                    f"{len(self.df):,} rows × {len(self.df.columns)} columns.")
-                QMessageBox.information(self, "Success", "Dataset successfully saved!")
-            except Exception as e:
-                QMessageBox.critical(self, "Error", f"Could not save file:\n{str(e)}")
+        path = self._ask_save_path("Save Dataset", [
+            ("CSV — comma separated", ".csv"), ("Excel Workbook", ".xlsx"), ("TSV — tab separated", ".tsv")])
+        if not path:
+            return
+        try:
+            ext = os.path.splitext(path)[1].lower()
+            if ext == ".xlsx":
+                self.df.to_excel(path, index=False, engine='openpyxl')
+            elif ext == ".tsv":
+                self.df.to_csv(path, index=False, sep='\t', encoding='utf-8')
+            else:
+                self.df.to_csv(path, index=False, encoding='utf-8-sig')      # the BOM makes Excel read accents correctly
+            has_labels = any(self.var_labels.values()) or any(self.var_value_labels.values())
+            if not has_labels and self.project_path is None:
+                self._dirty = False
+                self._update_title()
+            QMessageBox.information(self, "Saved",
+                f"Dataset saved:\n{path}\n\n{len(self.df):,} rows × {len(self.df.columns)} columns."
+                + ("\n\nThis format cannot store variable labels and value labels. "
+                   "Use File → Save Project to keep them." if has_labels else ""))
+        except Exception as e:
+            QMessageBox.critical(self, "Error", f"Could not save file:\n{str(e)}")
+
+    # ── Projects: data, labels and results in one file ────────────────────────
+    RESULT_TABS = {
+        'viz_tabs': "Data Visualization", 'desc_tabs': "Descriptives & Crosstabs", 'ia_tabs': "Item Analysis & CVI",
+        'corr_tabs': "Correlation", 't_tabs': "Compare Means", 'anova_tabs': "Analysis of Variance",
+        'reg_tabs': "Regression", 'med_tabs': "Mediation Analysis", 'catpca_tabs': "Categorical PCA",
+        'lca_tabs': "Cluster & Profile Analysis", 'fore_tabs': "Forecasting", 'efa_tabs': "Exploratory Factor Analysis",
+        'cfa_tabs': "Confirmatory Factor Analysis", 'sem_out_tabs': "Structural Equation Modeling",
+        'sna_tabs': "Network Analysis", 'power_tabs': "Power Analysis", 'bayes_tabs': "Bayesian Analysis",
+    }
+
+    @staticmethod
+    def _result_html(widget):
+        """A result tab as HTML: its text and tables, with every chart embedded as an image."""
+        parts = []
+        for w in [widget] + widget.findChildren(QWidget):
+            if isinstance(w, QTextEdit) and w.isReadOnly():
+                parts.append(w.toHtml())
+            elif isinstance(w, FigureCanvas):
+                buf = io.BytesIO()
+                w.figure.savefig(buf, format="png", dpi=200, bbox_inches="tight", facecolor=w.figure.get_facecolor())
+                parts.append(report.image_html(buf.getvalue()))
+        if len(parts) == 1:
+            return parts[0]
+        return "".join(re.sub(r"(?s)^.*?<body[^>]*>|</body>.*$", "", p) for p in parts)
+
+    def _result_sections(self, tab_widget):
+        return [(tab_widget.tabText(i), self._result_html(tab_widget.widget(i))) for i in range(tab_widget.count())]
+
+    def _result_ids(self):
+        return [id(t.widget(i)) for t in (getattr(self, a, None) for a in self.RESULT_TABS) if t is not None
+                for i in range(t.count())]
+
+    def _export_sections(self, sections):
+        if not sections:
+            return QMessageBox.warning(self, "Export Empty", "No results to export. Run an analysis first.")
+        path = self._ask_save_path("Export Results", [("Word Document", ".docx"), ("HTML Document", ".html")])
+        if not path:
+            return
+        try:
+            if path.lower().endswith(".docx"):
+                report.write_docx(path, sections)
+            else:
+                report.write_html(path, sections, self.get_apa_css())
+            QMessageBox.information(self, "Success", f"Results exported to:\n{path}")
+        except Exception as e:
+            QMessageBox.critical(self, "Error", f"Could not export the results:\n{e}")
+
+    def export_all_results(self):
+        """One document with the results of every module."""
+        self._export_sections([(f"{label}: {title}", html) for attr, label in self.RESULT_TABS.items()
+                               if getattr(self, attr, None) is not None
+                               for title, html in self._result_sections(getattr(self, attr))])
+
+    def _update_title(self):
+        name = os.path.splitext(os.path.basename(self.project_path))[0] if self.project_path else "PsyStat"
+        self.setWindowTitle(f"{name}[*] - {'PsyStat' if self.project_path else 'Statistical Environment'}")
+        self.setWindowModified(self._dirty)
+
+    def _mark_dirty(self):
+        self._dirty = True
+        self._update_title()
+
+    def _has_unsaved_work(self):
+        ids = self._result_ids()
+        return self._dirty or bool(ids and ids != self._saved_result_ids)
+
+    def _confirm_unsaved(self):
+        """Offer to save before work would be lost. False means: stay here."""
+        if not self._has_unsaved_work():
+            return True
+        B = QMessageBox.StandardButton
+        answer = QMessageBox.question(
+            self, "Save Your Work?",
+            "You have changes or results that are not saved in a project.\n\nSave them before continuing?",
+            B.Save | B.Discard | B.Cancel, B.Save)
+        if answer == B.Save:
+            return self.save_project()
+        return answer == B.Discard
+
+    def save_project(self, save_as=False):
+        """Save data, labels, results and model syntax to a .psystat file. True when it was saved."""
+        path = self.project_path
+        if save_as or not path:
+            path = self._ask_save_path("Save Project", [("PsyStat Project", ".psystat")], self.project_path or "")
+        if not path:
+            return False
+        try:
+            pio.save_project(path, {
+                "df": self.df if self.df is not None else pd.DataFrame(),
+                "app_version": APP_VERSION,
+                "var_labels": self.var_labels, "var_value_labels": self.var_value_labels, "var_scales": self.var_scales,
+                "results": {a: self._result_sections(getattr(self, a)) for a in self.RESULT_TABS
+                            if getattr(self, a, None) is not None},
+                "syntax": {a: getattr(self, a).toPlainText() for a in ("cfa_syntax", "sem_syntax") if hasattr(self, a)},
+            })
+        except Exception as e:
+            QMessageBox.critical(self, "Error", f"Could not save the project:\n{e}")
+            return False
+        self.project_path = path
+        self._dirty = False
+        self._saved_result_ids = self._result_ids()
+        self._update_title()
+        self.statusBar().showMessage(f"Project saved: {path}", 6000)
+        return True
+
+    def open_project(self, path=None):
+        if not path:
+            path, _ = QFileDialog.getOpenFileName(self, "Open Project", "", "PsyStat Project (*.psystat)")
+        if not path or not self._confirm_unsaved():
+            return
+        try:
+            project = pio.load_project(path)
+        except (OSError, ValueError) as e:
+            QMessageBox.critical(self, "Could Not Open Project", str(e))
+            return
+        df = project["df"]
+        self.df = df if len(df.columns) else None
+        self.var_labels = project.get("var_labels", {})
+        self.var_value_labels = project.get("var_value_labels", {})
+        self.var_scales = project.get("var_scales", {})
+        self.history.clear()
+        self.redo_stack.clear()
+        self._sync_history_controls()
+        self.update_global_dropdowns()
+        self.populate_data_tables()
+        for attr in self.RESULT_TABS:
+            tabs = getattr(self, attr, None)
+            if tabs is None:
+                continue
+            while tabs.count():
+                tabs.removeTab(0)
+            for title, html in project.get("results", {}).get(attr, []):
+                view = QTextEdit()
+                view.setReadOnly(True)
+                view.setHtml(html)
+                tabs.addTab(view, title)
+        for attr, text in project.get("syntax", {}).items():
+            if attr in ("cfa_syntax", "sem_syntax") and hasattr(self, attr):
+                getattr(self, attr).setPlainText(text)
+        self.project_path = path
+        self._dirty = False
+        self._saved_result_ids = self._result_ids()
+        self._update_title()
+        self.statusBar().showMessage(f"Project opened: {path}", 6000)
 
     def populate_data_tables(self):
         if self.df is None: return
@@ -8504,6 +8658,7 @@ class PsyStat(QMainWindow):
         self.var_table.blockSignals(False)
 
     def update_scale(self, col, text):
+        self.save_state()
         self.var_scales[col] = text
 
     def cast_data_type(self, col, type_str):
@@ -8553,10 +8708,14 @@ class PsyStat(QMainWindow):
                 self.populate_data_tables()
         elif col == 1: 
             new_label = self.var_table.item(row, col).text().strip()
-            self.var_labels[old_name] = new_label
+            if new_label != self.var_labels.get(old_name, ""):
+                self.save_state()
+                self.var_labels[old_name] = new_label
         elif col == 2:
             new_val_label = self.var_table.item(row, col).text().strip()
-            self.var_value_labels[old_name] = new_val_label
+            if new_val_label != self.var_value_labels.get(old_name, ""):
+                self.save_state()
+                self.var_value_labels[old_name] = new_val_label
 
     def duplicate_variable(self):
         if self.df is None: return
@@ -8680,6 +8839,26 @@ class PsyStat(QMainWindow):
         except Exception as e:
             self._rollback_state()
             QMessageBox.critical(self, "Error", f"Recoding Failed: {str(e)}")
+
+    def apply_value_labels(self):
+        """New text variable holding the value label of each code; codes without a label stay as they are."""
+        var = self.recode_var_combo.currentText()
+        if self.df is None or not var: return
+        labels = pio.recode_labels(self.var_value_labels.get(var, ""))
+        if not labels:
+            return QMessageBox.warning(self, "No Value Labels",
+                f"'{var}' has no value labels. Add them under Variable Info, for example: 1=Female, 2=Male")
+        new = f"{var}_label"
+        if new in self.df.columns:
+            return QMessageBox.warning(self, "Name Exists", f"A variable named '{new}' already exists.")
+        self.save_state()
+        self.df[new] = [np.nan if pio.is_missing(v) else labels.get(pio.cell_text(v), pio.cell_text(v)) for v in self.df[var]]
+        self.var_labels[new] = self.var_labels.get(var, "")
+        self.var_value_labels[new] = ""
+        self.var_scales[new] = self.var_scales.get(var, "Nominal")
+        self.update_global_dropdowns()
+        self.populate_data_tables()
+        QMessageBox.information(self, "Success", f"Created '{new}'.")
 
     def compute_score(self, method):
         if self.df is None: return
@@ -17429,6 +17608,15 @@ def _psystat_selftest(log_path=None):
                     raise RuntimeError(f"{opt} is missing from the packaged application (needed for .xls / .sav files)")
                 lines.append(f"SKIP  optional import {opt} (needed only for .xls / .sav files)")
     check("openpyxl (Excel)", _optional_io)
+
+    def _word_export():
+        import tempfile
+        QApplication.instance() or QApplication(sys.argv[:1])
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "t.docx")
+            report.write_docx(path, [("t", "<table><tr><th>a</th></tr><tr><td>1</td></tr></table>")])
+            assert os.path.getsize(path) > 0
+    check("Word export", _word_export)
     # 4. the main window
     def _window():
         app_ = QApplication.instance() or QApplication(sys.argv[:1])

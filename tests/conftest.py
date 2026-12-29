@@ -36,6 +36,7 @@ def window(ps, qapp, monkeypatch, tmp_path):
         monkeypatch.setattr(ps.QMessageBox, name, staticmethod(_no_dialog))
     win = ps.PsyStat()
     yield win
+    win._has_unsaved_work = lambda: False          # closing must not ask about saving
     win.close()
 
 
@@ -72,5 +73,6 @@ def load(window):
         window.var_scales = {c: "Interval" for c in df.columns}
         window.update_global_dropdowns()
         window.populate_data_tables()
+        window._dirty = False
         return window
     return _load

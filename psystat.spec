@@ -38,7 +38,7 @@ def _no_tests(name):
 
 
 # ── Hidden imports (lazily imported packages) ────────────────────────────────────────────────
-HIDDEN = ["resources", "mistune", "openpyxl", "xlrd", "pyreadstat",
+HIDDEN = ["resources", "mistune", "openpyxl", "xlrd", "pyreadstat", "docx",
           "matplotlib.backends.backend_qtagg", "matplotlib.backends.backend_agg",
           "scipy.special._cdflib", "scipy.special.cython_special"]
 for pkg in ("statsmodels", "pingouin", "semopy", "altair", "seaborn",
@@ -51,7 +51,7 @@ for pkg in ("statsmodels", "pingouin", "semopy", "altair", "seaborn",
 
 # ── Data files ───────────────────────────────────────────────────────────────────────────────
 DATAS = []
-for pkg in ("pingouin", "semopy", "altair", "statsmodels"):
+for pkg in ("pingouin", "semopy", "altair", "statsmodels", "docx"):
     try:
         DATAS += collect_data_files(pkg, excludes=["**/tests/**"])
     except Exception as exc:

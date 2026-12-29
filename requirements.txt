@@ -14,4 +14,5 @@ semopy>=2.3.10     # 2.3.9 depends on the deprecated "sklearn" stub and no longe
 openpyxl>=3.1        # Excel (.xlsx) import / export
 xlrd>=2.0.1          # old Excel (.xls) import
 pyreadstat>=1.2      # SPSS (.sav) import
+python-docx>=1.1     # Word (.docx) export of results
 mistune>=3.0         # renders the README / Examples Guide in the browser
