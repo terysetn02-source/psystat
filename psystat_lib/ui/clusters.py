@@ -1,5 +1,4 @@
 """The Clusters module: settings, computation and results."""
-from datetime import datetime
 
 import numpy as np
 import scipy.stats as stats
@@ -7,12 +6,13 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QFormLayout, QGroupBox, QLabel,
     QListWidget, QMessageBox, QPushButton, QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
+from psystat_lib.ui.result_page import ResultPage
 from psystat_lib import libs
 from psystat_lib.background import _cancellable
 from psystat_lib.engines.mixture import _fit_lpa, _LPA_MODEL_LABELS, _LPA_MODELS
 from psystat_lib.helpers import _assert_variation
 from psystat_lib.libs import _lazy_load_sklearn, Figure, MATPLOTLIB_AVAILABLE, SKLEARN_AVAILABLE
-from psystat_lib.widgets import _make_err_tab, ResultView
+from psystat_lib.widgets import _make_err_tab
 
 
 class ClustersMixin:
@@ -107,7 +107,6 @@ class ClustersMixin:
             # ── Standardise for extraction only; keep raw for reporting ────────
             z_data = (raw_data - raw_data.mean()) / raw_data.std()
 
-            timestamp = datetime.now().strftime("%H:%M:%S")
 
             # ══════════════════════════════════════════════════════════════════
             # 1.  FIT THE REQUESTED MODEL
@@ -349,8 +348,8 @@ class ClustersMixin:
                     "Report the full model comparison table, not just the selected model. "
                     "Validate classes by predicting distal outcomes or covariates not used in extraction.</div>")
 
-            tv = ResultView(); tv.setHtml(out)
-            self.lca_tabs.addTab(tv, f"LCA Results ({timestamp})")
+            page = ResultPage(self.lca_tabs, method.split(" (")[0])
+            page.add("Results", out)
 
             # ══════════════════════════════════════════════════════════════════
             # 7.  PROFILE PLOT  (standardised means per class — the key visual)
@@ -411,9 +410,9 @@ class ClustersMixin:
 
                 fig.text(0.5, 0.012, "Note: Y-axis shows z-standardised class means. Lines above 0 = above average; below 0 = below average.",
                          ha='center', va='bottom', fontsize=8.5, color=fg, style='italic', wrap=True)
-                fig.tight_layout(pad=2.0, rect=(0, 0.05, 1, 1))
+                fig.set_layout_engine("tight", pad=2.0, rect=(0, 0.05, 1, 1))
                 chart = self.make_zoomable_chart(fig)
-                self.lca_tabs.addTab(chart, f"Profile Plot ({timestamp})")
+                page.add("Profile Plot", chart)
 
                 # ── Scatter plot (PCA, as before) — now a secondary optional tab ──
                 try:
@@ -437,12 +436,11 @@ class ClustersMixin:
                     ax2.title.set_color(fg)
                     lgd = ax2.legend(*scatter.legend_elements(), title="Classes",
                                      facecolor=bg_fig, edgecolor=grid_c, labelcolor=fg)
-                    fig2.tight_layout()
+                    fig2.set_layout_engine("tight")
                     chart2 = self.make_zoomable_chart(fig2)
-                    self.lca_tabs.addTab(chart2, f"PCA View ({timestamp})")
+                    page.add("PCA View", chart2)
                 except Exception:
                     pass
 
-            self.lca_tabs.setCurrentIndex(self.lca_tabs.count() - 1)
         except Exception as e:
             self.lca_tabs.addTab(_make_err_tab(e), "⚠ Error")

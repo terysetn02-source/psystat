@@ -64,7 +64,9 @@ for rel, dest in [("README.md", "."), ("LICENSE", "."), ("NOTICE.md", "."), ("CI
                   ("docs/USER_MANUAL.id.md", "docs"), ("docs/USER_MANUAL.id.html", "docs"), ("docs/USER_MANUAL.id.pdf", "docs"),
                   ("examples/EXAMPLES_GUIDE.md", "examples"), ("examples/experiment_example.csv", "examples"),
                   ("examples/survey_example.csv", "examples"), ("examples/cvi_expert_ratings_example.csv", "examples"),
-                  ("examples/timeseries_example.csv", "examples")]:
+                  ("examples/timeseries_example.csv", "examples"),
+                  ("assets/ui/arrow_up.png", "assets/ui"), ("assets/ui/arrow_down.png", "assets/ui"),
+                  ("assets/ui/check.png", "assets/ui")]:
     path = os.path.join(ROOT, rel)
     if os.path.exists(path):
         DATAS.append((path, dest))

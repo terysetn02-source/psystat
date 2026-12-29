@@ -350,7 +350,6 @@ class SemMixin:
 
             tv = ResultView(); tv.setHtml(html)
             self.sem_out_tabs.addTab(tv, f"SEM Results ({timestamp})")
-            self.sem_out_tabs.setCurrentWidget(tv)
             self.statusBar().clearMessage()
 
         except Exception as e:

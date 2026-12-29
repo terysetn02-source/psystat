@@ -1,5 +1,4 @@
 """The Catpca module: settings, computation and results."""
-from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -7,11 +6,12 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QGroupBox, QListWidget, QPushButton,
     QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
+from psystat_lib.ui.result_page import ResultPage
 from psystat_lib.background import _cancellable
 from psystat_lib.engines.catpca import _catpca
 from psystat_lib.helpers import _assert_variation, _is_text_col
 from psystat_lib.libs import Figure, MATPLOTLIB_AVAILABLE, SKLEARN_AVAILABLE
-from psystat_lib.widgets import _make_err_tab, ResultView
+from psystat_lib.widgets import _make_err_tab
 
 
 class CatpcaMixin:
@@ -111,7 +111,6 @@ class CatpcaMixin:
             cronbach_alphas = [(m_var * (float(e) - 1.0) / ((m_var - 1) * float(e))) if e > 0 else float('nan') for e in eig[:k]]
             row_scores = res['scores']
 
-            timestamp = datetime.now().strftime("%H:%M:%S")
             out = self.get_apa_css() + self.apa_banner() + "<h2>CATPCA Summary</h2>"
             out += f"<p><b>Method:</b> {method_label}. N = {len(data)}; converged in {res['iterations']} iterations.</p>"
 
@@ -157,8 +156,8 @@ class CatpcaMixin:
                     "For ordinal variables they are constrained to be non-decreasing in the category order (monotone regression); "
                     "nominal variables are unconstrained.</div>")
 
-            tv = ResultView(); tv.setHtml(out)
-            self.catpca_tabs.addTab(tv, f"Results ({timestamp})")
+            page = ResultPage(self.catpca_tabs, "CATPCA")
+            page.add("Results", out)
 
             # Biplot: object scores and variable loading vectors (dimensions 1 and 2)
             if MATPLOTLIB_AVAILABLE and k >= 2:
@@ -182,10 +181,9 @@ class CatpcaMixin:
                 ax.set_xlabel(f"Dimension 1 ({self.fmt(explained[0])}% variance)")
                 ax.set_ylabel(f"Dimension 2 ({self.fmt(explained[1])}% variance)")
                 ax.set_title("CATPCA Biplot (loadings and scaled object scores)")
-                fig.tight_layout(pad=1.5)
+                fig.set_layout_engine("tight", pad=1.5)
                 chart = self.make_zoomable_chart(fig)
-                self.catpca_tabs.addTab(chart, f"Biplot ({timestamp})")
+                page.add("Biplot", chart)
 
-            self.catpca_tabs.setCurrentIndex(self.catpca_tabs.count() - 1)
         except Exception as e:
             self.catpca_tabs.addTab(_make_err_tab(e), "⚠ Error")

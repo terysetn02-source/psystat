@@ -562,7 +562,6 @@ class BayesianMixin:
 
             tv = ResultView(); tv.setHtml(out)
             self.bayes_tabs.addTab(tv, f"{analysis.split('(')[0][:20]} ({timestamp})")
-            self.bayes_tabs.setCurrentIndex(self.bayes_tabs.count()-1)
             self.statusBar().showMessage(f"Bayesian analysis complete — {timestamp}", 4000)
 
         except Exception as e:

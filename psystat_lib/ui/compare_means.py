@@ -8,6 +8,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox, QLabel, QMessageBox,
     QPushButton, QRadioButton, QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
+from psystat_lib.ui.result_page import ResultPage
 from psystat_lib.engines.group_tests import _d_ci_nct, _r_wilcox_paired, _r_wilcox_two_sample, _signed_rank_rb
 from psystat_lib.helpers import _assert_variation, _sorted_levels
 from psystat_lib.widgets import ResultView
@@ -119,7 +120,6 @@ class CompareMeansMixin:
         out += self.build_apa_writeup("Text", {"text": f"A {name} showed that the {what} of <i>{dv}</i> {verdict} from {mu_txt}, {result}."})
         tv = ResultView(); tv.setHtml(out)
         self.t_tabs.addTab(tv, f"One Sample ({datetime.now().strftime('%H:%M:%S')})")
-        self.t_tabs.setCurrentIndex(self.t_tabs.count() - 1)
 
     def run_compare(self):
         self._lock_run_btn('_btn_run_comp', 'Running…')
@@ -174,7 +174,6 @@ class CompareMeansMixin:
             if len(groups) != 2: 
                 err_tv = QTextEdit("<p class='warn'>Error: Independent test requires exactly 2 groups in the Grouping Variable.</p>")
                 self.t_tabs.addTab(err_tv, "Error")
-                self.t_tabs.setCurrentIndex(self.t_tabs.count() - 1)
                 return
             g1, g2 = data[data[iv] == groups[0]][dv], data[data[iv] == groups[1]][dv]
             
@@ -360,17 +359,14 @@ class CompareMeansMixin:
         out += locals().get('es_extra', '')
         if apa_payload is not None:
             out += self.build_apa_writeup("TTest", apa_payload)
-        tv = ResultView(); tv.setHtml(out)
-        timestamp = datetime.now().strftime("%H:%M:%S")
-        self.t_tabs.addTab(tv, f"T-Test ({timestamp})")
-        self.t_tabs.setCurrentIndex(self.t_tabs.count() - 1)
+        page = ResultPage(self.t_tabs, "Paired Samples" if self.r_paired.isChecked() else "Independent Samples")
+        page.add("Results", out)
 
         # Raincloud plot is hard-coded to trigger alongside Independent T-Tests.
         if raincloud_groups is not None:
             try:
                 rc_widget = self.build_raincloud_plot(raincloud_groups, dv, title=f"{dv} by {iv}")
                 if rc_widget is not None:
-                    self.t_tabs.addTab(rc_widget, f"Raincloud ({timestamp})")
+                    page.add("Raincloud", rc_widget)
             except Exception:
                 pass
-        self.t_tabs.setCurrentIndex(self.t_tabs.count() - 1)

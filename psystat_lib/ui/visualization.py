@@ -1,5 +1,4 @@
 """The Visualization module: settings, computation and results."""
-from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -8,9 +7,10 @@ from PyQt6.QtCore import QSize, Qt, QTimer
 from PyQt6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFormLayout, QGroupBox, QHBoxLayout, QMessageBox,
     QPushButton, QSizePolicy, QSlider, QVBoxLayout, QWidget)
 
+from psystat_lib.ui.result_page import ResultPage
 from psystat_lib.libs import Figure, FigureCanvas, MATPLOTLIB_AVAILABLE, NavigationToolbar
 from psystat_lib.ui.menus import GLOBAL_WINDOWS
-from psystat_lib.widgets import _make_err_tab, ResultView
+from psystat_lib.widgets import _make_err_tab
 
 
 class VisualizationMixin:
@@ -259,11 +259,10 @@ class VisualizationMixin:
                 title_str = "\n".join(_tw.wrap(title_str, 55))
             ax.set_title(title_str, fontweight='bold', pad=10)
 
-            fig.tight_layout(pad=1.5)
+            fig.set_layout_engine("tight", pad=1.5)
             chart = self.make_zoomable_chart(fig)
-            timestamp = datetime.now().strftime("%H:%M:%S")
-            self.viz_tabs.addTab(chart, f"Graph ({timestamp})")
-            self.viz_tabs.setCurrentIndex(self.viz_tabs.count() - 1)
+            page = ResultPage(self.viz_tabs, ptype.split(" (")[0])
+            page.add("Graph", chart)
 
             # ── Interpretation panel for visualization ────────────────────────
             interp_map = {
@@ -332,7 +331,7 @@ class VisualizationMixin:
                 "Use the chart to inspect patterns, outliers, and distributional assumptions before running inferential tests. "
                 "Click 'Save 300 DPI' to export a publication-ready figure.")
             interp_html = (
-                self.get_apa_css() + self.apa_banner() +
+                self.get_apa_css() +
                 f"<h2>How to Read This Chart — {ptype}</h2>"
                 f"<div class='interpret' style='font-size:14px;line-height:1.8;'>{guide_text}</div>"
                 "<br>"
@@ -342,7 +341,6 @@ class VisualizationMixin:
                 "and a legend below if colours encode group membership. "
                 "Avoid unnecessary gridlines, 3D effects, and chartjunk (Tufte, 2001).</div>"
             )
-            tv_interp = ResultView(); tv_interp.setHtml(interp_html)
-            self.viz_tabs.addTab(tv_interp, f"Chart Guide ({timestamp})")
+            page.add("Chart Guide", interp_html, collapsed=True)
         except Exception as e:
             self.viz_tabs.addTab(_make_err_tab(e), "⚠ Error")

@@ -8,6 +8,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, QGroupBox, QLabel, QListWidget,
     QMessageBox, QPushButton, QRadioButton, QScrollArea, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget)
 
+from psystat_lib.ui.result_page import ResultPage
 from psystat_lib import libs
 from psystat_lib.engines.group_tests import _emm_means, _emm_pairwise_tukey, _games_howell, _tukey_hsd, _welch_anova
 from psystat_lib.helpers import _assert_variation, _clean_term, _q, _sorted_levels
@@ -432,8 +433,8 @@ class AnovaMixin:
                     out += ("<p style='color:#6B7280;'><i>No post-hoc tests run — "
                             "no factor had more than 2 distinct groups.</i></p>")
 
-                tv = ResultView(); tv.setHtml(out)
-                self.anova_tabs.addTab(tv, f"ANOVA ({timestamp})")
+                page = ResultPage(self.anova_tabs, "ANOVA")
+                page.add("Results", out)
 
                 # ── ANOVA reproducible syntax tab ──────────────────────────────
                 _anova_ivs_r   = " * ".join(f"`{v}`" for v in ivs)
@@ -441,7 +442,7 @@ class AnovaMixin:
                 _anova_dv_r    = f"`{dv}`"
                 _anova_ivs_py  = '", "'.join(ivs)
                 _anova_formula = f"{dv} ~ {' + '.join(ivs + covs)}"
-                _syn_anova_html = self.get_apa_css() + self.apa_banner() + (
+                _syn_anova_html = self.get_apa_css() + (
                     "<h2>Reproducible Syntax</h2>"
                     "<p style='font-size:13px;'>Replace <code>your_data</code> with your actual data frame name.</p>"
                     "<h3>R (ez package — recommended for ANOVA)</h3>"
@@ -474,9 +475,6 @@ class AnovaMixin:
                     "<div class='interpret'><i>Note.</i> Type III Sums of Squares is used throughout PsyStat (matching SPSS defaults). "
                     "Specify <code>type = 3</code> in R to match.</div>"
                 )
-                _syn_anova_tv = ResultView(); _syn_anova_tv.setHtml(_syn_anova_html)
-                self.anova_tabs.addTab(_syn_anova_tv, f"Syntax ({timestamp})")
-
                 # Raincloud plot is hard-coded to trigger alongside One-Way ANOVA
                 # (single factor, no covariates, no interaction needed for a clean group comparison).
                 if len(ivs) == 1 and not covs:
@@ -484,9 +482,10 @@ class AnovaMixin:
                         group_dict = {str(k): v[dv].values for k, v in data_sub.groupby(first_iv)}
                         rc_widget = self.build_raincloud_plot(group_dict, dv, title=f"{dv} by {first_iv}")
                         if rc_widget is not None:
-                            self.anova_tabs.addTab(rc_widget, f"Raincloud ({timestamp})")
+                            page.add("Raincloud", rc_widget)
                     except Exception:
                         pass
+                page.add("Syntax", _syn_anova_html, collapsed=True)
             
             else:
                 dv_str = " + ".join(_q(d) for d in dvs)
@@ -534,7 +533,6 @@ class AnovaMixin:
                 tv = ResultView(); tv.setHtml(out)
                 self.anova_tabs.addTab(tv, f"MANOVA ({timestamp})")
 
-            self.anova_tabs.setCurrentIndex(self.anova_tabs.count() - 1)
         except Exception as e:
             self.anova_tabs.addTab(_make_err_tab(e), "⚠ Error")
 
@@ -562,7 +560,6 @@ class AnovaMixin:
         try:
             data = self.df[measures].dropna().reset_index(drop=True)
             _assert_variation(data, measures, min_n=3, what='the repeated-measures ANOVA')
-            timestamp = datetime.now().strftime("%H:%M:%S")
             out = self.get_apa_css() + self.apa_banner() + f"<h2>Repeated Measures: {' → '.join(measures)}</h2>"
             out += self.build_missing_data_note(self.df, measures, len(data))
             out += self.build_sample_size_warning(len(data), "anova")
@@ -730,8 +727,8 @@ class AnovaMixin:
                 except Exception as e:
                     out += f"<p class='warn'>Friedman test could not be computed: {str(e)}</p>"
 
-            tv = ResultView(); tv.setHtml(out)
-            self.anova_tabs.addTab(tv, f"Repeated Measures ({timestamp})")
+            page = ResultPage(self.anova_tabs, "Repeated Measures")
+            page.add("Results", out)
 
             # Raincloud-style visual: one "group" per timepoint, reusing the same
             # raincloud builder used for independent t-tests / one-way ANOVA.
@@ -739,10 +736,9 @@ class AnovaMixin:
                 group_dict = {m: data[m].values for m in measures}
                 rc_widget = self.build_raincloud_plot(group_dict, "Value", title="Repeated Measures by Timepoint/Condition")
                 if rc_widget is not None:
-                    self.anova_tabs.addTab(rc_widget, f"Raincloud ({timestamp})")
+                    page.add("Raincloud", rc_widget)
             except Exception:
                 pass
 
-            self.anova_tabs.setCurrentIndex(self.anova_tabs.count() - 1)
         except Exception as e:
             self.anova_tabs.addTab(_make_err_tab(e), "⚠ Error")

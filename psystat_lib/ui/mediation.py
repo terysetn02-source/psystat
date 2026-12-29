@@ -1,19 +1,19 @@
 """The Mediation module: settings, computation and results."""
-from datetime import datetime
 
 import numpy as np
 import pandas as pd
 import scipy.stats as stats
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QGroupBox, QLabel, QListWidget, QMessageBox,
-    QPushButton, QSpinBox, QSplitter, QVBoxLayout, QWidget)
+    QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
+from psystat_lib.ui.result_page import ResultPage
 from psystat_lib import libs
 from psystat_lib.background import _cancellable
 from psystat_lib.engines.mediation import _bootstrap_indirect
 from psystat_lib.helpers import _assert_variation
 from psystat_lib.libs import _lazy_load_statsmodels, Figure, MATPLOTLIB_AVAILABLE
-from psystat_lib.widgets import _make_err_tab, ResultView
+from psystat_lib.widgets import _make_err_tab
 
 
 class MediationMixin:
@@ -137,7 +137,6 @@ class MediationMixin:
         ci_pct    = {"95% CI": 95, "90% CI": 90, "99% CI": 99}.get(self.med_ci_level.currentText(), 95)
         alpha_tail = (100 - ci_pct) / 2
         n_boot    = self.med_n_boot.value()
-        timestamp = datetime.now().strftime("%H:%M:%S")
 
         all_vars  = list(dict.fromkeys(ivs + [m, y] + covs))
         total_n_med = len(self.df[all_vars])
@@ -342,69 +341,23 @@ class MediationMixin:
 
             self.statusBar().clearMessage()
 
-            # ── Tab 1 of 3: Results (all IVs in one scrollable panel) ─────────
-            tv = ResultView(); tv.setHtml(out)
-            self.med_tabs.addTab(tv, f"📊 Results ({timestamp})")
+            page = ResultPage(self.med_tabs, "Mediation")
+            page.add("Results", out)
 
-            # ── Tabs 2 & 3: Path Diagrams and Bootstrap distributions ─────────
-            # Multiple IVs → compose all diagrams into one QSplitter per tab so
-            # the tab count stays at 3 regardless of how many IVs were selected.
             if MATPLOTLIB_AVAILABLE:
-                # ── Tab 2 of 3: Path Diagrams (one per IV stacked vertically) ─
-                try:
-                    diag_widgets = []
-                    for _x_key, _rd in all_results.items():
-                        _diag = self.build_mediation_path_diagram(_x_key, m, y, _rd['res'], _rd['indirect'])
-                        if _diag:
-                            diag_widgets.append((_x_key, _diag))
-                    if diag_widgets:
-                        if len(diag_widgets) == 1:
-                            self.med_tabs.addTab(diag_widgets[0][1], f"🔍 Path Diagram ({timestamp})")
-                        else:
-                            _diag_splitter = QSplitter(Qt.Orientation.Vertical)
-                            for _lbl, _dw in diag_widgets:
-                                _lbl_w = QWidget()
-                                _lbl_l = QVBoxLayout(_lbl_w)
-                                _lbl_l.setContentsMargins(0, 0, 0, 0)
-                                _hdr = QLabel(f"<b>IV: {_lbl}</b>")
-                                _hdr.setStyleSheet("padding:4px 8px; font-size:13px;")
-                                _lbl_l.addWidget(_hdr)
-                                _lbl_l.addWidget(_dw)
-                                _diag_splitter.addWidget(_lbl_w)
-                            _diag_splitter.setSizes([300] * len(diag_widgets))
-                            self.med_tabs.addTab(_diag_splitter, f"🔍 Path Diagrams ({timestamp})")
-                except Exception:
-                    pass
-
-                # ── Tab 3 of 3: Bootstrap Distributions (one per IV, stacked) ─
-                try:
-                    boot_widgets = []
-                    for _x_key, _rd in all_results.items():
-                        if len(_rd.get('boot_indirect', [])) > 50:
-                            _hist = self.build_mediation_bootstrap_hist(
-                                _rd['boot_indirect'], _rd['ci_lo'], _rd['ci_hi'], _rd['indirect'])
-                            if _hist:
-                                boot_widgets.append((_x_key, _hist))
-                    if boot_widgets:
-                        if len(boot_widgets) == 1:
-                            self.med_tabs.addTab(boot_widgets[0][1], f"📊 Bootstrap ({timestamp})")
-                        else:
-                            _boot_splitter = QSplitter(Qt.Orientation.Vertical)
-                            for _lbl, _bw in boot_widgets:
-                                _lbl_w2 = QWidget()
-                                _lbl_l2 = QVBoxLayout(_lbl_w2)
-                                _lbl_l2.setContentsMargins(0, 0, 0, 0)
-                                _hdr2 = QLabel(f"<b>IV: {_lbl}</b>")
-                                _hdr2.setStyleSheet("padding:4px 8px; font-size:13px;")
-                                _lbl_l2.addWidget(_hdr2)
-                                _lbl_l2.addWidget(_bw)
-                                _boot_splitter.addWidget(_lbl_w2)
-                            _boot_splitter.setSizes([300] * len(boot_widgets))
-                            self.med_tabs.addTab(_boot_splitter, f"📊 Bootstrap Distributions ({timestamp})")
-                except Exception:
-                    pass
-
-            self.med_tabs.setCurrentIndex(self.med_tabs.count() - 1)
+                for x_name, rd in all_results.items():
+                    suffix = f": {x_name}" if len(all_results) > 1 else ""
+                    try:
+                        diagram = self.build_mediation_path_diagram(x_name, m, y, rd['res'], rd['indirect'])
+                        if diagram:
+                            page.add("Path Diagram" + suffix, diagram, half=True)
+                        if len(rd.get('boot_indirect', [])) > 50:
+                            hist = self.build_mediation_bootstrap_hist(
+                                rd['boot_indirect'], rd['ci_lo'], rd['ci_hi'], rd['indirect'])
+                            if hist:
+                                page.add("Bootstrap" + suffix, hist, half=True)
+                    except Exception:
+                        pass
         except Exception as e:
             self.med_tabs.addTab(_make_err_tab(e), "⚠ Error")
 
@@ -462,7 +415,7 @@ class MediationMixin:
         ax.axis('off')
         ax.set_title(f"Mediation Path Diagram\nIndirect effect (a × b) = {self.fmt(indirect)}",
                      fontweight='bold', fontsize=13, color=text_c)
-        fig.tight_layout(pad=1.5)
+        fig.set_layout_engine("tight", pad=1.5)
 
         chart = self.make_zoomable_chart(fig)
         wrapper = QWidget()
@@ -498,7 +451,7 @@ class MediationMixin:
         legend = ax.legend(facecolor='#374151' if is_dark else 'white', labelcolor=text_c, fontsize=9)
         for spine in ['top', 'right']:
             ax.spines[spine].set_visible(False)
-        fig.tight_layout(pad=1.5)
+        fig.set_layout_engine("tight", pad=1.5)
 
         chart = self.make_zoomable_chart(fig)
         wrapper = QWidget()

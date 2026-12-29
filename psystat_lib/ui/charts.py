@@ -92,7 +92,7 @@ class ChartsMixin:
             for spine in ['top', 'right']:
                 ax.spines[spine].set_visible(False)
 
-        fig.tight_layout(pad=1.5)
+        fig.set_layout_engine("tight", pad=1.5)
         chart = self.make_zoomable_chart(fig)
 
         wrapper = QWidget()
@@ -213,7 +213,7 @@ class ChartsMixin:
         ax.set_title(_title_full, fontweight='bold', color=text_color, fontsize=9 if skipped else 10)
         for spine in ['top', 'right', 'left']:
             ax.spines[spine].set_visible(False)
-        fig.tight_layout(pad=1.5)
+        fig.set_layout_engine("tight", pad=1.5)
 
         chart = self.make_zoomable_chart(fig)
         wrapper = QWidget()
@@ -242,6 +242,7 @@ class ChartsMixin:
         else. For a canvas with zoom/pan controls attached, wrap the result in
         make_zoomable_chart() instead of embedding it directly.
         """
+        fig.set_dpi(100)                        # some systems configure Matplotlib for print: labels would not fit the window
         canvas = FigureCanvas(fig)
         canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         canvas.updateGeometry()
@@ -372,7 +373,7 @@ class ChartsMixin:
         # Set a larger default size for the popup
         fig2.set_size_inches(11, 7.5, forward=True)
         try:
-            fig2.tight_layout(pad=1.5)
+            fig2.set_layout_engine("tight", pad=1.5)
         except Exception:
             pass
 

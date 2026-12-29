@@ -1,7 +1,10 @@
 """Light and dark mode, APA mode and the styles of results."""
+import os
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QTextEdit
 
+from resources import resource_path
 from psystat_lib.widgets import generate_nav_icon
 
 
@@ -151,6 +154,7 @@ class ThemeMixin:
         #   active nav underline, Run button, selected list items, active tab
         #   Everywhere else is greyscale or black.
 
+        icons = os.path.dirname(resource_path("assets/ui/arrow_down.png")).replace(os.sep, "/")
         if self.is_dark_mode:
             self.setStyleSheet("""
                 QMainWindow, QWidget { background-color: #111827; color: #F9FAFB; }
@@ -179,13 +183,24 @@ class ThemeMixin:
                 QComboBox { min-width: 50px; padding: 7px 12px; border: 1px solid #4B5563; border-radius: 5px; background-color: #1E293B; color: #F1F5F9; font-size: 13px; }
                 QComboBox:hover { border: 1px solid #2D9E5F; }
                 QComboBox::drop-down { border: none; width: 24px; }
-                QComboBox::down-arrow { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid #9CA3AF; margin-right: 8px; }
+                QComboBox::down-arrow { image: url("@UI/arrow_down.png"); width: 12px; height: 12px; margin-right: 8px; }
+                QAbstractSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 22px; border: none; }
+                QAbstractSpinBox::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 22px; border: none; }
+                QAbstractSpinBox::up-arrow { image: url("@UI/arrow_up.png"); width: 10px; height: 10px; }
+                QAbstractSpinBox::down-arrow { image: url("@UI/arrow_down.png"); width: 10px; height: 10px; }
                 QComboBox QAbstractItemView { background-color: #1E293B; color: #F1F5F9; border: 1px solid #2D9E5F; selection-background-color: #334155; selection-color: white; font-size: 13px; }
                 QTabWidget::pane { border: 1px solid #374151; background: #1F2937; }
                 QTabBar::tab { background: #1E293B; border: 1px solid #374151; padding: 8px 16px; color: #94A3B8; font-size: 12px; }
                 QTabBar::tab:selected { background: #1F2937; color: #6FCF97; border-bottom: 2px solid #2D9E5F; }
                 QTableView { background-color: #1F2937; alternate-background-color: #273449; color: #F9FAFB; gridline-color: #374151; }
                 QHeaderView::section { background-color: #1E293B; color: #94A3B8; border: 1px solid #374151; font-size: 12px; }
+                QWidget#SectionBar { background-color: #1E293B; border-bottom: 1px solid #374151; }
+                QPushButton#SectionJump { background-color: #334155; color: #E2E8F0; padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 500; }
+                QPushButton#SectionJump:hover { background-color: #475569; }
+                QWidget#ResultBody { background-color: #FFFFFF; }
+                QLabel#SectionHeading { background-color: #FFFFFF; color: #1A1A2E; font-size: 16px; font-weight: 700; padding: 8px 10px 2px 10px; }
+                QPushButton#SectionToggle { background-color: #FFFFFF; color: #1A1A2E; font-size: 14px; font-weight: 600; text-align: left; padding: 8px 10px; border: none; border-top: 1px solid #E0DDD8; border-radius: 0; }
+                QPushButton#SectionToggle:hover { background-color: #F8F7F5; }
                 QTextEdit { background-color: #1F2937; color: #F1F5F9; border: 1px solid #374151; font-size: 13px; }
                 QListWidget#VarBank { background-color: #1B3A28; border: 1px solid #2D9E5F; border-radius: 4px; }
                 QListWidget#VarBank::item { border-left: 2px solid #2D9E5F; margin: 2px 4px; background-color: #1E293B; color: #A7F3C5; }
@@ -197,7 +212,7 @@ class ThemeMixin:
                 QSplitter::handle { background-color: #374151; width: 1px; }
                 QCheckBox { font-size: 13px; color: #E2E8F0; }
                 QCheckBox::indicator { border: 1px solid #4B5563; border-radius: 3px; background-color: #1E293B; width: 14px; height: 14px; }
-                QCheckBox::indicator:checked { background-color: #34D399; border: 1px solid #A7F3D0; }
+                QCheckBox::indicator:checked { background-color: #34D399; border: 1px solid #A7F3D0;  image: url("@UI/check.png"); }
                 QRadioButton { font-size: 13px; color: #E2E8F0; padding: 3px 4px; }
                 QRadioButton:checked { color: #6FCF97; font-weight: 600; }
                 QRadioButton::indicator { border: 1px solid #4B5563; border-radius: 7px; background-color: #1E293B; width: 14px; height: 14px; }
@@ -236,7 +251,7 @@ class ThemeMixin:
                 QPushButton#NavTopButton:focus { border: 2px solid #FBBF24; }
                 QListWidget:focus, QTableView:focus, QComboBox:focus { border: 2px solid #FBBF24; }
                 QCheckBox:focus, QRadioButton:focus { border: 1px solid #FBBF24; border-radius: 3px; }
-            """)
+            """.replace("@UI", icons))
         else:
             # ── SAGE LIGHT THEME (Option B) ───────────────────────────────
             self.setStyleSheet("""
@@ -266,13 +281,24 @@ class ThemeMixin:
                 QComboBox { min-width: 50px; padding: 7px 12px; border: 1px solid #DDD9D2; border-radius: 5px; background-color: #FFFFFF; color: #1A1A2E; font-size: 13px; }
                 QComboBox:hover { border: 1px solid #334155; }
                 QComboBox::drop-down { border: none; width: 24px; }
-                QComboBox::down-arrow { width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid #ABAAA6; margin-right: 8px; }
+                QComboBox::down-arrow { image: url("@UI/arrow_down.png"); width: 12px; height: 12px; margin-right: 8px; }
+                QAbstractSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 22px; border: none; }
+                QAbstractSpinBox::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 22px; border: none; }
+                QAbstractSpinBox::up-arrow { image: url("@UI/arrow_up.png"); width: 10px; height: 10px; }
+                QAbstractSpinBox::down-arrow { image: url("@UI/arrow_down.png"); width: 10px; height: 10px; }
                 QComboBox QAbstractItemView { background-color: #FFFFFF; color: #1A1A2E; border: 1px solid #334155; selection-background-color: #EFF3F8; selection-color: #1B5E3B; font-size: 13px; }
                 QTabWidget::pane { border: 1px solid #DDD9D2; background: #FFFFFF; }
                 QTabBar::tab { background: #F8F7F5; border: 1px solid #E0DDD8; border-bottom: none; padding: 7px 15px; color: #5F5B56; font-size: 12px; }
                 QTabBar::tab:selected { background: #FFFFFF; color: #1A1A2E; font-weight: 600; border-bottom: 2px solid #334155; }
                 QTableView { background-color: #FFFFFF; alternate-background-color: #F6F5F2; color: #1A1A2E; gridline-color: #EFF0EC; border: 1px solid #DDD9D2; }
                 QHeaderView::section { background-color: #F8F7F5; color: #5F5B56; border: 1px solid #E0DDD8; font-size: 12px; font-weight: 600; }
+                QWidget#SectionBar { background-color: #F8F7F5; border-bottom: 1px solid #E0DDD8; }
+                QPushButton#SectionJump { background-color: #FFFFFF; color: #334155; border: 1px solid #CBC7C0; padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 500; }
+                QPushButton#SectionJump:hover { background-color: #EFF3F8; border: 1px solid #334155; }
+                QWidget#ResultBody { background-color: #FFFFFF; }
+                QLabel#SectionHeading { background-color: #FFFFFF; color: #1A1A2E; font-size: 16px; font-weight: 700; padding: 8px 10px 2px 10px; }
+                QPushButton#SectionToggle { background-color: #FFFFFF; color: #1A1A2E; font-size: 14px; font-weight: 600; text-align: left; padding: 8px 10px; border: none; border-top: 1px solid #E0DDD8; border-radius: 0; }
+                QPushButton#SectionToggle:hover { background-color: #F8F7F5; }
                 QTextEdit { background-color: #FFFFFF; color: #1A1A2E; border: 1px solid #E0DDD8; font-size: 13px; }
                 QListWidget#VarBank { background-color: #F0F7F2; border: 1px solid #B7D9C5; border-radius: 4px; }
                 QListWidget#VarBank::item { border-left: 2px solid #334155; margin: 2px 4px; background-color: #FFFFFF; color: #1B5E3B; }
@@ -282,7 +308,7 @@ class ThemeMixin:
                 QLabel#BankTitle { font-size: 13px; font-weight: 600; color: #334155; background: transparent; border: none; }
                 QLabel#DropHint { font-size: 11px; font-style: italic; color: #6B6660; background: transparent; border: none; }
                 QCheckBox { font-size: 13px; color: #4A4642; }
-                QCheckBox::indicator:checked { background-color: #334155; border: 1px solid #334155; border-radius: 3px; }
+                QCheckBox::indicator:checked { background-color: #334155; border: 1px solid #334155; border-radius: 3px;  image: url("@UI/check.png"); }
                 QRadioButton { font-size: 13px; color: #4A4642; padding: 3px 4px; }
                 QRadioButton:checked { color: #1B5E3B; font-weight: 600; }
                 QRadioButton::indicator { border: 1px solid #7A7570; border-radius: 8px; background-color: #FFFFFF; width: 14px; height: 14px; }
@@ -307,7 +333,7 @@ class ThemeMixin:
                 QPushButton#NavTopButton:focus { border: 2px solid #2563EB; }
                 QListWidget:focus, QTableView:focus, QComboBox:focus { border: 2px solid #2563EB; }
                 QCheckBox:focus, QRadioButton:focus { border: 1px solid #2563EB; border-radius: 3px; }
-            """)
+            """.replace("@UI", icons))
 
     def get_apa_css(self):
         """Return the HTML <style> block for result panels.
@@ -372,8 +398,6 @@ class ThemeMixin:
                 background: #FFFFFF;
             }
             table.apa th {
-                border-top: 2px solid #000000;
-                border-bottom: 1px solid #000000;
                 background: #FFFFFF;
                 font-weight: bold;
                 font-style: normal;
@@ -386,13 +410,6 @@ class ThemeMixin:
                 padding: 3px 10px;
                 background: #FFFFFF;
             }
-            table.apa tr:last-child td {
-                border-bottom: 2px solid #000000;
-            }
-            /* APA: first column left-aligned (variable names) */
-            table.apa td:first-child,
-            table.apa th:first-child { text-align: left; }
-
             /* .sig = bold only — APA forbids colour in manuscript tables */
             .sig { font-weight: bold; color: #000000; }
 
@@ -464,15 +481,11 @@ class ThemeMixin:
                 " margin: 8px 0 3px; }"
                 "table.apa { border-collapse: collapse; width: 100%;"
                 " margin-bottom: 14px; font-size: 13px; color: " + text + "; }"
-                "table.apa th { border-top: 1.5px solid " + text + ";"
-                " border-bottom: 1px solid " + border + ";"
+                "table.apa th {"
                 " padding: 6px 11px; text-align: center;"
                 " font-weight: 600; background: transparent;"
                 " color: " + t_sec + "; }"
                 "table.apa td { padding: 5px 11px; text-align: center; }"
-                "table.apa td:first-child, table.apa th:first-child { text-align: left; }"
-                "table.apa tr:last-child td { border-bottom: 1.5px solid " + text + "; }"
-                "table.apa tr:hover td { background: " + th_bg + "; }"
                 ".interpret { margin: 6px 0 14px; font-size: 12.5px; font-style: italic;"
                 " color: " + t_sec + "; padding: 6px 10px;"
                 " border-left: 2px solid " + border + "; line-height: 1.65; }"

@@ -1,17 +1,17 @@
 """The Efa module: settings, computation and results."""
-from datetime import datetime
 
 import numpy as np
 import pandas as pd
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDoubleSpinBox, QFormLayout, QLabel,
-    QListWidget, QMessageBox, QPushButton, QSpinBox, QSplitter, QVBoxLayout, QWidget)
+    QListWidget, QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget)
 
+from psystat_lib.ui.result_page import ResultPage
 from psystat_lib.background import _cancellable
 from psystat_lib.engines.efa import _efa_bartlett, _efa_kmo, _EFA_ROTATIONS, _EFAResult
 from psystat_lib.helpers import _assert_variation, calc_cronbach_alpha, calc_mcdonalds_omega
 from psystat_lib.libs import Figure, MATPLOTLIB_AVAILABLE
-from psystat_lib.widgets import _make_err_tab, ResultView
+from psystat_lib.widgets import _make_err_tab
 
 
 class EfaMixin:
@@ -143,12 +143,8 @@ class EfaMixin:
                 out1 += ("<p style='font-size:12px;color:#6B7280;'><i>Note.</i> With an oblique rotation the factors overlap, so SS loadings are "
                          "computed as in <code>psych::fa</code> (diag(Phi &middot; L'L)) and the percentages are not strictly additive.</p>")
 
-            w_assump = QWidget(); l_assump = QVBoxLayout(w_assump)
-            tv1 = ResultView(); tv1.setHtml(out1)
-            
-            splitter = QSplitter(Qt.Orientation.Vertical)
-            splitter.addWidget(tv1)
-            
+            page = ResultPage(self.efa_tabs, "EFA")
+            page.add("Assumptions", out1)
             if MATPLOTLIB_AVAILABLE:
                 fig = Figure(figsize=(7,3))
                 ax = fig.add_subplot(111)
@@ -199,15 +195,9 @@ class EfaMixin:
                           labelcolor='white' if self.is_dark_mode else 'black',
                           fontsize=8.5, loc='upper right')
 
-                fig.tight_layout(pad=1.5)
+                fig.set_layout_engine("tight", pad=1.5)
                 chart = self.make_zoomable_chart(fig)
-                splitter.addWidget(chart)
-            
-            l_assump.addWidget(splitter)
-            splitter.setStretchFactor(0, 1)
-            splitter.setStretchFactor(1, 1)
-            timestamp = datetime.now().strftime("%H:%M:%S")
-            self.efa_tabs.addTab(w_assump, f"Assumptions & Scree ({timestamp})")
+                page.add("Scree Plot", chart)
             
             # --- 2. Factor Matrix & Correlations Merge ---
             # ── EFA method / missing data note ────────────────────────────────
@@ -227,7 +217,7 @@ class EfaMixin:
                 + "</div>"
             )
 
-            mat = self.get_apa_css() + self.apa_banner() + efa_method_note + f"<h2>3. Factor Matrix & Communalities</h2>"
+            mat = self.get_apa_css() + efa_method_note + f"<h2>3. Factor Matrix & Communalities</h2>"
             mat += "<table class='apa'><tr><th>Item</th>"
             for i in range(n_fac): mat += f"<th>Factor {i+1}</th>"
             mat += "<th>h² (Communality)</th><th>Uniqueness</th></tr>"
@@ -348,8 +338,7 @@ class EfaMixin:
                 else:
                     mat += "<p style='color:#6B7280;'><i>Inter-factor correlations are assumed to be zero (0) because you used an Orthogonal rotation method (e.g., Varimax) or extracted factors without rotation. Use 'promax' or 'oblimin' rotation to allow factors to correlate with one another.</i></p>"
 
-            tv2 = ResultView(); tv2.setHtml(mat)
-            self.efa_tabs.addTab(tv2, f"Matrix & Corr ({timestamp})")
+            page.add("Factor Loadings", mat)
 
             # ── EFA reproducible syntax tab ────────────────────────────────────
             _efa_items_r   = ', '.join(f'"{v}"' for v in items)
@@ -359,7 +348,7 @@ class EfaMixin:
             else:
                 _efa_call = (f"fa_result <- fa(\n  r        = data_efa,\n  nfactors = {n_fac},\n  fm       = '{ext}',\n"
                              f"  rotate   = '{rot}',\n  use      = 'complete.obs'   # listwise deletion, as in PsyStat\n)\n")
-            _syn2_html = self.get_apa_css() + self.apa_banner() + (
+            _syn2_html = self.get_apa_css() + (
                 "<h2>Reproducible Syntax</h2>"
                 "<p style='font-size:13px;'>Copy these commands to reproduce this EFA in R. "
                 "Replace <code>your_data</code> with your actual data frame.</p>"
@@ -376,10 +365,8 @@ class EfaMixin:
                 "SS loadings agree with this R code. KMO and Bartlett's test correspond to <code>psych::KMO()</code> and "
                 "<code>psych::cortest.bartlett()</code>.</div>"
             )
-            _syn2_tv = ResultView(); _syn2_tv.setHtml(_syn2_html)
-            self.efa_tabs.addTab(_syn2_tv, f"Syntax ({timestamp})")
+            page.add("Syntax", _syn2_html, collapsed=True)
 
-            self.efa_tabs.setCurrentIndex(self.efa_tabs.count() - 1)
             self.statusBar().clearMessage()
         except Exception as e:
             self.statusBar().clearMessage()

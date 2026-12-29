@@ -3,8 +3,9 @@ import re
 
 import numpy as np
 from PyQt6.QtCore import QMimeData, QSize, Qt
-from PyQt6.QtGui import QDrag, QFont, QIcon, QPixmap
-from PyQt6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QLineEdit,
+from PyQt6.QtGui import (QBrush, QColor, QDrag, QFont, QIcon, QPixmap, QTextBlockFormat, QTextCursor, QTextFrameFormat,
+    QTextTable)
+from PyQt6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
     QListWidget, QPushButton, QSizePolicy, QTextEdit, QVBoxLayout)
 
 from psystat_lib.libs import Figure, MATPLOTLIB_AVAILABLE
@@ -452,6 +453,35 @@ _NOT_A_TAG = re.compile(
     r"(?:\s[^<>]*|/)?>|!)", re.IGNORECASE)
 
 
+def _rule_table(table):
+    """APA rules: a line above and below the header row and one below the last row; labels in the first column left.
+    Qt's HTML engine cannot select a last row, so this is set on the cells."""
+    last = table.rows() - 1
+    header = 0 if table.cellAt(0, 0).firstCursorPosition().charFormat().fontWeight() >= QFont.Weight.DemiBold else None
+    ink = QBrush(QColor("#1A1A2E"))
+    for r in {0, last}:
+        for c in range(table.columns()):
+            cell = table.cellAt(r, c)
+            fmt = cell.format().toTableCellFormat()
+            solid = QTextFrameFormat.BorderStyle.BorderStyle_Solid
+            if r == 0:
+                fmt.setTopBorder(1.5)
+                fmt.setTopBorderStyle(solid)
+                fmt.setTopBorderBrush(ink)
+            if r == last or r == header:
+                fmt.setBottomBorder(1.5 if r == last else 1)
+                fmt.setBottomBorderStyle(solid)
+                fmt.setBottomBorderBrush(ink)
+            cell.setFormat(fmt)
+    left = QTextBlockFormat()
+    left.setAlignment(Qt.AlignmentFlag.AlignLeft)
+    for r in range(table.rows()):
+        cell = table.cellAt(r, 0)
+        cursor = cell.firstCursorPosition()
+        cursor.setPosition(cell.lastCursorPosition().position(), QTextCursor.MoveMode.KeepAnchor)
+        cursor.mergeBlockFormat(left)
+
+
 class ResultView(QTextEdit):
     """Read-only results page. Names and labels from the data, such as the group '<18', are shown as text: only the tags
     that PsyStat itself writes count as HTML."""
@@ -462,6 +492,33 @@ class ResultView(QTextEdit):
 
     def setHtml(self, html):
         super().setHtml(_NOT_A_TAG.sub("&lt;", html))
+        for frame in self.document().rootFrame().childFrames():
+            if isinstance(frame, QTextTable):
+                _rule_table(frame)
+
+    def show_whole(self):
+        """Grow to the height of the text and leave the scrolling to the page around it."""
+        self._whole = True
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.document().documentLayout().documentSizeChanged.connect(self._fit_height)
+        self._fit_height()
+
+    def _fit_height(self, *_):
+        bar = self.horizontalScrollBar()
+        height = int(self.document().size().height()) + 2 * self.frameWidth() + 4
+        self.setFixedHeight(height + (bar.sizeHint().height() if bar.maximum() > 0 else 0))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if getattr(self, "_whole", False):
+            self._fit_height()
+
+    def wheelEvent(self, event):
+        if getattr(self, "_whole", False) and not event.modifiers():
+            event.ignore()                       # the page scrolls
+        else:
+            super().wheelEvent(event)
 
 
 def _make_err_tab(exc):

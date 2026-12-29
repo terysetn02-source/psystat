@@ -196,7 +196,6 @@ class DescriptivesMixin:
         tv = ResultView(); tv.setHtml(out)
         timestamp = datetime.now().strftime("%H:%M:%S")
         self.desc_tabs.addTab(tv, f"Descriptives ({timestamp})")
-        self.desc_tabs.setCurrentIndex(self.desc_tabs.count() - 1)
 
     def run_crosstab(self):
         self._lock_run_btn('_btn_run_xtab', 'Running…')
@@ -293,4 +292,3 @@ class DescriptivesMixin:
 
         tv = ResultView(); tv.setHtml(out)
         self.desc_tabs.addTab(tv, f"Crosstabs ({timestamp})")
-        self.desc_tabs.setCurrentIndex(self.desc_tabs.count() - 1)

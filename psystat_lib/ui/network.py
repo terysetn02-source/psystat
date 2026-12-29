@@ -1,5 +1,4 @@
 """The Network module: settings, computation and results."""
-from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -9,6 +8,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColorD
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton,
     QScrollArea, QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
+from psystat_lib.ui.result_page import ResultPage
 from psystat_lib import libs
 from psystat_lib.background import _cancellable
 from psystat_lib.engines.network import (_sna_addrow, _SNA_ADJ_NAMES, _sna_boot_figure, _sna_boot_summary_html,
@@ -19,7 +19,7 @@ from psystat_lib.helpers import _chart_name
 from psystat_lib.libs import (_lazy_load_nx, Figure, FigureCanvas, MATPLOTLIB_AVAILABLE, NavigationToolbar,
     NX_AVAILABLE)
 from psystat_lib.ui.network_dialogs import _SNASubscaleDialog, _SNAWheelFilter
-from psystat_lib.widgets import _make_err_tab, ResultView
+from psystat_lib.widgets import _make_err_tab
 
 
 class NetworkMixin:
@@ -53,7 +53,6 @@ class NetworkMixin:
         # Labels sit ABOVE their fields so long labels use the full panel width. (WrapLongRows squeezed them into a
         # narrow column where they wrapped to 3 lines and were clipped at the row height.)
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
-        form.setProperty("wrap_all_rows", True)     # survives the global WrapLongRows pass in create_split_module
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         form.setVerticalSpacing(6)
         self.sna_method = QComboBox()
@@ -250,24 +249,22 @@ class NetworkMixin:
         self.sna_threshold.setValue([0.0, 0.0, 0.15, 0.30][idx] if 0 <= idx < 4 else 0.0)
 
     def _sna_run_bootstrap(self, X, variables, method_idx, corr_idx, gamma, alpha, adj_idx, threshold,
-                           base_lambda, W_main, timestamp):
+                           base_lambda, W_main, page):
         nboot = int(self.sna_boot_n.value())
         res = self._compute("Bootstrapping the network. This can take several minutes…", _sna_bootstrap,
                             X, method_idx, corr_idx, gamma, alpha, adj_idx, threshold, base_lambda, W_main,
                             nboot=nboot, progress=True)
         html_body = _sna_boot_summary_html(res, variables, W_main, method_idx)
-        tv = ResultView()
-        tv.setHtml(self.get_apa_css() + self.apa_banner() + html_body)
-        self.sna_tabs.addTab(tv, f"Bootstrap Summary ({timestamp})")
+        page.add("Bootstrap Summary", self.get_apa_css() + html_body)
         if MATPLOTLIB_AVAILABLE:
             fig = _sna_boot_figure(res, variables, W_main, self.is_dark_mode)
-            self.sna_tabs.addTab(self.make_zoomable_chart(fig), f"Stability Plots ({timestamp})")
+            page.add("Stability Plots", self.make_zoomable_chart(fig))
 
     def _make_network_widget(self, build, start_pos, fig_w, fig_h, n_nodes, allow_popup=True, fit_window=False):
         """Network plot container: matplotlib toolbar + zoom, Open-in-Window and Save-300-DPI buttons, and a
         scroll area (scroll bars, mouse wheel; Ctrl+wheel zooms) for networks with many variables."""
         canvas = build(fig_w, fig_h, start_pos)
-        base_w, base_h = (560, 490) if (fit_window or n_nodes <= 12) else (int(fig_w * 100), int(fig_h * 100))
+        base_w, base_h = (560, 490) if (fit_window or n_nodes <= 20) else (int(fig_w * 100), int(fig_h * 100))
         zoom = {'z': 1.0}
         wrapper = QWidget()
         v = QVBoxLayout(wrapper)
@@ -478,7 +475,6 @@ class NetworkMixin:
                     if weight != 0 and abs(weight) >= threshold:
                         G.add_edge(v1, v2, weight=float(weight), dist=1.0 / abs(float(weight)))
             
-            timestamp = datetime.now().strftime("%H:%M:%S")
             
             out = self.get_apa_css() + self.apa_banner() + "<h2>Psychometric Network Statistics</h2>"
             _poss = n_var * (n_var - 1) // 2
@@ -572,8 +568,8 @@ class NetworkMixin:
                             f"<td>{self.fmt(_d['weight'])}</td><td>{'positive' if _d['weight'] > 0 else 'negative'}</td></tr>")
                 out += "</table>"
             
-            tv = ResultView(); tv.setHtml(out)
-            self.sna_tabs.addTab(tv, f"Network Metrics ({timestamp})")
+            page = ResultPage(self.sna_tabs, "Network")
+            page.add("Network Metrics", out)
             
             if MATPLOTLIB_AVAILABLE:
                 _n_nodes = max(G.number_of_nodes(), 1)
@@ -734,6 +730,7 @@ class NetworkMixin:
                         apply_layout()
 
                     draw_network()
+                    fig.set_dpi(100)
                     canvas = FigureCanvas(fig)
                     canvas.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
                     canvas.dragging_node = None
@@ -775,9 +772,7 @@ class NetworkMixin:
                     canvas.mpl_connect('resize_event', on_resize)
                     return canvas
 
-                self.sna_tabs.addTab(
-                    self._make_network_widget(_build_network_canvas, pos, fig_w, fig_h, _n_nodes),
-                    f"Network Plot ({timestamp})")
+                page.add("Network Plot", self._make_network_widget(_build_network_canvas, pos, fig_w, fig_h, _n_nodes))
 
                 # ── EXTENDED ANALYSIS: Centrality Charts & Bridge Analysis ──
                 if getattr(self, 'sna_show_extended', None) is not None and self.sna_show_extended.isChecked():
@@ -785,30 +780,30 @@ class NetworkMixin:
                         centrality_widget = _sna_draw_centrality_charts(
                             G, strength, bet, clo, self.is_dark_mode, self.make_zoomable_chart
                         )
-                        self.sna_tabs.addTab(centrality_widget, f"Centrality Charts ({timestamp})")
+                        page.add("Centrality Charts", centrality_widget)
                     except Exception as e_cent:
-                        self.sna_tabs.addTab(_make_err_tab(e_cent), "⚠ Centrality Error")
+                        page.add("⚠ Centrality Error", _make_err_tab(e_cent))
 
                     try:
                         bridge_s, bridge_b = _sna_compute_bridge(G, group_of)
                         bridge_widget = _sna_draw_bridge_charts(
                             G, bridge_s, bridge_b, self.is_dark_mode, self.make_zoomable_chart
                         )
-                        self.sna_tabs.addTab(bridge_widget, f"Bridge Analysis ({timestamp})")
+                        page.add("Bridge Analysis", bridge_widget)
                     except Exception as e_bri:
-                        self.sna_tabs.addTab(_make_err_tab(e_bri), "⚠ Bridge Error")
+                        page.add("⚠ Bridge Error", _make_err_tab(e_bri))
 
             if self.sna_boot_check.isChecked():
                 try:
                     self._sna_run_bootstrap(X, list(variables), method_idx, corr_idx, gamma, sig_alpha, adj_idx,
-                                            threshold, est_info.get('lambda'), W_main, timestamp)
+                                            threshold, est_info.get('lambda'), W_main, page)
                 except Exception as e_boot:
                     QApplication.restoreOverrideCursor()
-                    self.sna_tabs.addTab(_make_err_tab(e_boot), "\u26a0 Bootstrap Error")
+                    page.add("\u26a0 Bootstrap Error", _make_err_tab(e_boot))
 
             # Regularisation & stability guidance note (Fix 8)
             if getattr(self, 'sna_show_lasso_note', None) is not None and self.sna_show_lasso_note.isChecked():
-                _note_html = self.get_apa_css() + self.apa_banner()
+                _note_html = self.get_apa_css()
                 _note_html += """
 <h2>Methodological Guidance: Network Analysis Best Practices</h2>
 <p><b>Implemented in this module:</b> EBICglasso (graphical lasso with extended BIC selection, &gamma; default 0.5),
@@ -854,9 +849,7 @@ detection. For psychometric networks, the <b>walktrap</b> algorithm (Pons &amp; 
 via igraph is also widely used and may give different community assignments.</p>
 <p><b>References:</b> Epskamp, S., Borsboom, D., &amp; Fried, E. I. (2018). <i>Behavior Research Methods</i>, 50, 195–212.</p>
 </div>"""
-                _note_tv = ResultView(); _note_tv.setHtml(_note_html)
-                self.sna_tabs.addTab(_note_tv, "📋 Guidance Notes")
+                page.add("Guidance Notes", _note_html, collapsed=True)
 
-            self.sna_tabs.setCurrentIndex(self.sna_tabs.count() - 1)
         except Exception as e:
             self.sna_tabs.addTab(_make_err_tab(e), "⚠ Error")

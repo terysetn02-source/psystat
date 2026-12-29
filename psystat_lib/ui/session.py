@@ -3,6 +3,7 @@ import io
 import os
 import re
 import time
+from html import escape
 
 import pandas as pd
 from PyQt6.QtCore import QLockFile
@@ -13,6 +14,7 @@ from psystat_lib.widgets import ResultView
 from psystat_lib import APP_VERSION
 from psystat_lib import files as pio
 from psystat_lib import report
+from psystat_lib.ui.result_page import ResultPage
 
 
 class SessionMixin:
@@ -147,6 +149,13 @@ class SessionMixin:
     @staticmethod
     def _result_html(widget):
         """A result tab as HTML: its text and tables, with every chart embedded as an image."""
+        if isinstance(widget, ResultPage):
+            body = []
+            for title, content in widget.sections:
+                if not isinstance(content, ResultView):          # tables bring their own headings
+                    body.append(f"<h2>{escape(title)}</h2>")
+                body.append(re.sub(r"(?s)^.*?<body[^>]*>|</body>.*$", "", SessionMixin._result_html(content)))
+            return "".join(body)
         parts = []
         for w in [widget] + widget.findChildren(QWidget):
             if isinstance(w, QTextEdit) and w.isReadOnly():

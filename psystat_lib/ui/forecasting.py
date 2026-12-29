@@ -1,5 +1,4 @@
 """The Forecasting module: settings, computation and results."""
-from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -8,12 +7,13 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QLabel, QListWidget, QMessageBox, QPushButton,
     QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
+from psystat_lib.ui.result_page import ResultPage
 from psystat_lib import libs
 from psystat_lib.background import _cancellable
 from psystat_lib.engines.forecasting import _ets_aan_fit
 from psystat_lib.engines.sem import _cfa_standardize, _sem_run, _sem_update_table
 from psystat_lib.libs import _lazy_load_statsmodels, Figure, MATPLOTLIB_AVAILABLE, SEM_AVAILABLE
-from psystat_lib.widgets import _make_err_tab, ResultView
+from psystat_lib.widgets import _make_err_tab
 
 
 class ForecastingMixin:
@@ -124,7 +124,6 @@ class ForecastingMixin:
             _lb = acorr_ljungbox(_res, lags=[_lag], return_df=True)
             _lbp = float(_lb['lb_pvalue'].iloc[0]); _lbs = float(_lb['lb_stat'].iloc[0])
 
-            timestamp = datetime.now().strftime("%H:%M:%S")
             out = self.get_apa_css() + self.apa_banner() + "<h2>Holt Linear-Trend Exponential Smoothing &mdash; ETS(A,A,N)</h2>"
             out += "<table class='apa'><tr><th>Metric</th><th>Value</th></tr>"
             out += f"<tr><td style='text-align:left;'>N (observations)</td><td>{_n}</td></tr>"
@@ -147,8 +146,8 @@ class ForecastingMixin:
                     "criterion on a different scale). Prediction intervals assume normal innovations; a significant Ljung-Box test indicates remaining "
                     "autocorrelation, so the model (e.g. seasonality or ARIMA terms) should be revised. MASE &lt; 1 means the model beats the naive one-step forecast.</div>")
             
-            tv = ResultView(); tv.setHtml(out)
-            self.fore_tabs.addTab(tv, f"Forecast Stats ({timestamp})")
+            page = ResultPage(self.fore_tabs, "Forecast")
+            page.add("Results", out)
             
             if MATPLOTLIB_AVAILABLE:
                 fig = Figure(figsize=(8,4))
@@ -164,11 +163,10 @@ class ForecastingMixin:
                 ax.fill_between(fore_x, _lo, _hi, color='#B85450', alpha=0.18, label="95% prediction interval")
                 ax.set_title(f"Forecast of {y_var} ({steps} periods)")
                 ax.legend(facecolor='#374151' if self.is_dark_mode else 'white', labelcolor='white' if self.is_dark_mode else 'black')
-                fig.tight_layout(pad=1.5)
+                fig.set_layout_engine("tight", pad=1.5)
                 chart = self.make_zoomable_chart(fig)
-                self.fore_tabs.addTab(chart, f"Forecast Plot ({timestamp})")
+                page.add("Forecast Plot", chart)
 
-            self.fore_tabs.setCurrentIndex(self.fore_tabs.count() - 1)
         except Exception as e:
             self.fore_tabs.addTab(_make_err_tab(e), "⚠ Error")
 
@@ -217,9 +215,8 @@ class ForecastingMixin:
                      "(time scores = wave index; equally spaced waves assumed). Equivalent to <code>lavaan::growth(model, estimator = 'MLR', missing = 'fiml')</code>.</div>")
             html += self.generate_standardized_residuals_html(model, resid=(res['h1Sig'], res['Sig_hat'], _obs))
             
-            timestamp = datetime.now().strftime("%H:%M:%S")
-            tv = ResultView(); tv.setHtml(html)
-            self.fore_tabs.addTab(tv, f"LGCM Results ({timestamp})")
+            page = ResultPage(self.fore_tabs, "Latent Growth Curve")
+            page.add("Results", html)
             
             if MATPLOTLIB_AVAILABLE:
                 fig = Figure(figsize=(7, 5))
@@ -249,11 +246,10 @@ class ForecastingMixin:
                 ax.set_title("Latent Growth Curve Trajectory", fontweight="bold", pad=10)
                 ax.legend(facecolor='#374151' if self.is_dark_mode else 'white', labelcolor='white' if self.is_dark_mode else 'black')
                 
-                fig.tight_layout(pad=1.5)
+                fig.set_layout_engine("tight", pad=1.5)
                 chart = self.make_zoomable_chart(fig)
-                self.fore_tabs.addTab(chart, f"Growth Plot ({timestamp})")
+                page.add("Growth Plot", chart)
 
-            self.fore_tabs.setCurrentIndex(self.fore_tabs.count() - 2)
             
         except Exception as e:
             self.fore_tabs.addTab(_make_err_tab(e), "⚠ Error")

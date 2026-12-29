@@ -8,6 +8,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QButtonGroup, QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QMessageBox,
     QPushButton, QRadioButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 
+from psystat_lib.ui.result_page import ResultPage
 from psystat_lib import libs
 from psystat_lib.engines.power import _corr_power_exact, _t_power
 from psystat_lib.libs import _lazy_load_power, Figure, MATPLOTLIB_AVAILABLE
@@ -543,7 +544,6 @@ class PowerMixin:
                 )
                 tv = ResultView(); tv.setHtml(out)
                 self.power_tabs.addTab(tv, f"Power Calculation ({timestamp})")
-                self.power_tabs.setCurrentIndex(self.power_tabs.count() - 1)
                 return
 
             es = self.p_es.value()
@@ -1074,8 +1074,8 @@ class PowerMixin:
                 "</div>"
             )
 
-            tv = ResultView(); tv.setHtml(out)
-            self.power_tabs.addTab(tv, f"Power Calculation ({timestamp})")
+            page = ResultPage(self.power_tabs, "Power Calculation")
+            page.add("Results", out)
             
             if MATPLOTLIB_AVAILABLE:
                 # ── G*Power-style dual-panel chart ────────────────────────────────
@@ -1269,11 +1269,10 @@ class PowerMixin:
                     ax2.grid(False)
 
                 # FIX: rect=[left,bottom,right,top] reserves room for suptitle
-                fig.tight_layout(pad=1.2, h_pad=2.0 if show_conv else 1.0,
+                fig.set_layout_engine("tight", pad=1.2, h_pad=2.0 if show_conv else 1.0,
                                  rect=[0, 0, 1, 0.96])
                 chart = self.make_zoomable_chart(fig)
-                self.power_tabs.addTab(chart, f"Power Curve ({timestamp})")
+                page.add("Power Curve", chart)
                 
-            self.power_tabs.setCurrentIndex(self.power_tabs.count() - 1)
         except Exception as e:
             self.power_tabs.addTab(_make_err_tab(e), "⚠ Error")

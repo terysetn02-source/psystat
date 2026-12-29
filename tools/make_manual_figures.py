@@ -55,9 +55,9 @@ def go(tabs, fn):
     n = tabs.count(); getattr(W, fn)()
     got = {}
     for i in range(n, tabs.count()):
-        w = tabs.widget(i)
-        for c in ([w] if isinstance(w, FigureCanvasQTAgg) else []) + w.findChildren(FigureCanvasQTAgg):
-            c.draw(); got[tabs.tabText(i).split(" (")[0]] = c.figure
+        for title, section in tabs.widget(i).sections:
+            for c in section.findChildren(FigureCanvasQTAgg):
+                c.draw(); got[title] = c.figure
     return got
 
 
@@ -86,7 +86,6 @@ for pt, x, y, m, nm in [("Histogram", "prejudice_post", "", "", "viz_histogram")
     if y: setv(W.viz_y, y)
     if m: setv(W.viz_m, m)
     f = go(W.viz_tabs, "run_viz"); save(f["Graph"], nm)
-    print("  viz tabs:", W.viz_tabs.tabText(W.viz_tabs.count() - 1))
     if nm == "viz_moderation": ui(1, "ui_visualization")
 # ---- 9 Correlation
 setv(W.corr_vars, ["age", "prejudice_post", "contact_quality_post", "intergroup_anxiety_post", "cooperation_post"]); setv(W.corr_method, "Pearson")

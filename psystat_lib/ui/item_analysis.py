@@ -212,7 +212,6 @@ class ItemAnalysisMixin:
             tv = ResultView(); tv.setHtml(out)
             timestamp = datetime.now().strftime("%H:%M:%S")
             self.ia_tabs.addTab(tv, f"Item Stats ({timestamp})")
-            self.ia_tabs.setCurrentIndex(self.ia_tabs.count() - 1)
         except Exception as e:
             self.ia_tabs.addTab(_make_err_tab(e), "⚠ Error")
 
@@ -280,6 +279,5 @@ class ItemAnalysisMixin:
             tv = ResultView(); tv.setHtml(out)
             timestamp = datetime.now().strftime("%H:%M:%S")
             self.ia_tabs.addTab(tv, f"I-CVI ({timestamp})")
-            self.ia_tabs.setCurrentIndex(self.ia_tabs.count() - 1)
         except Exception as e:
             self.ia_tabs.addTab(_make_err_tab(e), "⚠ Error")

@@ -1,5 +1,4 @@
 """The Regression module: settings, computation and results."""
-from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -8,13 +7,14 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
+from psystat_lib.ui.result_page import ResultPage
 from psystat_lib import libs
 from psystat_lib.engines.regression import _glmnet_beta, _glmnet_cv, _glmnet_std
 from psystat_lib.engines.sem import _sem_num_jac
 from psystat_lib.helpers import _assert_variation, _is_text_col
 from psystat_lib.libs import (_lazy_load_sklearn, _lazy_load_statsmodels, Figure, MATPLOTLIB_AVAILABLE,
     SKLEARN_AVAILABLE)
-from psystat_lib.widgets import _make_err_tab, ResultView
+from psystat_lib.widgets import _make_err_tab
 
 
 class RegressionMixin:
@@ -165,7 +165,6 @@ class RegressionMixin:
                 except Exception:
                     pass  # If outlier detection fails, proceed with full dataset
             
-            timestamp = datetime.now().strftime("%H:%M:%S")
             total_n_reg = len(self.df[[dv] + all_ivs])
             clean_n_reg = len(data)
             out = self.get_apa_css() + self.apa_banner() + f"<h2>Model Summary ({reg_type.split('(')[0].strip()})</h2>" + _outlier_notice
@@ -242,7 +241,7 @@ class RegressionMixin:
                 X_final = libs.sm.add_constant(models[-1][2])
                 res = final_model.resid
                 
-                asm = self.get_apa_css() + self.apa_banner() + "<h2>Classic Assumption Tests (Final Model)</h2><table class='apa'><tr><th>Assumption</th><th>Metric</th><th>Value</th><th>Cut-off Guidelines</th><th>Status</th></tr>"
+                asm = self.get_apa_css() + "<h2>Classic Assumption Tests (Final Model)</h2><table class='apa'><tr><th>Assumption</th><th>Metric</th><th>Value</th><th>Cut-off Guidelines</th><th>Status</th></tr>"
 
                 vif_details = ""
                 max_vif = 1
@@ -363,7 +362,7 @@ class RegressionMixin:
                 if vif_table_html:
                     asm += vif_table_html
                 
-                # Store assumption HTML — will be added as Tab 1 after Results is built
+                # Shown below the results
                 _asm_html_for_tab = asm
 
                 out += ("<table class='apa'><tr><th>Model</th><th>R²</th><th>Adj. R²</th>"
@@ -457,7 +456,6 @@ class RegressionMixin:
                     "p": final_model.f_pvalue,
                 })
                 
-                # ── Append syntax inline at the bottom of Results (no separate tab) ──
                 _block_args = []
                 _acc = []
                 for _bi, _bv in enumerate([b1, b2, b3], 1):
@@ -466,7 +464,7 @@ class RegressionMixin:
                         _block_args.append(f"model{_bi} &lt;- lm({dv} ~ {' + '.join(_acc)}, data = your_data)")
                 _r_preds  = " + ".join(all_ivs)
                 _py_preds = "', '".join(all_ivs)
-                out += (
+                _syntax = self.get_apa_css() + (
                     "<h2>Reproducible Syntax</h2>"
                     "<p style='font-size:13px; color:#374151;'>Copy these commands to reproduce this "
                     "analysis in R or Python. Replace <code>your_data</code> with your data frame name.</p>"
@@ -494,18 +492,11 @@ class RegressionMixin:
                     "Pasting into R or Python with the same dataset gives identical coefficients, R², and p-values.</div>"
                 )
 
-                # ── Tab 1 of 3: Assumptions ──────────────────────────────────
-                t1 = ResultView(); t1.setHtml(_asm_html_for_tab)
-                self.reg_tabs.addTab(t1, f"📋 Assumptions ({timestamp})")
+                page = ResultPage(self.reg_tabs, "Linear Regression")
+                page.add("Results", out)
+                page.add("Assumptions", _asm_html_for_tab)
 
-                # ── Tab 2 of 3: Results + Syntax (combined) ──────────────────
-                t_main = ResultView(); t_main.setHtml(out)
-                self.reg_tabs.addTab(t_main, f"📊 Results ({timestamp})")
-
-                # ── Tab 3 of 3: Diagnostics — all 4 plots in one 2×2 figure ─
-                # (Fit Plot · Normal P-P/Q-Q · Residuals vs Fitted · Cook's D)
-                # Consolidating avoids tab proliferation while keeping every
-                # essential diagnostic visible in a single scrollable panel.
+                # Four diagnostic charts, two per line
                 if MATPLOTLIB_AVAILABLE:
                     try:
                         _bg    = '#1F2937' if self.is_dark_mode else '#FFFFFF'
@@ -526,7 +517,7 @@ class RegressionMixin:
                             f.patch.set_facecolor(_bg)
                             return f
 
-                        # ── Tab 1: Observed vs Predicted ─────────────────────
+                        # ── Observed vs Predicted ─────────────────────
                         _fig1 = _make_single_fig()
                         _ax1  = _fig1.add_subplot(111)
                         _style_ax(_ax1)
@@ -543,10 +534,10 @@ class RegressionMixin:
                         _ax1.set_ylabel("Observed (Standardised)", fontsize=10)
                         _ax1.set_title(f"Observed vs. Predicted\n{dv}", fontsize=11, fontweight='bold')
                         _ax1.grid(True, linestyle='--', alpha=0.25, color=_gc)
-                        _fig1.tight_layout(pad=1.8)
-                        self.reg_tabs.addTab(self.make_zoomable_chart(_fig1), f"Obs vs Pred ({timestamp})")
+                        _fig1.set_layout_engine("tight", pad=1.8)
+                        page.add("Obs vs Pred", self.make_zoomable_chart(_fig1), half=True)
 
-                        # ── Tab 2: Residuals vs Fitted ────────────────────────
+                        # ── Residuals vs Fitted ────────────────────────
                         _fig2 = _make_single_fig()
                         _ax2  = _fig2.add_subplot(111)
                         _style_ax(_ax2)
@@ -571,10 +562,10 @@ class RegressionMixin:
                         _ax2.set_ylabel("Residuals", fontsize=10)
                         _ax2.set_title(f"Residuals vs. Fitted\nFunnel / pattern = heteroscedasticity", fontsize=11, fontweight='bold')
                         _ax2.grid(True, linestyle='--', alpha=0.25, color=_gc)
-                        _fig2.tight_layout(pad=1.8)
-                        self.reg_tabs.addTab(self.make_zoomable_chart(_fig2), f"Residuals ({timestamp})")
+                        _fig2.set_layout_engine("tight", pad=1.8)
+                        page.add("Residuals", self.make_zoomable_chart(_fig2), half=True)
 
-                        # ── Tab 3: Normal Q-Q of residuals ───────────────────
+                        # ── Normal Q-Q of residuals ───────────────────
                         _fig3 = _make_single_fig()
                         _ax3  = _fig3.add_subplot(111)
                         _style_ax(_ax3)
@@ -594,10 +585,10 @@ class RegressionMixin:
                         _ax3.set_ylabel("Sample Quantiles", fontsize=10)
                         _ax3.set_title("Normal Q-Q — Residuals\nPoints near the line → normality OK", fontsize=11, fontweight='bold')
                         _ax3.grid(True, linestyle='--', alpha=0.25, color=_gc)
-                        _fig3.tight_layout(pad=1.8)
-                        self.reg_tabs.addTab(self.make_zoomable_chart(_fig3), f"Q-Q Plot ({timestamp})")
+                        _fig3.set_layout_engine("tight", pad=1.8)
+                        page.add("Q-Q Plot", self.make_zoomable_chart(_fig3), half=True)
 
-                        # ── Tab 4: Cook's Distance ────────────────────────────
+                        # ── Cook's Distance ────────────────────────────
                         _fig4 = _make_single_fig()
                         _ax4  = _fig4.add_subplot(111)
                         _style_ax(_ax4)
@@ -624,11 +615,12 @@ class RegressionMixin:
                         _ax4.set_ylabel("Cook's Distance", fontsize=10)
                         _ax4.set_title("Cook's Distance\nRed bars = influential cases (> 4/N)", fontsize=11, fontweight='bold')
                         _ax4.grid(True, axis='y', linestyle='--', alpha=0.25, color=_gc)
-                        _fig4.tight_layout(pad=1.8)
-                        self.reg_tabs.addTab(self.make_zoomable_chart(_fig4), f"Cook's D ({timestamp})")
+                        _fig4.set_layout_engine("tight", pad=1.8)
+                        page.add("Cook's D", self.make_zoomable_chart(_fig4), half=True)
 
                     except Exception:
                         pass
+                page.add("Syntax", _syntax, collapsed=True)
             
             elif "Multinomial" in reg_type:
                 if Y.nunique() < 3:
@@ -904,7 +896,7 @@ class RegressionMixin:
                         _ax_roc.legend(facecolor=_bg2, edgecolor='#4B5563',
                                        labelcolor=_fg2, fontsize=9)
                         _ax_roc.set_xlim([0, 1]); _ax_roc.set_ylim([0, 1.02])
-                        _fig_roc.tight_layout()
+                        _fig_roc.set_layout_engine("tight")
                         _chart_roc = self.make_zoomable_chart(_fig_roc)
                         # Store ROC chart — added as Tab 3 "Diagnostics" after Results
                         _logit_roc_chart = _chart_roc
@@ -993,17 +985,13 @@ class RegressionMixin:
                         "valid for lasso/ridge estimates without post-selection methods).</div>")
             
             if "Linear" not in reg_type:
-                # Non-linear models: emit a single Results tab (Tab 1 of ≤3)
-                t_main = ResultView(); t_main.setHtml(out)
-                self.reg_tabs.addTab(t_main, f"📊 Results ({timestamp})")
-                # For logistic regression: add ROC / Diagnostics as Tab 2 (if built)
+                page = ResultPage(self.reg_tabs, reg_type.split(" (")[0])
+                page.add("Results", out)
                 if "Logistic" in reg_type and MATPLOTLIB_AVAILABLE:
                     try:
-                        _chart_roc_tab = _logit_roc_chart
-                        self.reg_tabs.addTab(_chart_roc_tab, f"📈 Diagnostics — ROC ({timestamp})")
+                        page.add("ROC Curve", _logit_roc_chart)
                     except NameError:
                         pass   # ROC was not built (sklearn absent)
 
-            self.reg_tabs.setCurrentIndex(self.reg_tabs.count() - 1)
         except Exception as e:
             self.reg_tabs.addTab(_make_err_tab(e), "⚠ Error")

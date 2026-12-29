@@ -1,5 +1,4 @@
 """The Correlation module: settings, computation and results."""
-from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -7,10 +6,10 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QLabel, QListWidget, QMessageBox, QPushButton, QVBoxLayout,
     QWidget)
 
+from psystat_lib.ui.result_page import ResultPage
 from psystat_lib import libs
 from psystat_lib.helpers import _assert_variation
 from psystat_lib.libs import _get_pingouin, _lazy_load_statsmodels, Figure, matplotlib, MATPLOTLIB_AVAILABLE
-from psystat_lib.widgets import ResultView
 from psystat_lib.engines import ranks
 
 
@@ -223,49 +222,12 @@ class CorrelationMixin:
                 "r": r_s, "p": p_s, "n": n_s, "covs": covs
             })
         
-        tv = ResultView(); tv.setHtml(out)
-        timestamp = datetime.now().strftime("%H:%M:%S")
-        self.corr_tabs.addTab(tv, f"Correlation ({timestamp})")
-        self.corr_tabs.setCurrentIndex(self.corr_tabs.count() - 1)
+        page = ResultPage(self.corr_tabs, "Correlation")
+        page.add("Correlations", out)
 
-        # ── ENHANCEMENT: Separate p-value matrix tab (SPSS / JASP style) ────
+        # ── ENHANCEMENT: 95% CI matrix (Fisher's Z) ───────────────────────
         try:
-            out_p = self.get_apa_css() + self.apa_banner() + f"<h2>Significance (p-value) Matrix</h2>"
-            out_p += ("<p style='font-size:12.5px;color:#6B7280;'>"
-                      "Each cell shows the two-tailed p-value for the corresponding pair. "
-                      "Significant at α = .05 are highlighted.</p>")
-            out_p += "<table class='apa'><tr><th>Variable</th>"
-            for col in selected: out_p += f"<th>{col}</th>"
-            out_p += "</tr>"
-            for i, var1 in enumerate(selected):
-                out_p += f"<tr><td style='text-align:left;'><b>{var1}</b></td>"
-                for j, var2 in enumerate(selected):
-                    if i == j:
-                        out_p += "<td style='background:#F3F4F6;'>—</td>"
-                    else:
-                        key = (var1, var2) if (var1, var2) in cell_results else (var2, var1)
-                        _, p_val, n_pair = cell_results.get(key, (np.nan, np.nan, 0))
-                        p_corr = corrected_lookup.get(key, None)
-                        p_show = p_corr if p_corr is not None else p_val
-                        if pd.isna(p_show):
-                            out_p += "<td>—</td>"
-                        elif p_show < 0.05:
-                            out_p += f"<td><span class='sig'><b>{self.fmt(p_show, True)}</b></span></td>"
-                        else:
-                            out_p += f"<td>{self.fmt(p_show, True)}</td>"
-                out_p += "</tr>"
-            out_p += "</table>"
-            if "None" not in correction_choice:
-                out_p += (f"<p style='font-size:12px;color:#6B7280;'><i>Showing "
-                          f"{correction_choice}-corrected p-values.</i></p>")
-            tv_p = ResultView(); tv_p.setHtml(out_p)
-            self.corr_tabs.addTab(tv_p, f"p-values ({timestamp})")
-        except Exception:
-            pass
-
-        # ── ENHANCEMENT: 95% CI matrix tab (Fisher's Z) ───────────────────────
-        try:
-            out_ci = self.get_apa_css() + self.apa_banner() + f"<h2>95% Confidence Intervals for {r_symbol} (Fisher's Z)</h2>"
+            out_ci = self.get_apa_css() + f"<h2>95% Confidence Intervals for {r_symbol} (Fisher's Z)</h2>"
             out_ci += ("<p style='font-size:12.5px;color:#6B7280;'>"
                        "CIs computed via Fisher's Z transformation: "
                        "Z' = arctanh(r), CI on Z scale, back-transformed to r. "
@@ -297,8 +259,7 @@ class CorrelationMixin:
                                 out_ci += f"<td>{cell_str}</td>"
                 out_ci += "</tr>"
             out_ci += "</table>"
-            tv_ci = ResultView(); tv_ci.setHtml(out_ci)
-            self.corr_tabs.addTab(tv_ci, f"95% CIs ({timestamp})")
+            page.add("95% CIs", out_ci)
         except Exception:
             pass
 
@@ -307,11 +268,10 @@ class CorrelationMixin:
             try:
                 heat_widget = self.build_correlation_heatmap(r_mat, p_mat, method + (" partial" if covs else ""))
                 if heat_widget is not None:
-                    self.corr_tabs.addTab(heat_widget, f"Heatmap ({timestamp})")
+                    page.add("Heatmap", heat_widget)
             except Exception:
                 pass
 
-        self.corr_tabs.setCurrentIndex(self.corr_tabs.count() - 1)
 
     def build_correlation_heatmap(self, r_mat, p_mat, method):
         """
@@ -366,7 +326,7 @@ class CorrelationMixin:
         cbar.ax.tick_params(colors=tick_color)
         title_color = 'white' if is_dark else 'black'
         ax.set_title(f"{method.capitalize()} Correlation Heatmap", fontweight='bold', color=title_color, fontsize=13)
-        fig.tight_layout(pad=1.5)
+        fig.set_layout_engine("tight", pad=1.5)
 
         chart = self.make_zoomable_chart(fig)
         wrapper = QWidget()

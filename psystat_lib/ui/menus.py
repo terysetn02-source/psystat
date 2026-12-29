@@ -248,7 +248,7 @@ class MenusMixin:
                 return
 
             # ── PDF path: try docs/USER_MANUAL.pdf first, then generate ──────
-            import subprocess, platform, webbrowser, tempfile, pathlib
+            import subprocess, platform, tempfile, pathlib
             pdf_candidates = ["docs/USER_MANUAL.pdf", "USER_MANUAL.pdf"]
             pdf_path = None
             for candidate in pdf_candidates:

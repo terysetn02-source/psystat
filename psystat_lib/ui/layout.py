@@ -3,10 +3,11 @@ import re
 
 import numpy as np
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (QAbstractSpinBox, QComboBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSplitter, QTabWidget, QVBoxLayout,
+from PyQt6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QCheckBox, QComboBox, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QLabel,
+    QLineEdit, QListWidget, QMessageBox, QPushButton, QRadioButton, QScrollArea, QSizePolicy, QSplitter, QVBoxLayout,
     QWidget)
 
+from psystat_lib.ui.result_page import ResultTabs
 from psystat_lib.widgets import VAR_MIME, VariableBank, VarSelectDialog
 
 
@@ -367,17 +368,23 @@ class LayoutMixin:
             _lbl.setWordWrap(True)
             _lbl.setMinimumWidth(1)
 
+        for _btn in controls_widget.findChildren(QAbstractButton):            # text that a narrow panel cuts off
+            if isinstance(_btn, (QCheckBox, QRadioButton)) and not _btn.toolTip():
+                _btn.setToolTip(_btn.text())
+
         # Every QGroupBox: expanding width, maximum height (no vertical wastage)
         for _gb in controls_widget.findChildren(QGroupBox):
             _gb.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
             _gb.setMinimumWidth(1)
 
-        # Every QFormLayout: wrap labels onto the next line when space is tight
+        # Every QFormLayout
         for _fl in controls_widget.findChildren(QFormLayout):
-            if _fl.property("wrap_all_rows"):          # a module can opt in to labels-above-fields
-                _fl.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
-            else:
-                _fl.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+            _fl.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)       # labels above fields: neither is cut off
+            for _row in range(_fl.rowCount()):                                 # a short label stays on one line
+                _item = _fl.itemAt(_row, QFormLayout.ItemRole.LabelRole)
+                _lbl = _item.widget() if _item else None
+                if isinstance(_lbl, QLabel) and _lbl.fontMetrics().horizontalAdvance(_lbl.text()) < 260:
+                    _lbl.setWordWrap(False)
             _fl.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
             _fl.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
 
@@ -413,7 +420,7 @@ class LayoutMixin:
         toolbar.addWidget(btn_export)
         rp_layout.addLayout(toolbar)
 
-        out_tabs = QTabWidget()
+        out_tabs = ResultTabs()
         out_tabs.setTabsClosable(True)
 
         def close_tab(index):
@@ -435,7 +442,7 @@ class LayoutMixin:
         #   them drag it all the way to zero (fully hidden left panel).
         # - The results pane: stretchFactor=1 absorbs all window resize.
         if bank_pane_present:
-            splitter.setSizes([0, 300, 900])
+            splitter.setSizes([0, 340, 900])
             splitter.setStretchFactor(0, 0)   # bank: hidden, never grows
             splitter.setStretchFactor(1, 0)   # controls: user-sized, doesn't auto-grow
             splitter.setStretchFactor(2, 1)   # results: absorbs all extra space
@@ -443,7 +450,7 @@ class LayoutMixin:
             splitter.setCollapsible(1, True)  # ← allow left panel to collapse fully
             splitter.setCollapsible(2, False)
         else:
-            splitter.setSizes([300, 900])
+            splitter.setSizes([340, 900])
             splitter.setStretchFactor(0, 0)
             splitter.setStretchFactor(1, 1)
             splitter.setCollapsible(0, True)

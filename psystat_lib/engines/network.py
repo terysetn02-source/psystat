@@ -368,7 +368,7 @@ def _sna_boot_figure(res, variables, W_main, is_dark):
         ax.tick_params(colors=txt, labelsize=8)
         for sp in ax.spines.values():
             sp.set_edgecolor('#4B5563' if is_dark else '#CBD5E1')
-    fig.tight_layout()
+    fig.set_layout_engine("tight")
     return fig
 
 
@@ -465,7 +465,7 @@ def _sna_draw_centrality_charts(G, strength, bet, clo, is_dark_mode, make_zoomab
             lbl.set_color(text_col)
             lbl.set_fontsize(9 if idx == 1 else 8)
 
-    fig.tight_layout(rect=[0, 0, 1, 0.93])
+    fig.set_layout_engine("tight", rect=[0, 0, 1, 0.93])
     return make_zoomable_chart(fig)
 
 
@@ -633,5 +633,5 @@ def _sna_draw_bridge_charts(G, bridge_strength, bridge_bet, is_dark_mode, make_z
             lbl.set_color(text_col)
             lbl.set_fontsize(9)
 
-    fig.tight_layout(rect=[0, 0, 1, 0.95], h_pad=1.2, w_pad=2.0)
+    fig.set_layout_engine("tight", rect=[0, 0, 1, 0.95], h_pad=1.2, w_pad=2.0)
     return make_zoomable_chart(fig)

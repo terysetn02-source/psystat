@@ -34,12 +34,12 @@ def load(win, df):
 def figs(tabs, start):
     out = {}
     for i in range(start, tabs.count()):
-        w = tabs.widget(i)
         assert "Error" not in tabs.tabText(i), tabs.tabText(i)
-        cs = ([w] if isinstance(w, FigureCanvasQTAgg) else []) + w.findChildren(FigureCanvasQTAgg)
-        for c in cs:
-            c.draw()
-            out[re.sub(r"\s*\(\d\d:\d\d:\d\d\)", "", tabs.tabText(i))] = c.figure
+        for title, section in tabs.widget(i).sections:
+            assert "Error" not in title, title
+            for c in section.findChildren(FigureCanvasQTAgg):
+                c.draw()
+                out[title] = c.figure
     return out
 
 
@@ -182,9 +182,9 @@ def test_mediation_diagram_and_bootstrap(window, exp):
     d = exp[["contact_quality_post", "intergroup_anxiety_post", "prejudice_post"]].dropna()
     a = smf.ols("intergroup_anxiety_post ~ contact_quality_post", d).fit().params.iloc[1]
     mod = smf.ols("prejudice_post ~ contact_quality_post + intergroup_anxiety_post", d).fit()
-    txt = " ".join(t.get_text() for t in f["🔍 Path Diagram"].axes[0].texts)
+    txt = " ".join(t.get_text() for t in f["Path Diagram"].axes[0].texts)
     assert f"a = {a:.3f}" in txt and f"b = {mod.params.iloc[2]:.3f}" in txt and f"c' = {mod.params.iloc[1]:.3f}" in txt
-    ax = f["📊 Bootstrap"].axes[0]
+    ax = f["Bootstrap"].axes[0]
     assert sum(p.get_height() for p in ax.patches) == pytest.approx(window.med_n_boot.value())       # histogram holds exactly the bootstrap draws
     assert f"{a * mod.params.iloc[2]:.3f}" in ax.lines[0].get_label()
 

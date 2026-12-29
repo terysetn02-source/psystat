@@ -113,7 +113,7 @@ def test_project_round_trip_in_the_app(analysed, choose, tmp_path):
     pd.testing.assert_frame_equal(w.df, before)
     assert w.var_labels["participant_id"] == "Participant" and w.cfa_syntax.toPlainText() == "F =~ a + b + c"
     assert [w.t_tabs.tabText(i) for i in range(w.t_tabs.count())] == titles
-    assert "t = 10.932" in w.t_tabs.widget(0).toPlainText() and "data:image/png" in w.t_tabs.widget(1).toHtml()
+    assert "t = 10.932" in w.t_tabs.widget(0).toPlainText() and "data:image/png" in w.t_tabs.widget(0).toHtml()
     assert not w._has_unsaved_work() and not w.history
 
 
@@ -145,7 +145,7 @@ def test_export_word_has_tables_and_charts(analysed, dialogs, choose, tmp_path):
     assert "contact_quality_post" in cells and "5.061" in cells and "t = 10.932" in cells
     assert len(doc.inline_shapes) == 1
     text = "\n".join(p.text for p in doc.paragraphs)
-    assert "Compare Means: T-Test" in text and "toggle APA Mode" not in text
+    assert "Compare Means: Independent Samples" in text and "toggle APA Mode" not in text
 
 
 def test_export_html_has_charts(analysed, choose, tmp_path):

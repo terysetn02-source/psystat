@@ -50,7 +50,7 @@ def test_run_shortcut_runs_the_visible_module(win):
     win.t_dv.setCurrentText("age")
     win.t_iv.setCurrentText("condition")
     win.run_current_module()
-    assert win.t_tabs.count() == 2
+    assert win.t_tabs.count() == 1
     win.display_tab(3)                                                       # two Run buttons: the one near the focus is used
     win.item_cvi_vars.setFocus()
     if win.item_cvi_vars.hasFocus():
@@ -88,10 +88,10 @@ def test_text_is_readable_in_both_themes(win, dark):
     if dark:
         win.toggle_theme()
     QApplication.processEvents()
-    grid, result = win.data_table.palette(), win.t_tabs.widget(0).palette()
+    grid, result = win.data_table.palette(), win.t_tabs.widget(0).sections[0][1].palette()
     for bg in (grid.base(), grid.alternateBase()):
         assert _contrast(grid.text().color(), bg.color()) >= 4.5
-    html = win.t_tabs.widget(0).toHtml()
+    html = win.t_tabs.widget(0).sections[0][1].toHtml()
     text = pd.unique(pd.Series(re.findall(r"[^-]color:(#[0-9a-f]{6})", html)))
     from PyQt6.QtGui import QColor
     for c in text:

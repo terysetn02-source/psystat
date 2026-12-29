@@ -1,5 +1,4 @@
 """The Cfa module: settings, computation and results."""
-from datetime import datetime
 
 import numpy as np
 import pandas as pd
@@ -7,12 +6,13 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFormLayout, QGroupBox, QLabel, QMessageBox,
     QPushButton, QSizePolicy, QTextEdit, QVBoxLayout, QWidget)
 
+from psystat_lib.ui.result_page import ResultPage
 from psystat_lib import libs
 from psystat_lib.background import _cancellable
 from psystat_lib.engines.sem import _cfa_standardize, _sem_run, _sem_update_table
 from psystat_lib.helpers import _assert_variation, calc_cronbach_alpha
 from psystat_lib.libs import _lazy_load_sem, SEM_AVAILABLE
-from psystat_lib.widgets import _make_err_tab, _mono_font, ResultView
+from psystat_lib.widgets import _make_err_tab, _mono_font
 
 
 class CfaMixin:
@@ -386,19 +386,15 @@ class CfaMixin:
             html += "<b>Acceptable Fit:</b> CFI/TLI &ge; .90, RMSEA &le; .08, SRMR &le; .10.<br>"
             html += "<b>Comparison to R (lavaan):</b> estimates, SEs, &chi;&sup2; and fit indices are computed with lavaan's formulas and should agree to ~4 decimals when the same estimator, missing-data method and (raw) data metric are used.</div>"
             
-            tv = ResultView(); tv.setHtml(html)
-            timestamp = datetime.now().strftime("%H:%M:%S")
-            self.cfa_tabs.addTab(tv, f"CFA Results ({timestamp})")
+            page = ResultPage(self.cfa_tabs, "CFA")
+            page.add("Results", html)
 
             # Modification Indices as their own clearly-labeled, easy-to-find tab
             # rather than buried at the bottom of the main results -- this is the
             # "what should I add to improve fit?" diagnostic researchers look for.
-            mi_html = self.get_apa_css() + self.apa_banner() + self.generate_standardized_residuals_html(
+            mi_html = self.get_apa_css() + self.generate_standardized_residuals_html(
                 model, resid=(res['h1Sig'], res['Sig_hat'], _obs_list))
-            mi_tv = ResultView(); mi_tv.setHtml(mi_html)
-            self.cfa_tabs.addTab(mi_tv, f"Residual Correlations ({timestamp})")
-
-            self.cfa_tabs.setCurrentWidget(tv)
+            page.add("Residual Correlations", mi_html)
             self.statusBar().clearMessage()
         except Exception as e:
             self.statusBar().clearMessage()
