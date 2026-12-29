@@ -3,6 +3,7 @@
 **Versi 2.0.0** &nbsp;|&nbsp; Aplikasi statistik desktop untuk psikologi dan ilmu-ilmu sosial
 
 **Penulis:** Tery Setiawan (Universitas Kristen Maranatha & Radboud University)  
+**DOI:** [10.5281/zenodo.24784926](https://doi.org/10.5281/zenodo.24784926)  
 **Lisensi:** MIT &nbsp;|&nbsp; **Kode sumber:** <https://github.com/terysetn02-source/psystat>
 
 > **Cara menggunakan panduan ini.** Jika Anda baru mengenal PsyStat, bacalah Bab 1–4 (sekitar 15 menit), lalu langsung menuju bab untuk analisis yang Anda perlukan. Setiap bab analisis memiliki tata letak yang sama: *kapan menggunakannya*, *cara menjalankannya*, *hasil yang diperoleh*, dan *cara melaporkannya*. Bab 27 berisi tutorial langkah demi langkah untuk setiap modul dengan menggunakan dataset contoh yang disertakan dalam aplikasi.
@@ -1514,7 +1515,7 @@ Zhang, X., & Savalei, V. (2023). Examining the effect of missing data on RMSEA a
 
 Jika Anda menggunakan PsyStat dalam karya yang dipublikasikan, kutiplah PsyStat, dan kutip pula metode statistik yang Anda gunakan.
 
-> Setiawan, T. (2026). *PsyStat: A statistical analysis application for psychology and the social sciences* (Version 2.0.0) [Computer software]. https://github.com/terysetn02-source/psystat
+> Setiawan, T. (2026). *PsyStat: A statistical analysis application for psychology and the social sciences* (Version 2.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24784926
 
 Berkas sitasi yang dapat dibaca mesin (`CITATION.cff`) disertakan dalam repositori; GitHub menampilkan tombol **"Cite this repository"** berdasarkan berkas tersebut.
 

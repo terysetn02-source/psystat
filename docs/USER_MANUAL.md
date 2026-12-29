@@ -3,6 +3,7 @@
 **Version 2.0.0** &nbsp;|&nbsp; A desktop statistics application for psychology and the social sciences
 
 **Author:** Tery Setiawan (Universitas Kristen Maranatha & Radboud University)  
+**DOI:** [10.5281/zenodo.24784926](https://doi.org/10.5281/zenodo.24784926)  
 **Licence:** MIT &nbsp;|&nbsp; **Source code:** <https://github.com/terysetn02-source/psystat>
 
 > **How to use this manual.** If you are new to PsyStat, read Chapters 1–4 (about 15 minutes) and then jump to the chapter for the analysis you need. Every analysis chapter has the same layout: *when to use it*, *how to run it*, *what you get*, and *how to report it*. Chapter 27 contains a step-by-step tutorial for every module using the example datasets that come with the app.
@@ -1515,7 +1516,7 @@ Zhang, X., & Savalei, V. (2023). Examining the effect of missing data on RMSEA a
 
 If you use PsyStat in published work, please cite it, and also cite the statistical methods you used.
 
-> Setiawan, T. (2026). *PsyStat: A statistical analysis application for psychology and the social sciences* (Version 2.0.0) [Computer software]. https://github.com/terysetn02-source/psystat
+> Setiawan, T. (2026). *PsyStat: A statistical analysis application for psychology and the social sciences* (Version 2.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24784926
 
 A machine-readable citation file (`CITATION.cff`) is included in the repository; GitHub shows a **"Cite this repository"** button from it.
 
