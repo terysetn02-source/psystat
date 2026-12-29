@@ -38,14 +38,14 @@ Every release lists a **SHA-256 checksum** for each file (`SHA256SUMS.txt`) so y
 
 | Area | Modules |
 |---|---|
-| **Data** | Import CSV / Excel / SPSS; spreadsheet-style editing with type-safe data entry; compute, recode, reverse-score, dummy-code; undo/redo; autosave and crash recovery |
+| **Data** | Import CSV / Excel / SPSS; spreadsheet-style editing with type-safe data entry; compute, recode, reverse-score, dummy-code; **multiple imputation** of missing values; undo/redo; autosave and crash recovery |
 | **Describe** | Data Visualization · Descriptives & Crosstabs · Item Analysis & Content Validity Index (CVI) · Correlation |
-| **Compare & predict** | Compare Means (t-tests) · ANOVA, ANCOVA, MANOVA, repeated measures · Regression (OLS with hierarchical blocks, polynomial, logistic, multinomial, ordinal, ridge/lasso) · Mediation (bootstrap CI, R² for every equation) |
+| **Compare & predict** | Compare Means (t-tests) · ANOVA, ANCOVA, MANOVA, repeated measures · Regression (OLS with hierarchical blocks, polynomial, logistic, multinomial, ordinal, ridge/lasso) · Mediation (bootstrap CI, R² for every equation) · **Mixed Models** (random intercepts and slopes, long or wide data) |
 | **Structure & groups** | Exploratory Factor Analysis (7 extraction methods, 9 rotations) · Categorical PCA (optimal scaling) · Cluster & Profile Analysis (latent profiles with 6 covariance structures, k-means, hierarchical) |
-| **Latent-variable models** | Confirmatory Factor Analysis (ML or **robust MLR**, raw or standardised metric, FIML) · Structural Equation Modeling (graphical builder + syntax) · Latent Growth Curves |
+| **Latent-variable models** | Confirmatory Factor Analysis (ML or **robust MLR**, raw or standardised metric, FIML; **WLSMV** for ordinal items; **measurement invariance** across groups) · Structural Equation Modeling (graphical builder + syntax) · Latent Growth Curves |
 | **Networks** | Psychometric Network Analysis: **EBICglasso**, significance-tested partial correlations, rank-based correlations, centrality, bridge analysis, bootstrap accuracy & stability (CS-coefficients), publication-ready plots |
 | **Planning & inference** | Power Analysis (a priori, post-hoc, sensitivity; 10 designs) · **Bayesian analysis** (JZS Bayes factors, credible intervals, stated priors) · Forecasting (ETS with prediction intervals) |
-| **Output** | APA 7-style tables, an **APA mode** for black-and-white journal formatting, 300 DPI figures, export to HTML/Word |
+| **Output** | APA 7-style tables, an **APA mode** for black-and-white journal formatting, 300 DPI figures, export of tables and charts to Word (editable tables) or HTML, project files that keep data and results together |
 
 <p align="center">
   <img src="assets/screenshots/02_compare_means.png" width="48%" alt="Compare means with raincloud plot">
@@ -80,7 +80,7 @@ Every release lists a **SHA-256 checksum** for each file (`SHA256SUMS.txt`) so y
 1. Install PsyStat (see *Download*).
 2. **File → Load Sample Data → Experiment Example (N=300)**.
 3. Open **Compare Means**, choose *Independent Samples*, set the dependent variable to `contact_quality_post` and the grouping variable to `condition`, and press **Run Comparison**.
-4. Click **Export to HTML/Word** to save the results.
+4. Click **Export to Word/HTML** to save the results, or **File → Save Project** to keep data and results together.
 
 The [manual's Quick Start and tutorials](docs/USER_MANUAL.md#3-quick-start-10-minutes) take you through the other modules.
 
@@ -115,7 +115,7 @@ The GitHub Actions workflow [`build-release.yml`](.github/workflows/build-releas
 
 ## Scope and limitations
 
-PsyStat is designed for teaching and for routine research analyses. It does not (yet) offer multilevel models, multiple-group SEM, imputation, or ordinal (WLSMV) estimators; the manual states the limitations of each module (Chapter 27). Results are checked against reference implementations and simulations, but **no software is bug-free: verify results that matter** with a second program, and please report discrepancies.
+PsyStat is designed for teaching and for routine research analyses. Some models are outside its scope: mixed models are linear with one grouping variable, ordinal estimation (WLSMV) and group comparisons are available in CFA but not in SEM, and imputed data are combined with linear and logistic regression only. The manual states the limitations of each module (Chapter 29). Results are checked against reference implementations and simulations, but **no software is bug-free: verify results that matter** with a second program, and please report discrepancies.
 
 ---
 
@@ -134,4 +134,9 @@ PsyStat is released under the [MIT License](LICENSE). It builds on NumPy, pandas
 ## Author
 
 **Tery Setiawan**, Universitas Kristen Maranatha & Radboud University.
+
+### Use of AI
+
+PsyStat was conceived, designed and developed by Tery Setiawan. An AI assistant (Claude, Anthropic) was used for code review, bug fixes, additional features, tests and documentation. The author reviewed all changes and takes full responsibility for the software.
+
 [![DOI](https://zenodo.org/badge/github/1316698083.svg)](https://doi.org/10.5281/zenodo.21702055)

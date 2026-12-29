@@ -16,7 +16,7 @@ This guide is for the maintainer. A release publishes a Windows installer (+ por
 
 ## For each release
 
-1. **Version.** Edit `APP_VERSION` in `psystat.py` (the single source of the version number) and add a section for the
+1. **Version.** Edit `APP_VERSION` in `psystat_lib/__init__.py` (the single source of the version number) and add a section for the
    new version at the top of `CHANGELOG.md` (the release notes are taken from it). Update `version` and `date-released`
    in `CITATION.cff` and the version in the citation text in `README.md` and `docs/USER_MANUAL.md`.
 2. **Test locally.**

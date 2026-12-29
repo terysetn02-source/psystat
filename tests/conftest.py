@@ -36,6 +36,7 @@ def window(ps, qapp, monkeypatch, tmp_path):
         monkeypatch.setattr(ps.QMessageBox, name, staticmethod(_no_dialog))
     win = ps.PsyStat()
     yield win
+    win._has_unsaved_work = lambda: False          # closing must not ask about saving
     win.close()
 
 
@@ -49,3 +50,29 @@ def examples():
         "cvi": pd.read_csv(os.path.join(d, "cvi_expert_ratings_example.csv")),
         "timeseries": pd.read_csv(os.path.join(d, "timeseries_example.csv")),
     }
+
+
+@pytest.fixture()
+def dialogs(ps, window, monkeypatch):
+    """Record message boxes instead of failing on them; questions are answered with Yes."""
+    shown = []
+    for name in ("warning", "critical", "information"):
+        monkeypatch.setattr(ps.QMessageBox, name,
+                            staticmethod(lambda *a, _n=name, **k: shown.append((_n, str(a[2])))))
+    monkeypatch.setattr(ps.QMessageBox, "question", staticmethod(lambda *a, **k: ps.QMessageBox.StandardButton.Yes))
+    return shown
+
+
+@pytest.fixture()
+def load(window):
+    """load(df): put a DataFrame into the main window, as opening a file does."""
+    def _load(df):
+        window.df = df.copy()
+        window.var_labels = {c: "" for c in df.columns}
+        window.var_value_labels = {c: "" for c in df.columns}
+        window.var_scales = {c: "Interval" for c in df.columns}
+        window.update_global_dropdowns()
+        window.populate_data_tables()
+        window._dirty = False
+        return window
+    return _load

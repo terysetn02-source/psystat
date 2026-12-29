@@ -32,7 +32,7 @@ Re-run any analysis you plan to report and use the new output. The full list is 
 1. Replace the repository contents with this package (keep `.git`), commit on a branch, open a pull request, and wait for CI
    (tests on Windows, macOS and Linux) to pass.
 2. Optional but recommended: run the manual **Validate against R** workflow (Actions tab) to re-check the numbers against R.
-3. Merge, then tag and push: `git tag v2.0.0 && git push origin v2.0.0`. The tag must equal `APP_VERSION` in `psystat.py`;
+3. Merge, then tag and push: `git tag v2.0.0 && git push origin v2.0.0`. The tag must equal `APP_VERSION` in `psystat_lib/__init__.py`;
    the release notes are taken from the `## [2.0.0]` heading of `CHANGELOG.md`.
 4. The build workflow publishes the Windows installer and portable zip and the two macOS disk images to GitHub Releases.
    Installers are not code-signed unless you add certificates (see `docs/RELEASING.md`); users may see a SmartScreen /

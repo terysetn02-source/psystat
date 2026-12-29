@@ -3,9 +3,10 @@
 **Version 2.0.0** &nbsp;|&nbsp; A desktop statistics application for psychology and the social sciences
 
 **Author:** Tery Setiawan (Universitas Kristen Maranatha & Radboud University)  
+**DOI:** [10.5281/zenodo.24784926](https://doi.org/10.5281/zenodo.24784926)  
 **Licence:** MIT &nbsp;|&nbsp; **Source code:** <https://github.com/terysetn02-source/psystat>
 
-> **How to use this manual.** If you are new to PsyStat, read Chapters 1–4 (about 15 minutes) and then jump to the chapter for the analysis you need. Every analysis chapter has the same layout: *when to use it*, *how to run it*, *what you get*, and *how to report it*. Chapter 25 contains a step-by-step tutorial for every module using the example datasets that come with the app.
+> **How to use this manual.** If you are new to PsyStat, read Chapters 1–4 (about 15 minutes) and then jump to the chapter for the analysis you need. Every analysis chapter has the same layout: *when to use it*, *how to run it*, *what you get*, and *how to report it*. Chapter 27 contains a step-by-step tutorial for every module using the example datasets that come with the app.
 
 ---
 
@@ -33,12 +34,14 @@
 20. [Network Analysis](#20-network-analysis)
 21. [Power Analysis](#21-power-analysis)
 22. [Bayesian Analysis](#22-bayesian-analysis)
-23. [Exporting, saving and settings](#23-exporting-saving-and-settings)
-24. [Autosave and crash recovery](#24-autosave-and-crash-recovery)
-25. [Tutorials with the example datasets](#25-tutorials-with-the-example-datasets)
-26. [Troubleshooting & FAQ](#26-troubleshooting--faq)
-27. [Statistical notes, limitations and references](#27-statistical-notes-limitations-and-references)
-28. [How to cite PsyStat](#28-how-to-cite-psystat)
+23. [Mixed Models](#23-mixed-models)
+24. [Multiple Imputation](#24-multiple-imputation)
+25. [Exporting, saving and settings](#25-exporting-saving-and-settings)
+26. [Autosave and crash recovery](#26-autosave-and-crash-recovery)
+27. [Tutorials with the example datasets](#27-tutorials-with-the-example-datasets)
+28. [Troubleshooting & FAQ](#28-troubleshooting--faq)
+29. [Statistical notes, limitations and references](#29-statistical-notes-limitations-and-references)
+30. [How to cite PsyStat](#30-how-to-cite-psystat)
 
 ---
 
@@ -52,18 +55,18 @@ PsyStat is a free, open-source desktop application for statistical analysis, des
 
 | Area | Modules |
 |---|---|
-| **Data** | Import CSV / Excel / SPSS; spreadsheet-style editing; compute, recode, reverse-score, dummy-code; undo/redo; autosave |
+| **Data** | Import CSV / Excel / SPSS; spreadsheet-style editing; compute, recode, reverse-score, dummy-code; multiple imputation of missing values; undo/redo; autosave |
 | **Describe** | Data Visualization, Descriptives & Crosstabs, Item Analysis & CVI, Correlation |
-| **Compare & predict** | Compare Means, ANOVA / ANCOVA / MANOVA / repeated measures, Regression (OLS with hierarchical blocks, polynomial, logistic, multinomial, ordinal, ridge / lasso), Mediation |
+| **Compare & predict** | Compare Means, ANOVA / ANCOVA / MANOVA / repeated measures, Regression (OLS with hierarchical blocks, polynomial, logistic, multinomial, ordinal, ridge / lasso), Mediation, Mixed Models (multilevel and longitudinal) |
 | **Dimension reduction & groups** | CATPCA, Cluster & Profile Analysis (LCA), Exploratory Factor Analysis |
-| **Latent-variable models** | Confirmatory Factor Analysis, Structural Equation Modeling (graphical builder + syntax) |
+| **Latent-variable models** | Confirmatory Factor Analysis (also for ordinal items and for comparing groups), Structural Equation Modeling (graphical builder + syntax) |
 | **Time & networks** | Forecasting (exponential smoothing), Latent Growth Curve Models, Psychometric Network Analysis |
 | **Planning & inference** | Power Analysis (a priori, post-hoc, sensitivity), Bayesian Analysis (BF₁₀/BF₀₁, credible intervals) |
 
 ### 1.3 What PsyStat is *not*
 
 * It is not a replacement for statistical training. The app explains each analysis and flags assumption problems, but **you** remain responsible for choosing appropriate methods and interpreting them.
-* It does not currently support multilevel/mixed-effects models, polychoric/ordinal SEM estimators (WLSMV), multiple-group models, or imputation. Where a better option exists elsewhere, the app says so (for example, a warning appears when ordinal Likert indicators are used in CFA/SEM).
+* It does not cover every model. For example, mixed models are for numeric outcomes with one grouping variable, and ordinal estimation (WLSMV) and group comparisons are available in CFA but not in SEM. Section 29.2 lists the limits.
 * Results are computed with documented, tested algorithms, but no software is free of bugs. For high-stakes work, verify key results with a second program, and please report discrepancies on GitHub.
 
 ### 1.4 System requirements
@@ -134,7 +137,7 @@ This walk-through loads sample data, runs three analyses and exports the results
 
 **Step 5 – A chart.** Open **Data Visualization**, choose **Plot Type = Bar Chart**, X = `condition` (a bar chart counts the cases in each category, so no Y variable is needed), and press **▶ Generate Graph**. Use **↗ Pop Out Chart** to open it in its own window.
 
-**Step 6 – Export.** On any results panel click **💾 Export to HTML/Word**, choose a file name and open the file in a browser or in Word.
+**Step 6 – Export.** On any results panel click **💾 Export to Word/HTML**, choose a file name and open the file in Word or in a browser. To keep the data and the results together, use **File → Save Project**.
 
 That is the whole workflow: **load → choose variables → run → read → export**. The remaining chapters explain each module.
 
@@ -146,19 +149,22 @@ That is the whole workflow: **load → choose variables → run → read → exp
 
 The window has four areas:
 
-1. **Menu bar** (top): File, Edit, Settings, Help.
+1. **Menu bar** (top): File, Edit, Analyze, Settings, Help.
 2. **Module bar** (below the menu): two rows of buttons, one per module. Click a button to switch module.
 3. **Settings panel** (left of each module): variable lists, options and the **▶ Run** button. You can drag the divider between the left panel and the results to resize it, or drag it all the way left to hide the panel.
-4. **Results panel** (right): every run opens a **new tab** stamped with the time (for example *T-Test (14:32:07)*), so earlier results are never overwritten. Close a tab with its ✕. Charts open as tabs too and can be popped out.
+4. **Results panel** (right): every run opens a **new tab** stamped with the time (for example *T-Test (14:32:07)*), so earlier results are never overwritten. All tables and charts of one run are **on one page**. The buttons at the top of the page jump to a section, for example *Results*, *Residuals* or *Syntax*. Sections with ▸ are folded; click to open them. Close a tab with its ✕. Charts can be opened in their own window.
 
 ### 4.2 Menus
 
 | Menu | Items |
 |---|---|
-| **File** | *New Window (Work on 2nd Dataset)*; *Open Dataset (CSV, Excel, SPSS)*; **Load Sample Data** (the four example datasets and the Examples Guide); *Save Dataset As…* |
-| **Edit** | *Undo* (Ctrl/Cmd + Z), *Redo* (Ctrl/Cmd + Y) |
+| **File** | *New Window (Work on 2nd Dataset)*; *Open Project…* (Ctrl/Cmd + Shift + O); *Save Project* (Ctrl/Cmd + S); *Save Project As…* (Ctrl/Cmd + Shift + S); *Open Dataset (CSV, Excel, SPSS)* (Ctrl/Cmd + O); **Load Sample Data** (the four example datasets and the Examples Guide); *Save Dataset As…*; *Export All Results (Word/HTML)…* (Ctrl/Cmd + E); *Close Window* (Ctrl/Cmd + W) |
+| **Edit** | *Undo* (Ctrl/Cmd + Z), *Redo* (Ctrl/Cmd + Y or Ctrl/Cmd + Shift + Z) |
+| **Analyze** | *Run Current Module* (Ctrl/Cmd + Enter); every module by name (Ctrl/Cmd + 1 to 9 for the first nine) |
 | **Settings** | *Toggle Light/Dark Mode*; *Decimal Formatting* (2, 3 or 4 decimals in all tables) |
 | **Help** | *User Manual* (opens in the browser as HTML or as PDF); *README / About PsyStat*; *Example Datasets Guide*; *About* |
+
+**Working without a mouse.** *Tab* moves between the module buttons, the settings and the results; *Space* presses the button that has the focus ring. The settings carry names that screen readers can read.
 
 ### 4.3 Choosing variables
 
@@ -172,9 +178,11 @@ Most modules use list boxes labelled for their purpose (for example *Dependent V
 
 Tables follow **APA 7 style**: *M*, *SD*, *t*, *F*, *p* are italicised, *p* values are reported without a leading zero (*p* = .032; *p* < .001), and significant results are highlighted. Under most tables a grey **Note** explains the statistic, states assumptions, and gives the reference. Many analyses end with a ready-to-edit **APA results sentence** and, where applicable, **Reproducible Syntax** in R and Python.
 
+**Long analyses** run in the background. After a moment a small window shows the elapsed time, and for bootstraps the progress. **Cancel** stops the analysis; nothing is added to the results and your data are not changed.
+
 ### 4.5 Light and dark mode
 
-**Settings → Toggle Light/Dark Mode** switches the whole interface. Charts redraw in the matching colours.
+**Settings → Toggle Light/Dark Mode** switches the interface. Result tables always stay on a white page, as they will look when exported or printed. Run an analysis again to redraw its charts in the matching colours.
 
 ### 4.6 Several datasets at once
 
@@ -191,7 +199,8 @@ Tables follow **APA 7 style**: *M*, *SD*, *t*, *F*, *p* are italicised, *p* valu
 * **File → Open Dataset (CSV, Excel, SPSS)**, or the **📂 Load CSV/Excel/SPSS** button in Data Management.
 * Supported formats: **.csv**, **.xlsx / .xls** (Excel) and **.sav** (SPSS).
 * Put **variable names in the first row** and one participant per row. Avoid spaces and special characters in variable names where you can (`life_satisfaction_post` rather than `Life satisfaction (post)`), and code missing values as empty cells.
-* To practise, use **File → Load Sample Data** (see Chapter 25).
+* **SPSS files** keep their numeric codes. Variable labels, value labels and measurement levels are read from the file and appear under **Variable Info**. If you want the labels themselves as data, for example as group names in a table, select the variable there and press **Create Text Copy from Value Labels**.
+* To practise, use **File → Load Sample Data** (see Chapter 27).
 
 ### 5.2 The Dataset tab (spreadsheet)
 
@@ -208,9 +217,11 @@ Double-click a cell to edit it. Toolbar buttons:
 | 📋 Paste from Clipboard | Paste a block copied from Excel or another table |
 | 📄 Copy Selection | Copy the selected cells |
 | 💾 Save Dataset | Save to CSV or Excel |
-| ↩ Undo / ↪ Redo | Step backwards/forwards through your edits (also Ctrl/Cmd + Z / Y) |
+| ↩ Undo / ↪ Redo | Step backwards/forwards through your edits (also Ctrl/Cmd + Z / Y). Typing in a cell, pasting, recoding and label changes can all be undone; the last 50 steps are kept |
 
 **Data-entry safety.** When you type into a *numeric* column, PsyStat only accepts a valid number (a decimal comma such as `1,5` is understood as 1.5). If you type text such as `5.a2`, the entry is **rejected**, the previous value is restored and a message explains why. This prevents a single typo from turning a whole numeric column into text. A brand-new empty variable, or a column that already holds text, accepts text.
+
+Right-click the table to insert a row above or below the selected one.
 
 A **History** list shows the operations performed on the dataset in this session.
 
@@ -238,11 +249,17 @@ All tools below sit in the left panel of Data Management. Most have a **Create a
 | **Reverse-Score Variables** | Reverse negatively worded Likert items | Select the items, enter the scale **Min** and **Max** (for a 1–5 item: 1 and 5), press **Reverse Selected**. A score *x* becomes *Min + Max − x* |
 | **Remove Cases (Rows)** | Exclude participants | Choose a variable, a condition (`==`, `!=`, `>`, `>=`, `<`, `<=`, `contains`, `is missing`) and a value, then **Remove Matching Rows**; or list row numbers and press **Remove by Row Number** |
 
+**Missing values stay missing.** A case with an empty cell gets an empty cell, not 0, in splits, dummy codes and recoded variables. *Remove Matching Rows* keeps cases whose value is missing unless you choose `is missing`. In **Subtract**, V1 and V2 are the selected variables in list order.
+
 > **Tip.** Removing cases changes your data. Press **↩ Undo** if you remove the wrong rows, and save the dataset first (**💾 Save Dataset**) if you want a copy of the full data.
 
 ### 5.5 Saving
 
-**File → Save Dataset As…** or **💾 Save Dataset** writes the current data to CSV or Excel. PsyStat also autosaves your work in the background (Chapter 24), but **always save your data yourself** before closing.
+**File → Save Project** (Ctrl/Cmd + S) stores the data, variable and value labels, measurement scales, all results, and CFA/SEM model syntax in one **.psystat** file. **File → Open Project…** brings everything back, so you can continue another day. Charts in the results come back as pictures; the undo history is not stored.
+
+**File → Save Dataset As…** or **💾 Save Dataset** writes only the data to CSV or Excel, for use in other programs. CSV and Excel files do not keep labels or results.
+
+If you close a window or open another file with unsaved work, PsyStat asks whether to save it. It also autosaves the data in the background (Chapter 26), but **save your work yourself** as well.
 
 ---
 
@@ -254,13 +271,13 @@ All tools below sit in the left panel of Data Management. Most have a **Create a
 
 ![Data Visualization module with a moderation chart](images/ui_visualization.png)
 
-*Figure 6.1. The Data Visualization module. Settings are on the left, the chart appears in the results area on the right. A new **Graph** tab and **Chart Guide** tab are added every time you press Generate Graph, so earlier charts stay available.*
+*Figure 6.1. The Data Visualization module. Settings are on the left, the chart appears in the results area on the right. Every time you press Generate Graph a new tab is added, so earlier charts stay available.*
 
 1. Open **Data Visualization** in the module bar (second button in the first row).
 2. Choose a **Plot Type**: *Histogram, Scatterplot, Bar Chart, Line Plot* or *Moderation Chart (Interaction)*.
 3. Pick the **X-Axis Variable**, the **Y-Axis (Target Variable)** and, for a moderation chart, the **Moderator (Z) Variable**. Variables that a chart does not need (Y for a histogram or bar chart, Moderator for everything but the moderation chart) are ignored.
 4. Adjust **Aesthetics & Design**: *Color Palette* (Standard, Pastel, Seaborn, Monochrome), *Show Gridlines*, and *Transparency*.
-5. Press **▶ Generate Graph**. Two tabs appear: **Graph** and **Chart Guide** (a plain-language explanation of how to read that chart).
+5. Press **▶ Generate Graph**. The **Graph** appears, with a folded **Chart Guide** below it (a plain-language explanation of how to read that chart; click to open it).
 
 Use **↗ Pop Out Chart** (or **Open in Window** on the chart itself) to open the chart in a separate window. Chart windows have a toolbar for zooming and panning, and a **Save 300 DPI** option for journal figures (see Section 6.6).
 
@@ -276,7 +293,7 @@ Use **↗ Pop Out Chart** (or **Open in Window** on the chart itself) to open th
 
 ### 6.3 The five charts, with examples
 
-All examples use `experiment_example.csv` (Chapter 25).
+All examples use `experiment_example.csv` (Chapter 27).
 
 **Histogram** – *X = `prejudice_post`.* Shows how the values of one numeric variable are distributed (20 equal-width bins; bar height = number of cases). Look for the overall shape, skew, gaps and extreme values before you choose a statistical test.
 
@@ -312,38 +329,40 @@ All examples use `experiment_example.csv` (Chapter 25).
 
 1. Load your data (Chapter 5) and check that the variables you need are numeric (histogram, scatterplot, line, moderation) or categorical (bar chart).
 2. Choose the plot type, then the variables. Only rows without missing values on the chosen variables are drawn.
-3. Press **▶ Generate Graph** and read the **Chart Guide** tab if you are unsure how to interpret the picture.
+3. Press **▶ Generate Graph** and open the **Chart Guide** below the graph if you are unsure how to interpret the picture.
 4. Change the palette or transparency and press Generate Graph again (a new tab is added; close the old one with its ✕).
 5. Save the figure (Section 6.6).
 
 ### 6.5 Graphs produced by the other modules
 
-Besides the Data Visualization module, ten analysis modules draw graphs. They appear as extra tabs next to the numerical results every time you run the analysis; no extra setting is needed unless noted. Each module chapter has a "Graphs" section with an example.
+Besides the Data Visualization module, twelve analysis modules draw graphs. They appear on the same page as the numerical results every time you run the analysis; no extra setting is needed unless noted. Each module chapter has a "Graphs" section with an example.
 
-| Module (chapter) | Graph tabs | What you do to get them |
+| Module (chapter) | Graphs | What you do to get them |
 |---|---|---|
 | Correlation (9) | Heatmap | Select two or more variables and run |
 | Compare Means (10) | Raincloud | Run an independent-samples comparison (parametric or non-parametric) |
 | Analysis of Variance (11) | Raincloud | One-way between-subjects ANOVA, and repeated-measures ANOVA |
-| Regression (12) | Obs vs Pred, Residuals, Q-Q Plot, Cook's D (linear); Diagnostics – ROC (logistic) | Choose the model type and run |
+| Regression (12) | Obs vs Pred, Residuals, Q-Q Plot, Cook's D (linear); ROC Curve (logistic) | Choose the model type and run |
 | Mediation (13) | Path Diagram, Bootstrap | Run the mediation analysis |
 | CATPCA (14) | Biplot | Select the variables and run |
 | Cluster & Profile Analysis (15) | Profile Plot, PCA View | Run latent profile, *k*-means or hierarchical clustering |
 | Forecasting & Growth (16) | Forecast Plot; Growth Plot | Exponential smoothing, or latent growth curve model |
-| EFA (17) | Assumptions & Scree | Run the factor analysis |
+| EFA (17) | Scree Plot | Run the factor analysis |
 | Network Analysis (20) | Network Plot, Centrality Charts, Bridge Analysis | Run the network analysis |
 | Power Analysis (21) | Power Curve | Press the calculate button |
+| Mixed Models (23) | Fitted Lines, Random Intercepts, Residuals, Q-Q Plot | Run the mixed model |
+| Multiple Imputation (24) | Trace Plot, Observed & Imputed | Run the imputation (numeric variables with missing values) |
 
 Modules without a results graph: *Descriptives & Crosstabs, Item Analysis & CVI, CFA, SEM results* and *Bayesian Analysis* (their output is tables; the **SEM (Graph & Syntax)** module has an interactive drawing canvas on which you draw a model and obtain its syntax), and two-way ANOVA/ANCOVA (tables only).
 
-All graphs share the same controls (Section 6.6) and follow the light/dark setting (Section 23.4).
+All graphs share the same controls (Section 6.6) and follow the light/dark setting (Section 25.4).
 
 ### 6.6 Zooming, saving and exporting graphs
 
 * **Toolbar above the chart:** home, back/forward, pan, zoom-to-rectangle, subplot configuration, axes editor and *Save* (the usual matplotlib toolbar).
 * **Open in Window / Pop Out Chart:** enlarges the chart in its own window.
 * **Save 300 DPI:** saves the chart for publication as **PNG**, **TIFF** (300 dpi, raster) or **SVG**, **PDF** (vector, scalable). Choose the file type in the save dialog. Use PDF or SVG when the journal accepts vector graphics, TIFF or PNG otherwise.
-* **Export to HTML/Word** saves the *results text and tables* of the current tab; charts are saved separately with Save 300 DPI.
+* **Export to Word/HTML** includes the charts of the module next to its tables (Section 25.1). Use Save 300 DPI when a journal wants each figure as a separate file.
 * Light or dark mode only changes the screen colours; switch to light mode before saving figures for a manuscript.
 
 ### 6.7 Troubleshooting graphs
@@ -353,7 +372,7 @@ All graphs share the same controls (Section 6.6) and follow the light/dark setti
 | Nothing appears after Generate Graph | A required variable is missing (Y for scatterplot/line, Moderator for moderation chart), or all rows have missing values on the chosen variables. |
 | Histogram or scatterplot looks empty | The variable is text, or has no variation. Check the data type in **Data Management**. |
 | Labels overlap | Open the chart in its own window and enlarge it, or select fewer variables. |
-| A chart tab is missing after an analysis | That module draws graphs only for the options listed in Section 6.5 (for example the ROC curve appears for logistic regression only). |
+| A chart is missing after an analysis | That module draws graphs only for the options listed in Section 6.5 (for example the ROC curve appears for logistic regression only). |
 
 ---
 
@@ -391,7 +410,8 @@ All graphs share the same controls (Section 6.6) and follow the light/dark setti
 
 1. **Reverse-score negatively worded items first** (Chapter 5.4). Otherwise α is badly underestimated.
 2. Under **Select Items to Analyze** choose the items of **one scale**.
-3. Press **▶ Run Item Analysis**.
+3. For a test with right and wrong answers, fill in the **Scoring Key**: one correct answer for all items (`1`), or one per item in list order, separated by commas (`A, C, B, D`). Items may contain text answers. Each answer is scored 1 (correct) or 0 (incorrect) and all statistics use these scores. Leave the key empty for rating scales.
+4. Press **▶ Run Item Analysis**.
 
 **You get:** the overall **Cronbach's α**, **McDonald's ω** (estimated from a one-factor model; it does not assume equal loadings and is often the more accurate estimate), and **split-half reliability** (Spearman–Brown); then, per item, *Mean (Difficulty)*, *SD*, *Item-Rest Correlation (Discrimination)*, *Cronbach's α if Deleted* and *Factor Loading (λ)*. A ready-made APA sentence summarises the reliability. A note reports how many rows were lost to listwise deletion.
 
@@ -407,7 +427,7 @@ All graphs share the same controls (Section 6.6) and follow the light/dark setti
 2. Set **Rating counts as 'Relevant' if greater than**: for a 4-point relevance scale (1 = not relevant … 4 = highly relevant) enter **2.5** so that ratings of 3 and 4 count as relevant. For 0/1 coding enter **0.5**.
 3. Press **▶ Calculate I-CVI**.
 
-**You get:** for every item the number of experts rating it relevant and the **I-CVI** (relevant ratings ÷ number of experts), with a status, plus the scale-level **S-CVI/Ave** (mean I-CVI) and **S-CVI/UA** (proportion of items on which all experts agree).
+**You get:** for every item the number of experts rating it relevant and the **I-CVI** (relevant ratings ÷ number of experts), with a status, plus the scale-level **S-CVI/Ave** (mean I-CVI) and **S-CVI/UA** (proportion of items on which all experts agree). Items keep their row numbers from the dataset. An item that no expert rated is listed as not rated and is left out of the scale-level indices.
 
 **Guidelines (Lynn, 1986; Polit & Beck, 2006):** with 3–5 experts every item should reach I-CVI = 1.00; with 6 or more experts I-CVI ≥ .78 is acceptable. S-CVI/Ave ≥ .90 is recommended for the scale as a whole. Items marked *Revise/Reject* should be reworded or dropped.
 
@@ -418,12 +438,13 @@ All graphs share the same controls (Section 6.6) and follow the light/dark setti
 *Module bar: **Correlation**.*
 
 1. Select **two or more variables**.
-2. Choose the **Method**: *Pearson (Parametric)* for linear relationships between roughly normal continuous variables; *Spearman (Non-Parametric)* for ordinal data, outliers or monotonic non-linear relations.
+2. Choose the **Method**: *Pearson (Parametric)* for linear relationships between roughly normal continuous variables; *Spearman (Non-Parametric)* for ordinal data, outliers or monotonic non-linear relations; *Kendall's tau-b* for ordinal data with many ties or small samples (its values are smaller than *r* for the same relationship, so Cohen's guidelines do not apply).
 3. Choose **Missing Value Handling**: *Listwise* (one common sample for all correlations) or *Pairwise* (uses all available data for each pair; the *N* then differs between cells).
 4. Choose a **p-value correction** for the many tests in a matrix: *None (raw p-values)*, *Bonferroni*, or *Benjamini–Hochberg (FDR)*.
-5. Press **▶ Run Correlation**.
+5. For **partial correlations**, select one or more variables under **Control for**. Each correlation then shows the relationship that remains after the control variables are taken out of both variables. Available for Pearson and Spearman; the degrees of freedom are *n* − 2 − number of control variables (Kim, 2015).
+6. Press **▶ Run Correlation**.
 
-**You get four tabs:** **Correlation** (the matrix), **p-values**, **95% CIs** (Fisher's *z* intervals) and a **Heatmap**.
+**You get one page with three sections:** **Correlations** (the matrix, with the *p*-value below each correlation), **95% CIs** (Fisher's *z* intervals, with the standard errors of Bonett and Wright, 2000, for Spearman and Kendall) and a **Heatmap**.
 
 **Interpreting.** Cohen's (1988) guidelines: |*r*| ≈ .10 small, .30 medium, .50 large. A correlation is not causation, and with many variables some "significant" results arise by chance, which is why a correction is offered. Always look at the scatterplot (Chapter 6) before trusting *r*.
 
@@ -431,7 +452,7 @@ All graphs share the same controls (Section 6.6) and follow the light/dark setti
 
 ### 9.1 Graphs: the correlation heat-map
 
-**How to run.** Open **Correlation**, select two or more numeric variables in the list, choose the **correlation method** (Pearson, Spearman, …) and run the analysis. Besides the correlation table a **Heatmap** tab appears.
+**How to run.** Open **Correlation**, select two or more numeric variables in the list, choose the **correlation method** (Pearson, Spearman, …) and run the analysis. A **Heatmap** appears below the correlation table.
 
 ![Correlation heat-map](images/corr_heatmap.png)
 
@@ -452,8 +473,11 @@ Under **Test Design** choose:
 
 * **Independent Samples** — two *different* groups (for example Contact vs Control). Needs a **Dependent Variable** (numeric) and a **Grouping Variable** with exactly two categories.
 * **Paired Samples** — the *same* people measured twice (for example pre and post). Select the two measurements.
+* **One Sample** — *one* group compared with a fixed value, for example the midpoint of a scale or a published norm. Select the **Dependent Variable** and enter the **Test Value**. You get a one-sample *t*-test with the mean difference, its 95% CI and Cohen's *d*, or the Wilcoxon signed-rank test under *Non-Parametric*.
 
 Under **Assumption** choose **Parametric (T-Tests)** or **Non-Parametric (U/W)** (Mann–Whitney *U* for independent groups, Wilcoxon signed-rank *W* for paired data). The option **Use Welch's correction if Levene's test is significant** (independent samples) makes PsyStat check the equal-variance assumption with Levene's test and switch to Welch's *t*-test, which does not assume equal variances, when the assumption is violated; otherwise the classic Student *t*-test is reported. The output states which test was used. Besides the test, you get the **mean difference with its 95% CI** and **Cohen's *d* and Hedges' *g* with 95% confidence intervals** (noncentral-*t* method; for paired data *d*<sub>z</sub>), and for the non-parametric tests the **rank-biserial correlation**. The Mann–Whitney and Wilcoxon *p*-values follow R's `wilcox.test`: exact for samples under 50 without ties, otherwise a normal approximation with tie and continuity corrections.
+
+For independent groups the difference is *first group minus second group*, with groups in sorted order (numbers ascending, text alphabetical), as in R. The sign therefore does not depend on which group comes first in the file.
 
 Press **▶ Run Comparison**.
 
@@ -473,7 +497,7 @@ If assumptions are badly violated (strong outliers, tiny samples), switch to the
 
 ### 10.4 Graphs: the raincloud plot
 
-**How to run.** Open **Compare Means**, choose **Independent samples**, a parametric or non-parametric test, the dependent variable and the grouping variable, and run. A **Raincloud** tab is added.
+**How to run.** Open **Compare Means**, choose **Independent samples**, a parametric or non-parametric test, the dependent variable and the grouping variable, and run. A **Raincloud** plot appears below the tables.
 
 ![Raincloud plot](images/compare_raincloud.png)
 
@@ -500,10 +524,10 @@ If assumptions are badly violated (strong outliers, tiny samples), switch to the
 
 * an **ANOVA** table with effect sizes (η², partial η²), and assumption checks such as **Levene's test**;
 * **Levene's test** (median-centred, i.e. Brown–Forsythe) across all cells of the design and, for one-way designs, **Welch's ANOVA** (robust to unequal variances; R: `oneway.test`);
-* **pairwise comparisons** (post-hoc) with correction for multiple testing: Tukey, Games–Howell when variances are unequal (one-way designs), Bonferroni; and Dunn's test after Kruskal–Wallis. With covariates (ANCOVA) or several factors the comparisons are **model-based**: they compare the *adjusted (estimated marginal) means* with the model's error term and a Tukey adjustment, exactly as `emmeans` does in R;
+* **pairwise comparisons** (post-hoc) with correction for multiple testing: Tukey, Games–Howell when variances are unequal (one-way designs), Bonferroni; and **Dunn's test** (Dunn, 1964) after Kruskal–Wallis with three or more groups. Dunn's test compares mean ranks and reports raw and Holm-adjusted *p*-values; use the adjusted ones. With covariates (ANCOVA) or several factors the comparisons are **model-based**: they compare the *adjusted (estimated marginal) means* with the model's error term and a Tukey adjustment, exactly as `emmeans` does in R;
 * for ANCOVA, **adjusted group means** and a check of the **homogeneity of regression slopes** assumption;
-* for several dependent variables, a **MANOVA** tab (Wilks' λ, Pillai's trace) with Box's M for covariance homogeneity;
-* a **Raincloud** plot per group and a **Syntax** tab with reproducible **R** (`ez`) and **Python** (`pingouin`) code.
+* for several dependent variables, a **MANOVA** table (Wilks' λ, Pillai's trace) with Box's M for covariance homogeneity;
+* a **Raincloud** plot per group and a folded **Syntax** section with reproducible **R** (`ez`) and **Python** (`pingouin`) code.
 
 **Interpreting.** η² of about .01 is small, .06 medium and .14 large (Cohen, 1988). A significant omnibus *F* only says that *some* means differ; use the pairwise table to see which. With a significant **interaction**, interpret the simple effects, not the main effects alone.
 
@@ -517,13 +541,13 @@ Use this when the **same participants** were measured **three or more times**.
 
 **You get:** the within-subjects *F* test with **Mauchly's test of sphericity** and the **Greenhouse–Geisser** correction (with a recommendation on when the less conservative Huynh–Feldt correction is appropriate), descriptive statistics per time point, and **Bonferroni-adjusted pairwise comparisons** between time points. The **Friedman** test comes with Wilcoxon-based pairwise follow-ups. For two time points use the **Paired Samples** *t*-test in Compare Means.
 
-> **Limitation.** The repeated-measures test analyses one group of participants. To analyse a *mixed design* (a between-subjects factor × time), run the repeated-measures test separately for each group (use **Remove Cases** in Data Management to keep one group, then **Undo**), or use a latent growth model (Chapter 16).
+> **Limitation.** The repeated-measures test analyses one group of participants. To analyse a *mixed design* (a between-subjects factor × time), use **Mixed Models** (Chapter 23), which also keeps participants who missed an occasion.
 
 ### 11.3 Graphs: raincloud plots for ANOVA
 
-**Between-subjects (one-way).** Run the ANOVA as in Section 11.1 with one dependent variable and one factor; a **Raincloud** tab shows the distribution of the dependent variable in every group (see Figure 10.1 for how to read it). Two-way ANOVA and ANCOVA produce tables only.
+**Between-subjects (one-way).** Run the ANOVA as in Section 11.1 with one dependent variable and one factor; the **Raincloud** plot shows the distribution of the dependent variable in every group (see Figure 10.1 for how to read it). Two-way ANOVA and ANCOVA produce tables only.
 
-**Repeated measures.** Open the repeated-measures section, select the measurement occasions (for example `prejudice_pre`, `prejudice_post`, `prejudice_followup`) and run. The **Raincloud** tab shows one cloud per occasion, using only the participants with complete data.
+**Repeated measures.** Open the repeated-measures section, select the measurement occasions (for example `prejudice_pre`, `prejudice_post`, `prejudice_followup`) and run. The **Raincloud** plot shows one cloud per occasion, using only the participants with complete data.
 
 ![Repeated-measures raincloud plot](images/rm_raincloud.png)
 
@@ -556,27 +580,27 @@ Use this when the **same participants** were measured **three or more times**.
 
 ### 12.2 What you get
 
-| Tab | Contents |
+| Section | Contents |
 |---|---|
-| **📋 Assumptions** | Normality of residuals (Shapiro–Wilk), heteroscedasticity (Breusch–Pagan), independence (Durbin–Watson), **multicollinearity (VIF and tolerance)** and flagged influential cases |
-| **📊 Results** | Descriptives, model summary (*R*², adjusted *R*², *F*), coefficients (*B*, *SE*, β, *t*, *p*, CI); for logistic models odds ratios, a classification table, McFadden/Nagelkerke pseudo-*R*² and the Hosmer–Lemeshow test; ordinal models add threshold (cut-point) parameters; Ridge/Lasso show penalised coefficients for standardised predictors; **Reproducible Syntax** (R and Python) at the end |
-| **Obs vs Pred, Residuals, Q-Q Plot, Cook's** | Diagnostic charts |
-| **📈 Diagnostics — ROC** | (Logistic models) ROC curve and AUC |
+| **Assumptions** | Normality of residuals (Shapiro–Wilk), heteroscedasticity (Breusch–Pagan), independence (Durbin–Watson), **multicollinearity (VIF and tolerance)** and flagged influential cases |
+| **Results** | Descriptives, model summary (*R*², adjusted *R*², *F*), coefficients (*B*, *SE*, β, *t*, *p*, CI); for logistic models odds ratios, a classification table, McFadden/Nagelkerke pseudo-*R*² and the Hosmer–Lemeshow test; ordinal models add threshold (cut-point) parameters; Ridge/Lasso show penalised coefficients for standardised predictors; **Reproducible Syntax** (R and Python) at the end |
+| **Obs vs Pred, Residuals, Q-Q Plot, Cook's D** | Diagnostic charts |
+| **ROC Curve** | (Logistic models) ROC curve and AUC |
 
 ### 12.3 Interpreting
 
 * *B* is the change in Y per unit change in the predictor, holding the others constant; β is the standardised version, comparable across predictors.
 * **VIF** above 5 (and especially above 10) signals problematic collinearity.
 * If the Q-Q plot or Breusch–Pagan test shows serious violations, consider a transformation, a robust approach, or a different model.
-* Report *R*², the coefficients with confidence intervals, and the sample size. Example: *"Pre-test prejudice, contact quality and anxiety jointly explained 56% of the variance in post-test prejudice, R² = .56."* (experiment data, see Chapter 25).
+* Report *R*², the coefficients with confidence intervals, and the sample size. Example: *"Pre-test prejudice, contact quality and anxiety jointly explained 56% of the variance in post-test prejudice, R² = .56."* (experiment data, see Chapter 27).
 
 ### 12.4 Graphs: regression diagnostics and ROC curve
 
-![Regression module with diagnostic tabs](images/ui_regression.png)
+![Regression module with one page of results](images/ui_regression.png)
 
-*Figure 12.1. The Regression module: the results tabs are followed by one tab per diagnostic plot.*
+*Figure 12.1. The Regression module: one run gives one page. The buttons at the top jump to the tables, the assumption checks and each diagnostic plot.*
 
-**How to run (linear regression).** Open **Regression**, choose *Linear Regression (OLS)*, the dependent variable and the predictors (Block 1, and optionally Block 2), and run. Four graph tabs are added after the *Results* tab: **Obs vs Pred**, **Residuals**, **Q-Q Plot** and **Cook's D**. The *Assumptions* tab explains the checks in words.
+**How to run (linear regression).** Open **Regression**, choose *Linear Regression (OLS)*, the dependent variable and the predictors (Block 1, and optionally Block 2), and run. Four graphs follow the tables: **Obs vs Pred**, **Residuals**, **Q-Q Plot** and **Cook's D**. The *Assumptions* section explains the checks in words.
 
 | Plot | What it shows | What you want to see |
 |---|---|---|
@@ -601,7 +625,7 @@ Use this when the **same participants** were measured **three or more times**.
 
 *Figure 12.5. Cook's distance for each observation.*
 
-**Logistic regression: the ROC curve.** Choose *Logistic Regression*, a dependent variable with two values and the predictors, and run. A **Diagnostics – ROC** tab shows the curve of sensitivity against 1 − specificity together with the **AUC**. The dashed diagonal is chance (AUC = .50); the closer the curve is to the top-left corner, the better the model discriminates.
+**Logistic regression: the ROC curve.** Choose *Logistic Regression*, a dependent variable with two values and the predictors, and run. The **ROC Curve** section shows the curve of sensitivity against 1 − specificity together with the **AUC**. The dashed diagonal is chance (AUC = .50); the closer the curve is to the top-left corner, the better the model discriminates.
 
 ![ROC curve](images/reg_roc.png)
 
@@ -627,7 +651,7 @@ Use this when the **same participants** were measured **three or more times**.
 * **Path coefficients**: *a* (X→M), *b* (M→Y controlling for X), *c′* (the direct effect) and *c* (the total effect), each with *SE*, *t*, *p*.
 * **Variance explained (R²)** for each regression equation (the M equation, the full Y equation and the total-effect equation), with adjusted *R*², *F*-test, and **ΔR²** showing what the mediator adds to the outcome model.
 * The **indirect effect *a × b*** with a **percentile bootstrap confidence interval** (Preacher & Hayes, 2008) and a **Sobel test** for comparison.
-* A **Path Diagram** tab and a **Bootstrap Distributions** tab (the histogram of *a × b*).
+* A **Path Diagram** and a **Bootstrap** histogram of *a × b*, side by side.
 * An **APA-style write-up** sentence and reproducible syntax.
 
 ### 13.3 Interpreting
@@ -636,7 +660,7 @@ The indirect effect is **significant when its bootstrap CI excludes zero**. If t
 
 ### 13.4 Graphs: path diagram and bootstrap distribution
 
-**How to run.** Open **Mediation Analysis**, choose the predictor (X), the mediator (M) and the outcome (Y), set the number of bootstrap resamples and run. Two graph tabs appear: **Path Diagram** and **Bootstrap**.
+**How to run.** Open **Mediation Analysis**, choose the predictor (X), the mediator (M) and the outcome (Y), set the number of bootstrap resamples and run. Two graphs appear below the tables: **Path Diagram** and **Bootstrap**.
 
 ![Mediation path diagram](images/med_path.png)
 
@@ -666,7 +690,7 @@ Use CATPCA for exploration and data reduction. If your aim is to identify latent
 
 ### 14.1 Graphs: the biplot
 
-**How to run.** Open **Categorical PCA (CATPCA)**, select the variables, choose the number of dimensions and run. A **Biplot** tab shows the first two dimensions.
+**How to run.** Open **Categorical PCA (CATPCA)**, select the variables, choose the number of dimensions and run. The **Biplot** shows the first two dimensions.
 
 ![CATPCA biplot](images/catpca_biplot.png)
 
@@ -695,7 +719,7 @@ Use CATPCA for exploration and data reduction. If your aim is to identify latent
 
 ### 15.1 Graphs: profile plot and PCA view
 
-**How to run.** Open **Cluster & Profile Analysis (LCA)**, select the indicator variables, choose the method (*Latent Profile Analysis*, *K-Means* or *Hierarchical*) and the number of classes *k*, and run. Two graph tabs appear: **Profile Plot** and **PCA View**.
+**How to run.** Open **Cluster & Profile Analysis (LCA)**, select the indicator variables, choose the method (*Latent Profile Analysis*, *K-Means* or *Hierarchical*) and the number of classes *k*, and run. Two graphs appear below the tables: **Profile Plot** and **PCA View**.
 
 ![Profile plot](images/lpa_profile.png)
 
@@ -772,9 +796,9 @@ Use it to model **individual change** across **three or more waves** of the same
 
 ### 17.3 What you get
 
-* **Assumptions & Scree** tab: the **KMO** measure of sampling adequacy and **Bartlett's test of sphericity** (checks that the items are correlated enough to factor), a **scree plot** and **parallel analysis**.
-* **Matrix & Corr** tab: *Total Variance Explained*, the **factor loadings and communalities**, **internal consistency** (Cronbach's α and McDonald's ω) per factor, and the **factor correlation matrix** (for oblique rotations).
-* **Syntax** tab: reproducible R (`psych`, `GPArotation`) code.
+* **Assumptions** and **Scree Plot**: the **KMO** measure of sampling adequacy and **Bartlett's test of sphericity** (checks that the items are correlated enough to factor), a **scree plot** and **parallel analysis**.
+* **Factor Loadings**: *Total Variance Explained*, the **factor loadings and communalities**, **internal consistency** (Cronbach's α and McDonald's ω) per factor, and the **factor correlation matrix** (for oblique rotations).
+* **Syntax** (folded): reproducible R (`psych`, `GPArotation`) code.
 
 ### 17.4 Interpreting
 
@@ -785,7 +809,7 @@ Use it to model **individual change** across **three or more waves** of the same
 
 ### 17.5 Graphs: scree plot with parallel analysis
 
-**How to run.** Open **Exploratory (EFA)**, select the items, choose the number of factors, extraction method and rotation, and run. The **Assumptions & Scree** tab contains the scree plot.
+**How to run.** Open **Exploratory (EFA)**, select the items, choose the number of factors, extraction method and rotation, and run. The **Scree Plot** section contains the plot.
 
 ![Scree plot with parallel analysis](images/efa_scree.png)
 
@@ -815,10 +839,10 @@ Each latent factor needs at least three indicators for a unique solution (two ca
 
 | Option | Choices | Notes |
 |---|---|---|
-| **Estimator** | **ML** – Maximum Likelihood (normal-theory SE) · **MLR** – ML with robust (sandwich) SE and scaled χ² | Use **MLR** when data depart clearly from multivariate normality (skewed or heavy-tailed items). The point estimates are the same as ML; the standard errors are Huber–White sandwich estimates (observed information) and the test statistic is the **Yuan–Bentler scaled χ²** (the "Mplus variant" used by lavaan), with scaled and **robust** CFI, TLI and RMSEA (Brosseau-Liard & Savalei, 2014). MLR can be combined with FIML. |
+| **Estimator** | **ML** – Maximum Likelihood (normal-theory SE) · **MLR** – ML with robust (sandwich) SE and scaled χ² · **WLSMV** – for ordinal items | Use **WLSMV** for Likert items with up to five options and for yes/no items (Section 18.5). Use **MLR** when data depart clearly from multivariate normality (skewed or heavy-tailed items). The point estimates are the same as ML; the standard errors are Huber–White sandwich estimates (observed information) and the test statistic is the **Yuan–Bentler scaled χ²** (the "Mplus variant" used by lavaan), with scaled and **robust** CFI, TLI and RMSEA (Brosseau-Liard & Savalei, 2014). MLR can be combined with FIML. |
 | **Data metric** | **Standardised** – z-scored data (unstandardised = Std.all) · **Raw data** – estimates in the original scale of the instrument | Choose *Raw* if you want unstandardised loadings in the units of your items (the first loading of each factor is fixed to 1). Std.lv and Std.all are always reported, computed from the model-implied covariance matrix. Fit statistics are the same in both metrics. |
 | **Missing data method** | **Listwise deletion** (default) · **FIML** (uses all rows with at least one observed value) | Both give the complete set of fit indices. FIML estimates a mean structure (the intercepts count as parameters, so AIC/BIC and the parameter count are larger) and, with MLR, uses the FIML-corrected robust fit indices of Zhang & Savalei (2023). Equivalent to `lavaan::cfa(..., missing = "fiml")`; listwise deletion is lavaan's default. |
-| **My indicators are ordinal (Likert ≤ 5 pts) — show warning** | tick box | Shows a caution that ML on ordinal items with few categories can distort loadings and fit (see 18.4). |
+| **Grouping variable (optional)** | none, or a variable with 2–10 groups | Tests whether the questionnaire works the same way in every group (Section 18.6). |
 
 Press **▶ Run CFA**.
 
@@ -828,15 +852,49 @@ Press **▶ Run CFA**.
 * **Model Fit Indices**: χ² (df, *p*), CFI, TLI, NFI, GFI, RMSEA, SRMR, AIC and BIC, each with a guideline (CFI/TLI ≥ .95 excellent, ≥ .90 acceptable; RMSEA ≤ .06 excellent, ≤ .08 acceptable; SRMR ≤ .08; Hu & Bentler, 1999). The table has a **Standard** column and, with MLR, **Scaled** and **Robust** columns; the log-likelihood (H0 and unrestricted), AIC, BIC and sample-size-adjusted BIC are normal-theory and, with a mean structure, count the intercepts as parameters. SRMR is the Bentler version and includes the mean residuals when a mean structure is fitted, as lavaan reports it.
 * **Parameter Estimates**: loadings (unstandardised, Std.lv, Std.all), variances and covariances with SE, *z* and *p*; the first loading of each factor is fixed and has no SE.
 * **Construct Reliability and Validity**: Cronbach's α, McDonald's ω, **composite reliability (CR)** and **average variance extracted (AVE)**, with the **Fornell–Larcker** check of discriminant validity (the square root of each construct's AVE should exceed its correlations with other constructs).
-* **Modification Indices** tab: which fixed parameters (for example a residual covariance) would most improve fit.
+* **Residual Correlations**: the pairs of items whose correlation the model reproduces worst. They show where the model misfits.
 
 ### 18.4 Interpreting and reporting
 
 * Judge fit with **several indices together**. χ² is nearly always significant in large samples and should not be the only criterion.
 * Standardised loadings of .50–.70 or higher indicate adequate indicators; AVE ≥ .50 and CR ≥ .70 are common benchmarks (Fornell & Larcker, 1981).
-* **Modification indices** are data-driven. Adding paths because an index is large capitalises on chance; make only changes you can justify theoretically, and say so in the paper.
-* **Ordinal data.** Likert items with five or fewer categories are, strictly, ordinal. ML (and MLR) treat them as continuous, which works acceptably with five or more categories and moderate skew, but underestimates loadings otherwise. Dedicated ordinal estimators (WLSMV with polychoric correlations) are not available in PsyStat; use R's `lavaan` for those.
-* **Reporting example.** *"The four-factor model fitted the data well, χ²(84) = 84.0, p = .48, CFI = 1.00, TLI = 1.00, RMSEA = .002, SRMR = .04."* (example survey data; see Chapter 25).
+* **Large residual correlations** are data-driven hints. Adding paths because a residual is large capitalises on chance; make only changes you can justify theoretically, and say so in the paper.
+* **Ordinal data.** Likert items with five or fewer categories are, strictly, ordinal. ML (and MLR) treat them as continuous, which works acceptably with five or more categories and moderate skew, but underestimates loadings otherwise. Choose **WLSMV** for such items (Section 18.5).
+* **Reporting example.** *"The four-factor model fitted the data well, χ²(84) = 84.0, p = .48, CFI = 1.00, TLI = 1.00, RMSEA = .002, SRMR = .04."* (example survey data; see Chapter 27).
+
+### 18.5 Ordinal items (WLSMV)
+
+Answers on a 3- to 5-point scale are ordered categories, not measurements. **WLSMV** assumes that a continuous, normally distributed response lies behind every item. It estimates **thresholds** (the points where people move from one option to the next) and **polychoric correlations**, and fits the model to those correlations with robust standard errors (Flora & Curran, 2004).
+
+1. Enter the model and choose **Estimator → WLSMV**. All items are treated as ordinal. The data metric, missing-data and group options are switched off, because WLSMV works with complete cases in one group.
+2. Press **▶ Run CFA**.
+
+**You get** the fit indices with a **Standard** and a **Scaled** column, loadings (Std.all is a correlation-like loading on the underlying response), reliability, the residual correlations, and the thresholds with the polychoric correlations. **Report the scaled column.** The estimates, standard errors and fit follow `lavaan::cfa(..., ordered = TRUE)`.
+
+* About 200 cases or more are advisable. PsyStat warns when a response option was chosen by fewer than five people; merging it with its neighbour helps.
+* CFI and RMSEA tend to look better with WLSMV than with ML for the same misfit (Xia & Yang, 2019), so also look at SRMR and the residual correlations.
+
+### 18.6 Comparing groups: measurement invariance
+
+Does a questionnaire measure the same thing in the same way for women and men, or in two countries? Without that, a difference in mean scores can come from the items instead of the trait.
+
+1. Enter the model, choose **ML** or **MLR**, and select a **Grouping variable** with 2 to 10 groups.
+2. Press **▶ Run CFA**. Four models are fitted, each stricter than the one before:
+
+| Level | Equal across groups | What it allows |
+|---|---|---|
+| **Configural** | the same items on the same factors | The structure is shared |
+| **Metric** | + loadings | Compare relations of the factors with other variables |
+| **Scalar** | + intercepts | Compare factor means |
+| **Strict** | + residual variances | Compare observed scale scores |
+
+**Reading the result.** The first table gives the fit of each model. The second gives the change from the model before. A level counts as *supported* when CFI drops by at most .010 and RMSEA rises by at most .015 (Chen, 2007; Cheung & Rensvold, 2002). The χ² difference test is shown too (Satorra & Bentler, 2001, for MLR), but it flags trivial differences in large samples. Below that you find the **factor means** compared with the first group (from the scalar model), the **loadings by group**, and all estimates per level, folded.
+
+* Check the configural model first. If it does not fit, the later steps mean little.
+* Groups with too few cases for the model are left out, and the page says so. Aim for 100 to 200 people per group.
+* With z-scored data, all groups are put on one common scale, so they stay comparable.
+
+**Reporting example.** *"Metric invariance across schools was supported (ΔCFI = −.002, ΔRMSEA = −.004), but scalar invariance was not (ΔCFI = −.038, ΔRMSEA = .015); factor means were therefore not compared."*
 
 ---
 
@@ -877,7 +935,7 @@ The **SEM Results** tab has the same sections as CFA (model information, fit ind
 
 ### 19.4 Good practice
 
-Specify the model from theory *before* looking at the data; check the measurement model with CFA first; avoid adding many paths to improve fit; and report the full model with all fit indices. A well-fitting model is *consistent with* your theory but does not prove it, because equivalent models can fit equally well. Variables are z-scored before fitting, so unstandardised estimates equal Std.all in this module.
+Specify the model from theory *before* looking at the data; check the measurement model with CFA first; avoid adding many paths to improve fit; and report the full model with all fit indices. A well-fitting model is *consistent with* your theory but does not prove it, because equivalent models can fit equally well.
 
 ---
 
@@ -930,7 +988,7 @@ Specify the model from theory *before* looking at the data; check the measuremen
 
 *Figure 20.1. The Network Analysis module.*
 
-**How to run.** Open **Network Analysis**, select the variables, choose the estimation method, set the appearance options (Section 20.2) and run. Three tabs appear: **Network Plot**, **Centrality Charts** and **Bridge Analysis**.
+**How to run.** Open **Network Analysis**, select the variables, choose the estimation method, set the appearance options (Section 20.2) and run. Three graphs appear below the metrics: **Network Plot**, **Centrality Charts** and **Bridge Analysis**.
 
 ![Network plot](images/sna_network.png)
 
@@ -969,7 +1027,7 @@ Choose **Two-tailed** or **One-tailed** (a one-tailed test needs a strong prior 
 
 ### 21.3 Output
 
-A **Power Calculation** tab (a G*Power-style summary of inputs and results, plus Cohen's 1988 conventions for small/medium/large effects) and a **Power Curve** tab showing power as a function of sample size.
+A **Results** section (a G*Power-style summary of inputs and results, plus Cohen's 1988 conventions for small/medium/large effects) and a **Power Curve** showing power as a function of sample size.
 
 ### 21.4 Good practice
 
@@ -980,7 +1038,7 @@ A **Power Calculation** tab (a G*Power-style summary of inputs and results, plus
 
 ### 21.5 Graphs: the power curve and the effect-size ruler
 
-**How to run.** Open **Power Analysis**, choose the test, the mode (for example *A priori* to calculate the required sample size), the expected effect size, α and power, and press the calculate button. A **Power Curve** tab shows two graphs.
+**How to run.** Open **Power Analysis**, choose the test, the mode (for example *A priori* to calculate the required sample size), the expected effect size, α and power, and press the calculate button. The **Power Curve** section shows two graphs.
 
 ![Power curve](images/power_curve.png)
 
@@ -1035,45 +1093,141 @@ Beneath the table a **note** gives the prior, the method, a plain-language state
 
 ---
 
-## 23. Exporting, saving and settings
+## 23. Mixed Models
 
-### 23.1 Exporting results
+*Module bar: **Mixed Models (Multilevel)**.* Linear regression for observations that belong together: repeated measurements of the same person, pupils in classes, employees in teams. An ordinary regression treats such observations as independent and gives standard errors that are too small.
 
-Every results panel has a **💾 Export to HTML/Word** button. It saves the **currently displayed tab** as:
+### 23.1 When to use it
 
-* **.html** – opens in any browser and can be pasted into Word or Google Docs with the formatting intact; or
-* **.doc** – a Word-compatible file (HTML-based), which opens directly in Microsoft Word, LibreOffice and Pages.
+* **Longitudinal data**, also with missing occasions. A repeated-measures ANOVA drops everyone who missed one occasion; a mixed model uses every measurement there is.
+* **Group × time designs**, such as an intervention and a control group measured three times. The interaction shows whether the groups change differently.
+* **Nested data**, such as pupils in classes, with predictors of the pupil and of the class.
 
-Tables keep their APA styling. Charts are exported as image files with **Save 300 DPI** (a button in the chart window).
+The outcome must be numeric. There is one grouping variable.
 
-### 23.2 APA Mode
+### 23.2 Setting up
+
+1. Choose how your data are arranged under **My data are**:
+   * **Long: one row per observation.** Select the **Dependent Variable** and the **Grouping variable** (person, class, …).
+   * **Wide: repeated measurements in columns.** Select the columns, for example `prejudice_pre`, `prejudice_post`, `prejudice_followup`. PsyStat rearranges them itself; your data are not changed. The order in the dataset is taken as the order in time. Choose **Time as** *Categories* to compare occasions, or *Number* to fit a straight line.
+2. Select the **Predictors**. Text variables, and variables marked *Nominal* under Variable Info, are treated as categories; the rest as numbers.
+3. Optional: **Random slopes** let the effect of a numeric predictor differ between groups. In wide data, tick **Random slope of time** (needs at least three occasions and time as a number).
+4. Optional: **Interactions** (all two-way, or also three-way) and **Centre numeric predictors at their mean**.
+5. **Estimation:** keep **REML**. Choose **ML** only to compare the AIC or BIC of models with different predictors.
+6. Press **▶ Run Mixed Model**.
+
+### 23.3 What you get
+
+* **Fixed Effects**: estimate, *SE*, *t*, *p* and 95% CI, with degrees of freedom by Satterthwaite's method (as `lmerTest`; Kuznetsova et al., 2017).
+* **Tests of the Terms (Type III)**: one *F* test per predictor and interaction, for models with categories or interactions.
+* **Random Effects**: the variance and *SD* between groups and within groups, and a test of the random part.
+* **Model Fit**: marginal *R*² (predictors only), conditional *R*² (predictors and groups; Nakagawa & Schielzeth, 2013), the **ICC**, log-likelihood, AIC and BIC.
+* An APA write-up, four graphs, and the same model as R code.
+
+![Mixed model results](images/ui_mixed.png)
+
+*Figure 23.1. A group × time design in wide format.*
+
+### 23.4 Interpreting
+
+* **ICC** = .70 means that 70% of the variance left by the predictors lies between persons (or classes). An ICC near 0 means that grouping hardly matters.
+* A **significant interaction of time and group** says that the groups changed differently. Interpret the main effects with care then: they hold for the first category of the other variable.
+* **Singular fit** means that the data do not support a random effect. Leave out the random slope.
+* With fewer than about 20 groups the variances between groups are uncertain (Maas & Hox, 2005).
+
+![Fitted lines per person](images/mixed_lines.png)
+
+*Figure 23.2. Fitted lines per person, with the observed means in red.*
+
+**How to read the graphs.** *Fitted Lines*: do people differ in level or in change? *Random Intercepts*: single groups far from the rest deserve a look. *Residuals* should form an even band around zero, and the points of the *Q-Q Plot* should follow the line.
+
+### 23.5 Reporting example (experiment data)
+
+*"A linear mixed model with a random intercept per person was fitted to 879 observations of 300 participants. Prejudice changed differently in the two conditions, F(2, 577.6) = 13.84, p < .001. In the contact group it fell from pre-test to post-test, b = −0.18, SE = 0.05, p < .001; this drop was absent in the control group (interaction b = 0.28, SE = 0.08, p < .001)."*
+
+---
+
+## 24. Multiple Imputation
+
+*Module bar: **Multiple Imputation**.* Handles missing values without throwing cases away and without pretending that the missing values are known.
+
+### 24.1 The idea
+
+1. Every missing value is filled in several times (by default 20) with plausible values, predicted from the other variables.
+2. The analysis is run on every completed dataset.
+3. The results are combined with **Rubin's rules** (Rubin, 1987). The spread between the datasets shows how uncertain the missing values are, and it is added to the standard errors.
+
+This is valid when missingness depends only on variables in the imputation model (*missing at random*). No method can check this from the data alone. Do **not** use a mean filled in once: it makes effects and standard errors too small.
+
+### 24.2 Setting up
+
+1. Under **Variables in the imputation model**, select the variables of your analysis **and** variables related to them or to dropping out. The outcome belongs in the model too; variables you choose for the analysis are added automatically.
+2. **Method for numbers:** *Predictive mean matching* fills in values that occur in the data, so scales keep their range and whole numbers. Categories are always imputed with logistic regression.
+3. **Number of imputations:** at least the percentage of incomplete cases (White et al., 2011). PsyStat warns when it is too low.
+4. **Random seed:** the same seed gives the same result. Mention it in your paper.
+5. Choose the **Analysis**: *Linear regression*, *Logistic regression* or *None: only impute*. Then select the **Dependent Variable** and **Predictors**.
+6. Press **▶ Run Multiple Imputation**.
+
+**Save Imputed Data…** writes all completed datasets below each other, with the columns `.imp` (0 = original data) and `.id`. This is the long format of R's `mice` (`as.mids()` reads it). In SPSS, rename `.imp` to `Imputation_` and split the file by it.
+
+### 24.3 What you get
+
+* The **pooled regression**: estimates, *SE*, *t*, *p* and 95% CI, odds ratios for logistic regression, and the share of **missing information** per coefficient.
+* **Joint tests** of all predictors and of each categorical predictor, and the pooled *R*² for linear regression.
+* A comparison with **complete cases only**.
+* **Missing Values**: how much is missing per variable, how it was imputed, and which patterns occur.
+
+![Trace plot of the imputation](images/imp_trace.png)
+
+*Figure 24.1. Trace plot. Each line is one imputation.*
+
+**How to read the graphs.** In the **Trace Plot** the lines should mix without a trend. If they still rise or fall at the end, increase **Iterations**. **Observed & Imputed** compares the distributions. They may differ when values are missing at random; an implausible shape is a reason to check the imputation model.
+
+### 24.4 Reporting
+
+State how much was missing, the method, the number of imputations and iterations, the variables in the imputation model, and how the results were combined. The APA write-up contains a draft. If the conclusions differ from those of the complete cases, report both.
+
+---
+
+## 25. Exporting, saving and settings
+
+### 25.1 Exporting results
+
+Every results panel has a **💾 Export to Word/HTML** button. It saves **all result tabs of the module**, tables and charts, in one file. **File → Export All Results (Word/HTML)…** (Ctrl/Cmd + E) does the same for every module at once. Choose:
+
+* **.docx** – a Word document with real, editable tables in APA style (Times New Roman, horizontal rules only). Wide tables are placed on landscape pages; or
+* **.html** – one self-contained file that opens in any browser.
+
+To save a single chart as an image file, use **Save 300 DPI** in the chart window.
+
+### 25.2 APA Mode
 
 At the top right of the window the **Exploratory Mode / APA Mode** switch controls the look of result tables.
 
 * **Exploratory Mode** (default): colour highlights and badges make the results quick to scan.
 * **APA Mode**: black-and-white, journal-style tables (Times New Roman, only *p*-values in bold, no colour). Use it when you want to paste tables straight into a manuscript.
 
-### 23.3 Decimal places
+### 25.3 Decimal places
 
 **Settings → Decimal Formatting** sets 2, 3 or 4 decimals for all tables. APA recommends two decimals for most statistics and three for *p*-values; *p* is shown without a leading zero (*p* = .032, *p* < .001).
 
-### 23.4 Light and dark mode
+### 25.4 Light and dark mode
 
-**Settings → Toggle Light/Dark Mode**.
+**Settings → Toggle Light/Dark Mode**. Results keep a white page in both modes (Section 4.5).
 
 ---
 
-## 24. Autosave and crash recovery
+## 26. Autosave and crash recovery
 
-PsyStat saves a copy of your dataset in the background **every two minutes** into a **private folder in your operating system's temporary directory**; nothing is uploaded anywhere. If the program closes unexpectedly (a crash, a power cut), the next time you start PsyStat it offers to **recover your last session**.
+PsyStat saves a copy of unsaved work (data, labels, results and model syntax) in the background **every two minutes** into a **private folder in your operating system's temporary directory**; nothing is uploaded anywhere. If the program closes unexpectedly (a crash, a power cut), the next time you start PsyStat it offers to **recover your last session**. PsyStat windows that are still open are never offered. Sessions that you do not recover within a week are deleted.
 
-* Autosave is a safety net, **not a substitute for saving**. Use **File → Save Dataset As…** regularly.
+* Autosave is a safety net, **not a substitute for saving**. Use **File → Save Project** regularly.
 * If autosave fails (for example because the disk is full), PsyStat shows a **warning dialog** and a status-bar message. Free up disk space and save your data manually.
 * **Shared computers (labs).** Each user account has its own autosave folder. Autosave files are removed when you close the program normally, but **after a crash they remain** until you recover or discard them. If you used a shared or generic account for sensitive data, discard the recovery offer on the next start and delete your dataset files when you are finished.
 
 ---
 
-## 25. Tutorials with the example datasets
+## 27. Tutorials with the example datasets
 
 PsyStat ships with **four simulated datasets** (File → Load Sample Data). They contain no real participants. The tutorials below walk through every module and tell you what to expect. A full description of every variable is in the **Examples Guide** (Help → Example Datasets Guide).
 
@@ -1112,6 +1266,10 @@ PsyStat ships with **four simulated datasets** (File → Load Sample Data). They
 
 **A10. Latent profiles and growth.** *Cluster & Profile Analysis* → select the four post-test variables → **Latent Profile Analysis**, *k* = 2 → leave the covariance structure at **EEI**, tick *Also compare all six covariance structures* → **Run**: the module returns two classes (about 56% / 44%) but the diagnostics tell you not to over-interpret them: entropy is low (≈ .67), BIC hardly changes from *k* = 2 to 4, and `mclust` also prefers a single class for these four variables. The data were generated from the three experimental conditions, not from latent classes, so this is a useful lesson in *not* reading structure into a mixture solution (try **VVV** and watch a tiny outlier class appear). *Forecasting* → **Latent Growth Curve Modeling** → select `prejudice_pre`, `prejudice_post`, `prejudice_followup` → **Run Model** to see the average intercept and slope, the individual trajectories and the model fit indices (χ², CFI, RMSEA, SRMR, AIC, BIC).
 
+**A11. Mixed model.** *Mixed Models (Multilevel)* → **Wide** → select `prejudice_pre`, `prejudice_post`, `prejudice_followup`; Predictors = `condition`; Interactions = **All two-way interactions** → **Run**. *Expect:* 879 observations of 300 people; Time × condition *F*(2, 577.6) = 13.84, *p* < .001; ICC = .70.
+
+**A12. Multiple imputation.** *Multiple Imputation* → select `prejudice_pre`, `contact_quality_post`, `intergroup_anxiety_post`, `cooperation_post`; Dependent = `prejudice_post`; Predictors = `prejudice_pre` and `contact_quality_post` → **Run**. Compare the pooled estimates with the complete cases: little is missing here, so they are almost the same.
+
 ### B. Survey dataset (File → Load Sample Data → Survey Example)
 
 **B1. Reverse-score first.** Item `si5` is reverse-worded. *Data Management* → **Reverse-Score Variables** → select `si5`, Min = 1, Max = 5 → **Reverse Selected** (keep *Create as new variable* ticked and use the new `si5` name, or overwrite).
@@ -1149,6 +1307,10 @@ WB ~ IC + PR
 
 **B7. Bayesian correlation and CATPCA.** First compute scale scores: *Data Management* → select `si1`–`si5` → name `SI_mean` → **Mean** (and likewise `IC_mean`, `PR_mean`, `WB_mean`; remember that `si5` must be reverse-scored first). Then *Bayesian Analysis* → **Pearson correlation**. For `SI_mean` and `WB_mean` (sample *r* ≈ .05) you should find **evidence for the null**: BF₀₁ ≈ 9.4 (BF₁₀ ≈ 0.11), moderate evidence that the two are unrelated. For `IC_mean` and `PR_mean` (sample *r* ≈ −.33) the evidence for a relation is overwhelming (BF₁₀ above 100,000). Change the stretched-beta width κ to see how the Bayes factor responds to the prior. *Categorical PCA* → select the 15 items, 3 components, to view the component structure and biplot.
 
+**B8. Ordinal CFA.** Use the model of B4 with **Estimator → WLSMV**. *Expect* (*N* = 207): the loadings are slightly higher than with ML, and the page shows the thresholds of every item. Compare the scaled fit indices with those of ML.
+
+**B9. Measurement invariance.** Use the first two lines of the model of B4 (`SI` and `IC`), **MLR**, and `gender` as the **Grouping variable**. The six non-binary participants are too few for a group of their own; the page says that they were left out. Decide which level is supported before you compare the factor means.
+
 ### C. Bonus datasets
 
 **C1. Content validity.** *Item Analysis & CVI* → CVI tool → select `expert1`–`expert6`, set the threshold to **2.5** → **Calculate I-CVI**. *Expect:* items 1–6, 8 and 9 reach I-CVI = 1.00 and item 7 reaches .83 (all acceptable with six experts, where I-CVI ≥ .78 is the usual benchmark); items 10, 11 and 12 have I-CVI of .33, .50 and .33 and should be revised or dropped. S-CVI/Ave = .83 (below the .90 benchmark, because of those three items); S-CVI/UA = .67.
@@ -1159,7 +1321,7 @@ WB ~ IC + PR
 
 ---
 
-## 26. Troubleshooting & FAQ
+## 28. Troubleshooting & FAQ
 
 **The app does not start / the window never appears.**
 Wait up to 30 seconds on the first start. On Windows, make sure you clicked *More info → Run anyway* in SmartScreen; on macOS, use *right-click → Open* the first time. If you run from source, check that Python is 3.11 or 3.12 and that `pip install -r requirements.txt` finished without errors.
@@ -1174,10 +1336,10 @@ The file may use semicolons or a different encoding. Open it in Excel and save i
 It probably contains a non-numeric entry (for example "N/A" or a space). Open the Dataset tab, fix or clear the offending cell, or use **Duplicate & Convert Variable → Force to Numeric**.
 
 **An analysis says "not enough complete cases".**
-Listwise deletion removed too many rows. Check the *Missing Values* column of Variable Info, remove variables that are mostly empty, or use FIML in CFA/SEM.
+Listwise deletion removed too many rows. Check the *Missing Values* column of Variable Info, remove variables that are mostly empty, use FIML in CFA/SEM, or use **Multiple Imputation** (Chapter 24).
 
 **CFA/SEM shows warnings about ordinal data.**
-Likert items with five or fewer categories are ordinal. ML/MLR results are an approximation; see Chapter 18.4.
+Likert items with five or fewer categories are ordinal. ML/MLR results are an approximation. In CFA, choose the estimator **WLSMV** (Section 18.5).
 
 **An analysis says a variable "has no variation" or "needs at least … complete cases".**
 Every value of the variable is identical in the rows that are analysed (or too few rows remain). Remove the variable, or check the *Missing Values* column of Variable Info. PsyStat refuses such models instead of printing meaningless numbers.
@@ -1205,25 +1367,34 @@ No. PsyStat runs entirely on your computer and does not upload data or require a
 
 ---
 
-## 27. Statistical notes, limitations and references
+## 29. Statistical notes, limitations and references
 
-### 27.1 Principles
+### 29.1 Principles
 
 * **Tables report what was computed.** Each result states the method and, when relevant, how missing data were handled (listwise deletion, FIML), so the analysis can be reproduced.
 * **p-values and effect sizes.** Report effect sizes with confidence intervals alongside *p*-values. A significant *p* does not imply a large or important effect.
 * **Multiple testing.** When many tests are run, use the correction options (Correlation, ANOVA post-hoc, Network) or pre-register your analyses.
 * **Assumptions.** Check them (the tables and charts help) but remember that tests of assumptions are themselves sensitive to sample size.
 
-### 27.2 Known limitations of this version
+### 29.2 Known limitations of this version
 
-* No multilevel or mixed-effects models, no multiple-group CFA/SEM, no imputation, and no ordinal/WLSMV estimators.
+* **Mixed models** are linear (numeric outcome) with one grouping variable: no crossed or three-level random effects, no logistic mixed models, and no choice of residual covariance structure.
+* **WLSMV** and **group comparisons** are available in CFA, not in SEM, and cannot be combined (no invariance tests for ordinal estimation). WLSMV uses complete cases. The robust CFI, TLI and RMSEA that newer `lavaan` versions print for WLSMV are not given.
+* **Invariance** is tested for whole levels. Partial invariance (freeing single loadings or intercepts) needs R.
+* **Multiple imputation** is combined with linear and logistic regression. For other analyses, save the imputed data and pool the results elsewhere. Clustered data are imputed as if all cases were independent.
 * SEM models with observed exogenous predictors treat them as random (`fixed.x = FALSE`); latent profile analysis offers six covariance structures (EII, VII, EEI, VVI, EEE, VVV), not all fourteen of `mclust`.
 * Forecasting uses Holt's linear exponential smoothing without a seasonal component.
 * CATPCA has no rotation and no object-score plots by category; ordinal scaling uses monotone regression without spline options.
 * The network bootstrap for EBICglasso uses a restricted tuning-parameter window for speed.
 * Results are validated by tests against reference implementations (R) and simulations (see `docs/VALIDATION.md`); the Data Management and the plotting modules are not validated numerically. No software is bug-free: verify critical results independently.
 
-### 27.3 References
+### 29.3 References
+
+Asparouhov, T., & Muthén, B. (2010). *Simple second order chi-square correction* (Mplus technical appendix). Muthén & Muthén.
+
+Barnard, J., & Rubin, D. B. (1999). Small-sample degrees of freedom with multiple imputation. *Biometrika, 86*, 948–955.
+
+Bates, D., Mächler, M., Bolker, B., & Walker, S. (2015). Fitting linear mixed-effects models using lme4. *Journal of Statistical Software, 67*(1), 1–48.
 
 Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate. *Journal of the Royal Statistical Society B, 57*, 289–300.
 
@@ -1231,11 +1402,19 @@ Bentler, P. M. (1990). Comparative fit indexes in structural models. *Psychologi
 
 Bernaards, C. A., & Jennrich, R. I. (2005). Gradient projection algorithms and software for arbitrary rotation criteria in factor analysis. *Educational and Psychological Measurement, 65*, 676–696.
 
+Bonett, D. G., & Wright, T. A. (2000). Sample size requirements for estimating Pearson, Kendall and Spearman correlations. *Psychometrika, 65*, 23–28.
+
 Brosseau-Liard, P. E., & Savalei, V. (2014). Adjusting incremental fit indices for nonnormality. *Multivariate Behavioral Research, 49*, 460–470.
+
+Chen, F. F. (2007). Sensitivity of goodness of fit indexes to lack of measurement invariance. *Structural Equation Modeling, 14*, 464–504.
+
+Cheung, G. W., & Rensvold, R. B. (2002). Evaluating goodness-of-fit indexes for testing measurement invariance. *Structural Equation Modeling, 9*, 233–255.
 
 Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2nd ed.). Lawrence Erlbaum.
 
 Dallal, G. E., & Wilkinson, L. (1986). An analytic approximation to the distribution of Lilliefors's test statistic for normality. *The American Statistician, 40*, 294–296.
+
+Dunn, O. J. (1964). Multiple comparisons using rank sums. *Technometrics, 6*, 241–252.
 
 Epskamp, S., & Fried, E. I. (2018). A tutorial on regularized partial correlation networks. *Psychological Methods, 23*, 617–634.
 
@@ -1245,13 +1424,19 @@ Feldt, L. S. (1965). The approximate sampling distribution of Kuder–Richardson
 
 Field, A. (2013). *Discovering statistics using IBM SPSS Statistics* (4th ed.). Sage.
 
+Flora, D. B., & Curran, P. J. (2004). An empirical evaluation of alternative methods of estimation for confirmatory factor analysis with ordinal data. *Psychological Methods, 9*, 466–491.
+
 Fornell, C., & Larcker, D. F. (1981). Evaluating structural equation models with unobservable variables and measurement error. *Journal of Marketing Research, 18*, 39–50.
 
 Foygel, R., & Drton, M. (2010). Extended Bayesian information criteria for Gaussian graphical models. *Advances in Neural Information Processing Systems, 23*, 604–612.
 
 Friedman, J., Hastie, T., & Tibshirani, R. (2008). Sparse inverse covariance estimation with the graphical lasso. *Biostatistics, 9*, 432–441.
 
+Harel, O. (2009). The estimation of R² and adjusted R² in incomplete data sets using multiple imputation. *Journal of Applied Statistics, 36*, 1109–1118.
+
 Hipp, J. R., & Bauer, D. J. (2006). Local solutions in the estimation of growth mixture models. *Psychological Methods, 11*, 36–53.
+
+Holm, S. (1979). A simple sequentially rejective multiple test procedure. *Scandinavian Journal of Statistics, 6*, 65–70.
 
 Hu, L., & Bentler, P. M. (1999). Cutoff criteria for fit indexes in covariance structure analysis. *Structural Equation Modeling, 6*, 1–55.
 
@@ -1259,11 +1444,19 @@ Hyndman, R. J., Koehler, A. B., Ord, J. K., & Snyder, R. D. (2008). *Forecasting
 
 Jeffreys, H. (1961). *Theory of probability* (3rd ed.). Oxford University Press.
 
+Johnson, P. C. D. (2014). Extension of Nakagawa & Schielzeth's R²GLMM to random slopes models. *Methods in Ecology and Evolution, 5*, 944–946.
+
 Kass, R. E., & Raftery, A. E. (1995). Bayes factors. *Journal of the American Statistical Association, 90*, 773–795.
 
 Kerby, D. S. (2014). The simple difference formula: An approach to teaching nonparametric correlation. *Comprehensive Psychology, 3*, Article 11.IT.3.1.
 
+Kim, S. (2015). ppcor: An R package for a fast calculation to semi-partial correlation coefficients. *Communications for Statistical Applications and Methods, 22*, 665–674.
+
 Kline, R. B. (2016). *Principles and practice of structural equation modeling* (4th ed.). Guilford Press.
+
+Kuznetsova, A., Brockhoff, P. B., & Christensen, R. H. B. (2017). lmerTest package: Tests in linear mixed effects models. *Journal of Statistical Software, 82*(13), 1–26.
+
+Li, K. H., Raghunathan, T. E., & Rubin, D. B. (1991). Large-sample significance levels from multiply imputed data using moment-based statistics and an F reference distribution. *Journal of the American Statistical Association, 86*, 1065–1073.
 
 Liang, F., Paulo, R., Molina, G., Clyde, M. A., & Berger, J. O. (2008). Mixtures of *g* priors for Bayesian variable selection. *Journal of the American Statistical Association, 103*, 410–423.
 
@@ -1271,7 +1464,11 @@ Ly, A., Verhagen, J., & Wagenmakers, E.-J. (2016). Harold Jeffreys's default Bay
 
 Lynn, M. R. (1986). Determination and quantification of content validity. *Nursing Research, 35*, 382–385.
 
+Maas, C. J. M., & Hox, J. J. (2005). Sufficient sample sizes for multilevel modeling. *Methodology, 1*, 86–92.
+
 Meulman, J. J., Van der Kooij, A. J., & Heiser, W. J. (2004). Principal components analysis with nonlinear optimal scaling transformations for ordinal and nominal data. In D. Kaplan (Ed.), *The Sage handbook of quantitative methodology for the social sciences* (pp. 49–70). Sage.
+
+Nakagawa, S., & Schielzeth, H. (2013). A general and simple method for obtaining R² from generalized linear mixed-effects models. *Methods in Ecology and Evolution, 4*, 133–142.
 
 Polit, D. F., & Beck, C. T. (2006). The content validity index: Are you sure you know what's being reported? *Research in Nursing & Health, 29*, 489–497.
 
@@ -1281,6 +1478,8 @@ Preacher, K. J., & Hayes, A. F. (2008). Asymptotic and resampling strategies for
 
 Raftery, A. E. (1995). Bayesian model selection in social research. *Sociological Methodology, 25*, 111–163.
 
+Reiter, J. P. (2007). Small-sample degrees of freedom for multi-component significance tests with multiple imputation for missing data. *Biometrika, 94*, 502–508.
+
 Rosenberg, J. M., Beymer, P. N., Anderson, D. J., van Lissa, C. J., & Schmidt, J. A. (2018). tidyLPA: An R package to easily carry out latent profile analysis (LPA) using open-source or commercial software. *Journal of Open Source Software, 3*(30), 978.
 
 Rouder, J. N., Morey, R. D., Speckman, P. L., & Province, J. M. (2012). Default Bayes factors for ANOVA designs. *Journal of Mathematical Psychology, 56*, 356–374.
@@ -1289,7 +1488,13 @@ Rouder, J. N., Speckman, P. L., Sun, D., Morey, R. D., & Iverson, G. (2009). Bay
 
 Rubin, D. B. (1981). The Bayesian bootstrap. *The Annals of Statistics, 9*, 130–134.
 
+Rubin, D. B. (1987). *Multiple imputation for nonresponse in surveys*. Wiley.
+
 Satorra, A., & Bentler, P. M. (1994). Corrections to test statistics and standard errors in covariance structure analysis. In A. von Eye & C. C. Clogg (Eds.), *Latent variables analysis* (pp. 399–419). Sage.
+
+Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square test statistic for moment structure analysis. *Psychometrika, 66*, 507–514.
+
+van Buuren, S., & Groothuis-Oudshoorn, K. (2011). mice: Multivariate imputation by chained equations in R. *Journal of Statistical Software, 45*(3), 1–67.
 
 van Doorn, J., van den Bergh, D., Böhm, U., et al. (2021). The JASP guidelines for conducting and reporting a Bayesian analysis. *Psychonomic Bulletin & Review, 28*, 813–826.
 
@@ -1297,6 +1502,9 @@ Wagenmakers, E.-J. (2007). A practical solution to the pervasive problems of *p*
 
 West, S. G., Finch, J. F., & Curran, P. J. (1995). Structural equation models with nonnormal variables. In R. H. Hoyle (Ed.), *Structural equation modeling* (pp. 56–75). Sage.
 
+White, I. R., Royston, P., & Wood, A. M. (2011). Multiple imputation using chained equations: Issues and guidance for practice. *Statistics in Medicine, 30*, 377–399.
+
+Xia, Y., & Yang, Y. (2019). RMSEA, CFI, and TLI in structural equation modeling with ordered categorical data: The story they tell depends on the estimation methods. *Behavior Research Methods, 51*, 409–428.
 
 Yuan, K.-H., & Bentler, P. M. (2000). Three likelihood-based methods for mean and covariance structure analysis with nonnormal missing data. *Sociological Methodology, 30*, 165–200.
 
@@ -1304,12 +1512,16 @@ Zhang, X., & Savalei, V. (2023). Examining the effect of missing data on RMSEA a
 
 ---
 
-## 28. How to cite PsyStat
+## 30. How to cite PsyStat
 
 If you use PsyStat in published work, please cite it, and also cite the statistical methods you used.
 
-> Setiawan, T. (2026). *PsyStat: A statistical analysis application for psychology and the social sciences* (Version 2.0.0) [Computer software]. https://github.com/terysetn02-source/psystat
+> Setiawan, T. (2026). *PsyStat: A statistical analysis application for psychology and the social sciences* (Version 2.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24784926
 
 A machine-readable citation file (`CITATION.cff`) is included in the repository; GitHub shows a **"Cite this repository"** button from it.
+
+### Use of AI
+
+PsyStat was conceived, designed and developed by Tery Setiawan. An AI assistant (Claude, Anthropic) was used for code review, bug fixes, additional features, tests and documentation. The author reviewed all changes and takes full responsibility for the software.
 
 PsyStat is released under the **MIT License**. It builds on the open-source projects NumPy, pandas, SciPy, statsmodels, scikit-learn, matplotlib, pingouin, semopy, networkx and Qt (PyQt6), each under its own licence.

@@ -3,9 +3,10 @@
 **Versi 2.0.0** &nbsp;|&nbsp; Aplikasi statistik desktop untuk psikologi dan ilmu-ilmu sosial
 
 **Penulis:** Tery Setiawan (Universitas Kristen Maranatha & Radboud University)  
+**DOI:** [10.5281/zenodo.24784926](https://doi.org/10.5281/zenodo.24784926)  
 **Lisensi:** MIT &nbsp;|&nbsp; **Kode sumber:** <https://github.com/terysetn02-source/psystat>
 
-> **Cara menggunakan panduan ini.** Jika Anda baru mengenal PsyStat, bacalah Bab 1–4 (sekitar 15 menit), lalu langsung menuju bab untuk analisis yang Anda perlukan. Setiap bab analisis memiliki tata letak yang sama: *kapan menggunakannya*, *cara menjalankannya*, *hasil yang diperoleh*, dan *cara melaporkannya*. Bab 25 berisi tutorial langkah demi langkah untuk setiap modul dengan menggunakan dataset contoh yang disertakan dalam aplikasi.
+> **Cara menggunakan panduan ini.** Jika Anda baru mengenal PsyStat, bacalah Bab 1–4 (sekitar 15 menit), lalu langsung menuju bab untuk analisis yang Anda perlukan. Setiap bab analisis memiliki tata letak yang sama: *kapan menggunakannya*, *cara menjalankannya*, *hasil yang diperoleh*, dan *cara melaporkannya*. Bab 27 berisi tutorial langkah demi langkah untuk setiap modul dengan menggunakan dataset contoh yang disertakan dalam aplikasi.
 
 ---
 
@@ -33,12 +34,14 @@
 20. [Analisis Jaringan](#20-analisis-jaringan)
 21. [Analisis Daya Statistik](#21-analisis-daya-statistik)
 22. [Analisis Bayesian](#22-analisis-bayesian)
-23. [Mengekspor, menyimpan, dan pengaturan](#23-mengekspor-menyimpan-dan-pengaturan)
-24. [Simpan otomatis dan pemulihan setelah crash](#24-simpan-otomatis-dan-pemulihan-setelah-crash)
-25. [Tutorial dengan dataset contoh](#25-tutorial-dengan-dataset-contoh)
-26. [Pemecahan masalah & FAQ](#26-pemecahan-masalah--faq)
-27. [Catatan statistik, keterbatasan, dan referensi](#27-catatan-statistik-keterbatasan-dan-referensi)
-28. [Cara mengutip PsyStat](#28-cara-mengutip-psystat)
+23. [Mixed Models](#23-mixed-models)
+24. [Multiple Imputation](#24-multiple-imputation)
+25. [Mengekspor, menyimpan, dan pengaturan](#25-mengekspor-menyimpan-dan-pengaturan)
+26. [Simpan otomatis dan pemulihan setelah crash](#26-simpan-otomatis-dan-pemulihan-setelah-crash)
+27. [Tutorial dengan dataset contoh](#27-tutorial-dengan-dataset-contoh)
+28. [Pemecahan masalah & FAQ](#28-pemecahan-masalah--faq)
+29. [Catatan statistik, keterbatasan, dan referensi](#29-catatan-statistik-keterbatasan-dan-referensi)
+30. [Cara mengutip PsyStat](#30-cara-mengutip-psystat)
 
 ---
 
@@ -52,18 +55,18 @@ PsyStat adalah aplikasi desktop gratis dan bersumber terbuka (open-source) untuk
 
 | Bidang | Modul |
 |---|---|
-| **Data** | Impor CSV / Excel / SPSS; penyuntingan bergaya lembar kerja; compute, recode, reverse-score, dummy-code; undo/redo; simpan otomatis |
+| **Data** | Impor CSV / Excel / SPSS; penyuntingan bergaya lembar kerja; compute, recode, reverse-score, dummy-code; imputasi ganda untuk nilai hilang; undo/redo; simpan otomatis |
 | **Mendeskripsikan** | Data Visualization, Descriptives & Crosstabs, Item Analysis & CVI, Correlation |
-| **Membandingkan & memprediksi** | Compare Means, ANOVA / ANCOVA / MANOVA / pengukuran berulang, Regression (OLS dengan blok hierarkis, polinomial, logistik, multinomial, ordinal, ridge / lasso), Mediation |
+| **Membandingkan & memprediksi** | Compare Means, ANOVA / ANCOVA / MANOVA / pengukuran berulang, Regression (OLS dengan blok hierarkis, polinomial, logistik, multinomial, ordinal, ridge / lasso), Mediation, Mixed Models (multilevel dan longitudinal) |
 | **Reduksi dimensi & pengelompokan** | CATPCA, Cluster & Profile Analysis (LCA), Exploratory Factor Analysis |
-| **Model variabel laten** | Confirmatory Factor Analysis, Structural Equation Modeling (pembangun grafis + sintaks) |
+| **Model variabel laten** | Confirmatory Factor Analysis (juga untuk butir ordinal dan untuk membandingkan kelompok), Structural Equation Modeling (pembangun grafis + sintaks) |
 | **Waktu & jaringan** | Forecasting (pemulusan eksponensial), Latent Growth Curve Models, Psychometric Network Analysis |
 | **Perencanaan & inferensi** | Power Analysis (a priori, post-hoc, sensitivitas), Bayesian Analysis (BF₁₀/BF₀₁, interval kredibel) |
 
 ### 1.3 Apa yang *bukan* fungsi PsyStat
 
 * PsyStat bukan pengganti pelatihan statistik. Aplikasi ini menjelaskan setiap analisis dan menandai masalah asumsi, tetapi **Anda** tetap bertanggung jawab memilih metode yang tepat dan menafsirkannya.
-* Saat ini PsyStat belum mendukung model multilevel/efek campuran, estimator SEM poliorik/ordinal (WLSMV), model multikelompok, atau imputasi. Jika ada opsi yang lebih baik di perangkat lunak lain, aplikasi akan menyampaikannya (misalnya, peringatan muncul ketika indikator Likert ordinal digunakan dalam CFA/SEM).
+* PsyStat tidak mencakup semua model. Misalnya, model campuran hanya untuk variabel hasil numerik dengan satu variabel pengelompokan, dan estimasi ordinal (WLSMV) serta perbandingan kelompok tersedia di CFA tetapi tidak di SEM. Bagian 29.2 memuat daftar batasannya.
 * Hasil dihitung dengan algoritme yang terdokumentasi dan teruji, tetapi tidak ada perangkat lunak yang bebas dari galat. Untuk pekerjaan yang berisiko tinggi, verifikasilah hasil utama dengan program kedua, dan laporkan ketidaksesuaian apa pun di GitHub.
 
 ### 1.4 Persyaratan sistem
@@ -134,7 +137,7 @@ Panduan singkat ini memuat data contoh, menjalankan tiga analisis, dan mengekspo
 
 **Langkah 5 – Sebuah grafik.** Buka **Data Visualization**, pilih **Plot Type = Bar Chart**, X = `condition` (diagram batang menghitung jumlah kasus di setiap kategori, sehingga variabel Y tidak diperlukan), lalu tekan **▶ Generate Graph**. Gunakan **↗ Pop Out Chart** untuk membukanya di jendela tersendiri.
 
-**Langkah 6 – Ekspor.** Pada panel hasil mana pun, klik **💾 Export to HTML/Word**, pilih nama file, lalu buka file tersebut di peramban atau di Word.
+**Langkah 6 – Ekspor.** Pada panel hasil mana pun, klik **💾 Export to Word/HTML**, pilih nama file, lalu buka file tersebut di Word atau di peramban. Untuk menyimpan data dan hasil bersama-sama, gunakan **File → Save Project**.
 
 Itulah seluruh alur kerjanya: **muat → pilih variabel → jalankan → baca → ekspor**. Bab-bab selanjutnya menjelaskan setiap modul.
 
@@ -146,19 +149,22 @@ Itulah seluruh alur kerjanya: **muat → pilih variabel → jalankan → baca �
 
 Jendela aplikasi memiliki empat area:
 
-1. **Menu bar** (atas): File, Edit, Settings, Help.
+1. **Menu bar** (atas): File, Edit, Analyze, Settings, Help.
 2. **Module bar** (di bawah menu): dua baris tombol, satu tombol untuk setiap modul. Klik sebuah tombol untuk berpindah modul.
 3. **Settings panel** (di sebelah kiri setiap modul): daftar variabel, opsi, dan tombol **▶ Run**. Anda dapat menyeret pembatas antara panel kiri dan hasil untuk mengubah ukurannya, atau menyeretnya sampai ke kiri untuk menyembunyikan panel.
-4. **Results panel** (kanan): setiap kali dijalankan, sebuah **tab baru** dibuka dengan cap waktu (misalnya *T-Test (14:32:07)*), sehingga hasil sebelumnya tidak pernah tertimpa. Tutup tab dengan ✕. Grafik juga dibuka sebagai tab dan dapat dikeluarkan ke jendela tersendiri.
+4. **Results panel** (kanan): setiap kali dijalankan, sebuah **tab baru** dibuka dengan cap waktu (misalnya *T-Test (14:32:07)*), sehingga hasil sebelumnya tidak pernah tertimpa. Semua tabel dan grafik dari satu kali analisis berada **pada satu halaman**. Tombol di bagian atas halaman melompat ke suatu bagian, misalnya *Results*, *Residuals*, atau *Syntax*. Bagian dengan tanda ▸ terlipat; klik untuk membukanya. Tutup tab dengan ✕. Grafik dapat dibuka di jendela tersendiri.
 
 ### 4.2 Menu
 
 | Menu | Item |
 |---|---|
-| **File** | *New Window (Work on 2nd Dataset)*; *Open Dataset (CSV, Excel, SPSS)*; **Load Sample Data** (empat dataset contoh dan Examples Guide); *Save Dataset As…* |
-| **Edit** | *Undo* (Ctrl/Cmd + Z), *Redo* (Ctrl/Cmd + Y) |
+| **File** | *New Window (Work on 2nd Dataset)*; *Open Project…* (Ctrl/Cmd + Shift + O); *Save Project* (Ctrl/Cmd + S); *Save Project As…* (Ctrl/Cmd + Shift + S); *Open Dataset (CSV, Excel, SPSS)* (Ctrl/Cmd + O); **Load Sample Data** (empat dataset contoh dan Examples Guide); *Save Dataset As…*; *Export All Results (Word/HTML)…* (Ctrl/Cmd + E); *Close Window* (Ctrl/Cmd + W) |
+| **Edit** | *Undo* (Ctrl/Cmd + Z), *Redo* (Ctrl/Cmd + Y atau Ctrl/Cmd + Shift + Z) |
+| **Analyze** | *Run Current Module* (Ctrl/Cmd + Enter); semua modul menurut namanya (Ctrl/Cmd + 1 sampai 9 untuk sembilan modul pertama) |
 | **Settings** | *Toggle Light/Dark Mode*; *Decimal Formatting* (2, 3, atau 4 desimal pada semua tabel) |
 | **Help** | *User Manual* (terbuka di peramban sebagai HTML atau PDF); *README / About PsyStat*; *Example Datasets Guide*; *About* |
+
+**Bekerja tanpa mouse.** *Tab* berpindah antara tombol modul, pengaturan, dan hasil; *Spasi* menekan tombol yang sedang difokuskan (bergaris tepi). Setiap pengaturan memiliki nama yang dapat dibaca oleh pembaca layar.
 
 ### 4.3 Memilih variabel
 
@@ -172,9 +178,11 @@ Sebagian besar modul menggunakan kotak daftar yang diberi label sesuai fungsinya
 
 Tabel mengikuti **gaya APA 7**: *M*, *SD*, *t*, *F*, *p* dicetak miring, nilai *p* dilaporkan tanpa nol di depan (*p* = .032; *p* < .001), dan hasil yang signifikan disorot. Di bawah sebagian besar tabel, sebuah **Note** berwarna abu-abu menjelaskan statistik tersebut, menyatakan asumsi, dan mencantumkan referensinya. Banyak analisis diakhiri dengan **kalimat hasil APA** yang siap disunting dan, bila relevan, **Reproducible Syntax** dalam R dan Python.
 
+**Analisis yang lama** berjalan di latar belakang. Setelah beberapa saat, sebuah jendela kecil menampilkan waktu yang telah berlalu, dan untuk bootstrap juga kemajuannya. **Cancel** menghentikan analisis; tidak ada yang ditambahkan ke hasil dan data Anda tidak berubah.
+
 ### 4.5 Mode terang dan gelap
 
-**Settings → Toggle Light/Dark Mode** mengubah seluruh antarmuka. Grafik digambar ulang dengan warna yang sesuai.
+**Settings → Toggle Light/Dark Mode** mengubah antarmuka. Tabel hasil selalu berada di halaman putih, seperti tampilannya saat diekspor atau dicetak. Jalankan ulang analisis untuk menggambar grafiknya dengan warna yang sesuai.
 
 ### 4.6 Beberapa dataset sekaligus
 
@@ -191,7 +199,8 @@ Tabel mengikuti **gaya APA 7**: *M*, *SD*, *t*, *F*, *p* dicetak miring, nilai *
 * **File → Open Dataset (CSV, Excel, SPSS)**, atau tombol **📂 Load CSV/Excel/SPSS** di Data Management.
 * Format yang didukung: **.csv**, **.xlsx / .xls** (Excel), dan **.sav** (SPSS).
 * Tuliskan **nama variabel pada baris pertama** dan satu partisipan per baris. Sebisa mungkin hindari spasi dan karakter khusus pada nama variabel (gunakan `life_satisfaction_post`, bukan `Life satisfaction (post)`), dan kodekan data yang hilang sebagai sel kosong.
-* Untuk berlatih, gunakan **File → Load Sample Data** (lihat Bab 25).
+* **Berkas SPSS** mempertahankan kode numeriknya. Label variabel, label nilai, dan tingkat pengukuran dibaca dari berkas dan muncul di **Variable Info**. Jika Anda menginginkan label itu sendiri sebagai data, misalnya sebagai nama kelompok dalam tabel, pilih variabelnya di sana lalu tekan **Create Text Copy from Value Labels**.
+* Untuk berlatih, gunakan **File → Load Sample Data** (lihat Bab 27).
 
 ### 5.2 Tab Dataset (spreadsheet)
 
@@ -208,9 +217,11 @@ Klik ganda sebuah sel untuk mengeditnya. Tombol pada toolbar:
 | 📋 Paste from Clipboard | Menempelkan blok data yang disalin dari Excel atau tabel lain |
 | 📄 Copy Selection | Menyalin sel yang dipilih |
 | 💾 Save Dataset | Menyimpan ke CSV atau Excel |
-| ↩ Undo / ↪ Redo | Mundur/maju melalui riwayat suntingan Anda (juga Ctrl/Cmd + Z / Y) |
+| ↩ Undo / ↪ Redo | Mundur/maju melalui riwayat suntingan Anda (juga Ctrl/Cmd + Z / Y). Pengetikan di sel, penempelan, recode, dan perubahan label semuanya dapat dibatalkan; 50 langkah terakhir disimpan |
 
 **Keamanan entri data.** Saat Anda mengetik pada kolom *numerik*, PsyStat hanya menerima angka yang valid (koma desimal seperti `1,5` dipahami sebagai 1.5). Jika Anda mengetik teks seperti `5.a2`, entri tersebut **ditolak**, nilai sebelumnya dikembalikan, dan sebuah pesan menjelaskan alasannya. Hal ini mencegah satu kesalahan ketik mengubah seluruh kolom numerik menjadi teks. Variabel baru yang masih kosong, atau kolom yang sudah berisi teks, menerima teks.
+
+Klik kanan pada tabel untuk menyisipkan baris di atas atau di bawah baris yang dipilih.
 
 Daftar **History** menampilkan operasi yang telah dilakukan pada dataset dalam sesi ini.
 
@@ -238,11 +249,17 @@ Semua alat di bawah ini berada di panel kiri Data Management. Sebagian besar mem
 | **Reverse-Score Variables** | Membalik skor butir Likert yang berbunyi negatif | Pilih butir-butirnya, masukkan **Min** dan **Max** skala (untuk butir 1–5: 1 dan 5), tekan **Reverse Selected**. Skor *x* menjadi *Min + Max − x* |
 | **Remove Cases (Rows)** | Mengeluarkan partisipan | Pilih variabel, sebuah kondisi (`==`, `!=`, `>`, `>=`, `<`, `<=`, `contains`, `is missing`) dan sebuah nilai, lalu **Remove Matching Rows**; atau daftarkan nomor baris dan tekan **Remove by Row Number** |
 
+**Data yang hilang tetap hilang.** Kasus dengan sel kosong memperoleh sel kosong, bukan 0, pada hasil split, kode dummy, dan variabel hasil recode. *Remove Matching Rows* mempertahankan kasus yang nilainya hilang kecuali Anda memilih `is missing`. Pada **Subtract**, V1 dan V2 adalah variabel terpilih sesuai urutan daftar.
+
 > **Tips.** Menghapus kasus mengubah data Anda. Tekan **↩ Undo** jika Anda salah menghapus baris, dan simpan dataset terlebih dahulu (**💾 Save Dataset**) jika Anda menginginkan salinan data yang lengkap.
 
 ### 5.5 Menyimpan
 
-**File → Save Dataset As…** atau **💾 Save Dataset** menuliskan data saat ini ke CSV atau Excel. PsyStat juga menyimpan otomatis pekerjaan Anda di latar belakang (Bab 24), tetapi **selalu simpan data Anda sendiri** sebelum menutup aplikasi.
+**File → Save Project** (Ctrl/Cmd + S) menyimpan data, label variabel dan label nilai, skala pengukuran, semua hasil, dan sintaks model CFA/SEM dalam satu berkas **.psystat**. **File → Open Project…** memunculkan semuanya kembali sehingga Anda dapat melanjutkan di lain hari. Grafik dalam hasil kembali sebagai gambar; riwayat undo tidak disimpan.
+
+**File → Save Dataset As…** atau **💾 Save Dataset** hanya menuliskan datanya ke CSV atau Excel untuk digunakan di program lain. Berkas CSV dan Excel tidak menyimpan label maupun hasil.
+
+Jika Anda menutup jendela atau membuka berkas lain saat ada pekerjaan yang belum disimpan, PsyStat menanyakan apakah pekerjaan itu akan disimpan. Data juga disimpan otomatis di latar belakang (Bab 26), tetapi **tetap simpan pekerjaan Anda sendiri**.
 
 ---
 
@@ -254,13 +271,13 @@ Semua alat di bawah ini berada di panel kiri Data Management. Sebagian besar mem
 
 ![Modul Data Visualization dengan grafik moderasi](images/ui_visualization.png)
 
-*Gambar 6.1. Modul Data Visualization. Pengaturan berada di sebelah kiri, grafik muncul di area hasil di sebelah kanan. Tab **Graph** dan tab **Chart Guide** yang baru ditambahkan setiap kali Anda menekan Generate Graph, sehingga grafik sebelumnya tetap tersedia.*
+*Gambar 6.1. Modul Data Visualization. Pengaturan berada di sebelah kiri, grafik muncul di area hasil di sebelah kanan. Setiap kali Anda menekan Generate Graph, sebuah tab baru ditambahkan, sehingga grafik sebelumnya tetap tersedia.*
 
 1. Buka **Data Visualization** pada bilah modul (tombol kedua di baris pertama).
 2. Pilih **Plot Type** (jenis plot): *Histogram, Scatterplot, Bar Chart, Line Plot* atau *Moderation Chart (Interaction)*.
 3. Pilih **X-Axis Variable**, **Y-Axis (Target Variable)** dan, untuk grafik moderasi, **Moderator (Z) Variable**. Variabel yang tidak dibutuhkan oleh suatu grafik (Y untuk histogram atau diagram batang, Moderator untuk semua grafik selain grafik moderasi) diabaikan.
 4. Atur **Aesthetics & Design**: *Color Palette* (Standard, Pastel, Seaborn, Monochrome), *Show Gridlines*, dan *Transparency*.
-5. Tekan **▶ Generate Graph**. Dua tab akan muncul: **Graph** dan **Chart Guide** (penjelasan dalam bahasa sederhana tentang cara membaca grafik tersebut).
+5. Tekan **▶ Generate Graph**. **Graph** akan muncul, dengan **Chart Guide** yang terlipat di bawahnya (penjelasan dalam bahasa sederhana tentang cara membaca grafik tersebut; klik untuk membukanya).
 
 Gunakan **↗ Pop Out Chart** (atau **Open in Window** pada grafik itu sendiri) untuk membuka grafik di jendela terpisah. Jendela grafik memiliki toolbar untuk memperbesar dan menggeser tampilan, serta opsi **Save 300 DPI** untuk gambar jurnal (lihat Bagian 6.6).
 
@@ -276,7 +293,7 @@ Gunakan **↗ Pop Out Chart** (atau **Open in Window** pada grafik itu sendiri) 
 
 ### 6.3 Kelima grafik beserta contohnya
 
-Semua contoh menggunakan `experiment_example.csv` (Bab 25).
+Semua contoh menggunakan `experiment_example.csv` (Bab 27).
 
 **Histogram** – *X = `prejudice_post`.* Menunjukkan bagaimana nilai-nilai satu variabel numerik terdistribusi (20 interval berlebar sama; tinggi batang = jumlah kasus). Perhatikan bentuk keseluruhan, kemencengan, celah, dan nilai ekstrem sebelum Anda memilih uji statistik.
 
@@ -312,38 +329,40 @@ Semua contoh menggunakan `experiment_example.csv` (Bab 25).
 
 1. Muat data Anda (Bab 5) dan pastikan variabel yang Anda butuhkan bersifat numerik (histogram, scatterplot, garis, moderasi) atau kategorikal (diagram batang).
 2. Pilih jenis plot, lalu variabelnya. Hanya baris tanpa data yang hilang pada variabel terpilih yang digambar.
-3. Tekan **▶ Generate Graph** dan baca tab **Chart Guide** jika Anda tidak yakin cara menafsirkan gambarnya.
+3. Tekan **▶ Generate Graph** dan buka **Chart Guide** di bawah grafik jika Anda tidak yakin cara menafsirkan gambarnya.
 4. Ubah palet warna atau transparansi dan tekan Generate Graph lagi (sebuah tab baru ditambahkan; tutup tab lama dengan tanda ✕).
 5. Simpan gambarnya (Bagian 6.6).
 
 ### 6.5 Grafik yang dihasilkan oleh modul lain
 
-Selain modul Data Visualization, sepuluh modul analisis menggambar grafik. Grafik tersebut muncul sebagai tab tambahan di samping hasil numerik setiap kali Anda menjalankan analisis; tidak diperlukan pengaturan tambahan kecuali disebutkan lain. Setiap bab modul memiliki bagian "Graphs" dengan sebuah contoh.
+Selain modul Data Visualization, dua belas modul analisis menggambar grafik. Grafik tersebut muncul pada halaman yang sama dengan hasil numerik setiap kali Anda menjalankan analisis; tidak diperlukan pengaturan tambahan kecuali disebutkan lain. Setiap bab modul memiliki bagian "Graphs" dengan sebuah contoh.
 
-| Modul (bab) | Tab grafik | Yang Anda lakukan untuk mendapatkannya |
+| Modul (bab) | Grafik | Yang Anda lakukan untuk mendapatkannya |
 |---|---|---|
 | Correlation (9) | Heatmap | Pilih dua variabel atau lebih lalu jalankan |
 | Compare Means (10) | Raincloud | Jalankan perbandingan sampel independen (parametrik atau nonparametrik) |
 | Analysis of Variance (11) | Raincloud | ANOVA satu arah antarsubjek, dan ANOVA pengukuran berulang |
-| Regression (12) | Obs vs Pred, Residuals, Q-Q Plot, Cook's D (linear); Diagnostics – ROC (logistik) | Pilih jenis model lalu jalankan |
+| Regression (12) | Obs vs Pred, Residuals, Q-Q Plot, Cook's D (linear); ROC Curve (logistik) | Pilih jenis model lalu jalankan |
 | Mediation (13) | Path Diagram, Bootstrap | Jalankan analisis mediasi |
 | CATPCA (14) | Biplot | Pilih variabel lalu jalankan |
 | Cluster & Profile Analysis (15) | Profile Plot, PCA View | Jalankan analisis profil laten, *k*-means atau klaster hierarkis |
 | Forecasting & Growth (16) | Forecast Plot; Growth Plot | Exponential smoothing, atau model kurva pertumbuhan laten |
-| EFA (17) | Assumptions & Scree | Jalankan analisis faktor |
+| EFA (17) | Scree Plot | Jalankan analisis faktor |
 | Network Analysis (20) | Network Plot, Centrality Charts, Bridge Analysis | Jalankan analisis jaringan |
 | Power Analysis (21) | Power Curve | Tekan tombol hitung |
+| Mixed Models (23) | Fitted Lines, Random Intercepts, Residuals, Q-Q Plot | Jalankan model campuran |
+| Multiple Imputation (24) | Trace Plot, Observed & Imputed | Jalankan imputasi (variabel numerik dengan nilai hilang) |
 
 Modul tanpa grafik hasil: *Descriptives & Crosstabs, Item Analysis & CVI, CFA, SEM results* dan *Bayesian Analysis* (keluarannya berupa tabel; modul **SEM (Graph & Syntax)** memiliki kanvas gambar interaktif tempat Anda menggambar model dan memperoleh sintaksnya), serta ANOVA/ANCOVA dua arah (hanya tabel).
 
-Semua grafik memiliki kontrol yang sama (Bagian 6.6) dan mengikuti pengaturan terang/gelap (Bagian 23.4).
+Semua grafik memiliki kontrol yang sama (Bagian 6.6) dan mengikuti pengaturan terang/gelap (Bagian 25.4).
 
 ### 6.6 Memperbesar, menyimpan, dan mengekspor grafik
 
 * **Toolbar di atas grafik:** home, mundur/maju, geser (pan), zoom-ke-persegi-panjang, konfigurasi subplot, editor sumbu, dan *Save* (toolbar matplotlib yang lazim).
 * **Open in Window / Pop Out Chart:** memperbesar grafik di jendelanya sendiri.
 * **Save 300 DPI:** menyimpan grafik untuk publikasi sebagai **PNG**, **TIFF** (300 dpi, raster) atau **SVG**, **PDF** (vektor, dapat diskalakan). Pilih jenis berkas pada kotak dialog penyimpanan. Gunakan PDF atau SVG jika jurnal menerima grafik vektor, dan TIFF atau PNG jika tidak.
-* **Export to HTML/Word** menyimpan *teks dan tabel hasil* pada tab yang sedang aktif; grafik disimpan terpisah dengan Save 300 DPI.
+* **Export to Word/HTML** menyertakan grafik modul di samping tabelnya (Bagian 25.1). Gunakan Save 300 DPI jika jurnal meminta setiap gambar sebagai berkas terpisah.
 * Mode terang atau gelap hanya mengubah warna di layar; beralihlah ke mode terang sebelum menyimpan gambar untuk naskah.
 
 ### 6.7 Pemecahan masalah grafik
@@ -353,7 +372,7 @@ Semua grafik memiliki kontrol yang sama (Bagian 6.6) dan mengikuti pengaturan te
 | Tidak ada yang muncul setelah Generate Graph | Ada variabel wajib yang belum dipilih (Y untuk scatterplot/garis, Moderator untuk grafik moderasi), atau semua baris memiliki data yang hilang pada variabel terpilih. |
 | Histogram atau scatterplot tampak kosong | Variabelnya berupa teks, atau tidak memiliki variasi. Periksa tipe data di **Data Management**. |
 | Label saling tumpang tindih | Buka grafik di jendelanya sendiri lalu perbesar, atau pilih lebih sedikit variabel. |
-| Tab grafik tidak ada setelah analisis | Modul tersebut hanya menggambar grafik untuk opsi yang tercantum di Bagian 6.5 (misalnya kurva ROC hanya muncul untuk regresi logistik). |
+| Grafik tidak ada setelah analisis | Modul tersebut hanya menggambar grafik untuk opsi yang tercantum di Bagian 6.5 (misalnya kurva ROC hanya muncul untuk regresi logistik). |
 
 ---
 
@@ -391,7 +410,8 @@ Semua grafik memiliki kontrol yang sama (Bagian 6.6) dan mengikuti pengaturan te
 
 1. **Balikkan skor butir yang berbunyi negatif terlebih dahulu** (Bab 5.4). Jika tidak, α akan sangat terunderestimasi.
 2. Pada **Select Items to Analyze** (pilih butir yang dianalisis), pilih butir-butir dari **satu skala**.
-3. Tekan **▶ Run Item Analysis**.
+3. Untuk tes dengan jawaban benar dan salah, isi **Scoring Key** (kunci jawaban): satu jawaban benar untuk semua butir (`1`), atau satu per butir sesuai urutan daftar, dipisahkan koma (`A, C, B, D`). Butir boleh berisi jawaban teks. Setiap jawaban diberi skor 1 (benar) atau 0 (salah) dan semua statistik menggunakan skor ini. Kosongkan kunci untuk skala penilaian.
+4. Tekan **▶ Run Item Analysis**.
 
 **Hasil yang diperoleh:** **Cronbach's α** keseluruhan, **McDonald's ω** (diestimasi dari model satu faktor; tidak mengasumsikan muatan yang sama dan sering kali merupakan estimasi yang lebih akurat), dan **reliabilitas belah dua** (split-half; Spearman–Brown); kemudian, untuk setiap butir, *Mean (Difficulty)*, *SD*, *Item-Rest Correlation (Discrimination)*, *Cronbach's α if Deleted* dan *Factor Loading (λ)*. Sebuah kalimat siap pakai dalam format APA merangkum reliabilitas tersebut. Sebuah catatan melaporkan berapa banyak baris yang hilang akibat penghapusan listwise.
 
@@ -407,7 +427,7 @@ Semua grafik memiliki kontrol yang sama (Bagian 6.6) dan mengikuti pengaturan te
 2. Atur **Rating counts as 'Relevant' if greater than**: untuk skala relevansi 4 poin (1 = tidak relevan … 4 = sangat relevan) masukkan **2.5** agar penilaian 3 dan 4 dihitung sebagai relevan. Untuk pengodean 0/1 masukkan **0.5**.
 3. Tekan **▶ Calculate I-CVI**.
 
-**Hasil yang diperoleh:** untuk setiap butir, jumlah pakar yang menilainya relevan dan **I-CVI** (penilaian relevan ÷ jumlah pakar), beserta status, ditambah **S-CVI/Ave** tingkat skala (rerata I-CVI) dan **S-CVI/UA** (proporsi butir yang disepakati oleh semua pakar).
+**Hasil yang diperoleh:** untuk setiap butir, jumlah pakar yang menilainya relevan dan **I-CVI** (penilaian relevan ÷ jumlah pakar), beserta status, ditambah **S-CVI/Ave** tingkat skala (rerata I-CVI) dan **S-CVI/UA** (proporsi butir yang disepakati oleh semua pakar). Butir mempertahankan nomor barisnya dari dataset. Butir yang tidak dinilai oleh satu pakar pun ditandai sebagai belum dinilai dan tidak disertakan dalam indeks tingkat skala.
 
 **Pedoman (Lynn, 1986; Polit & Beck, 2006):** dengan 3–5 pakar, setiap butir harus mencapai I-CVI = 1.00; dengan 6 pakar atau lebih, I-CVI ≥ .78 dapat diterima. S-CVI/Ave ≥ .90 direkomendasikan untuk skala secara keseluruhan. Butir yang ditandai *Revise/Reject* sebaiknya diubah redaksinya atau dibuang.
 
@@ -418,12 +438,13 @@ Semua grafik memiliki kontrol yang sama (Bagian 6.6) dan mengikuti pengaturan te
 *Module bar: **Correlation** (korelasi).*
 
 1. Pilih **dua variabel atau lebih**.
-2. Pilih **Method**: *Pearson (Parametric)* untuk hubungan linear antarvariabel kontinu yang kira-kira berdistribusi normal; *Spearman (Non-Parametric)* untuk data ordinal, adanya pencilan, atau hubungan monotonik yang tidak linear.
+2. Pilih **Method**: *Pearson (Parametric)* untuk hubungan linear antarvariabel kontinu yang kira-kira berdistribusi normal; *Spearman (Non-Parametric)* untuk data ordinal, adanya pencilan, atau hubungan monotonik yang tidak linear; *Kendall's tau-b* untuk data ordinal dengan banyak nilai kembar atau sampel kecil (nilainya lebih kecil daripada *r* untuk hubungan yang sama, sehingga pedoman Cohen tidak berlaku).
 3. Pilih **Missing Value Handling** (penanganan data yang hilang): *Listwise* (satu sampel yang sama untuk semua korelasi) atau *Pairwise* (menggunakan semua data yang tersedia untuk setiap pasangan; *N* kemudian berbeda antarsel).
 4. Pilih **p-value correction** (koreksi nilai *p*) untuk banyaknya uji dalam sebuah matriks: *None (raw p-values)*, *Bonferroni*, atau *Benjamini–Hochberg (FDR)*.
-5. Tekan **▶ Run Correlation**.
+5. Untuk **korelasi parsial**, pilih satu atau beberapa variabel pada **Control for**. Setiap korelasi kemudian menunjukkan hubungan yang tersisa setelah pengaruh variabel kontrol dikeluarkan dari kedua variabel. Tersedia untuk Pearson dan Spearman; derajat bebasnya *n* − 2 − jumlah variabel kontrol (Kim, 2015).
+6. Tekan **▶ Run Correlation**.
 
-**Anda mendapatkan empat tab:** **Correlation** (matriks), **p-values**, **95% CIs** (interval Fisher's *z*) dan **Heatmap**.
+**Anda mendapatkan satu halaman dengan tiga bagian:** **Correlations** (matriks, dengan nilai *p* di bawah setiap korelasi), **95% CIs** (interval Fisher's *z*, dengan galat baku Bonett dan Wright, 2000, untuk Spearman dan Kendall) dan **Heatmap**.
 
 **Interpretasi.** Pedoman Cohen (1988): |*r*| ≈ .10 kecil, .30 sedang, .50 besar. Korelasi bukan kausalitas, dan pada banyak variabel sebagian hasil yang "signifikan" muncul secara kebetulan, sehingga tersedia opsi koreksi. Selalu periksa diagram pencar (scatterplot) (Bab 6) sebelum memercayai *r*.
 
@@ -431,7 +452,7 @@ Semua grafik memiliki kontrol yang sama (Bagian 6.6) dan mengikuti pengaturan te
 
 ### 9.1 Grafik: peta panas (heatmap) korelasi
 
-**Cara menjalankan.** Buka **Correlation**, pilih dua variabel numerik atau lebih dalam daftar, pilih **metode korelasi** (Pearson, Spearman, …) lalu jalankan analisis. Selain tabel korelasi, muncul tab **Heatmap**.
+**Cara menjalankan.** Buka **Correlation**, pilih dua variabel numerik atau lebih dalam daftar, pilih **metode korelasi** (Pearson, Spearman, …) lalu jalankan analisis. **Heatmap** muncul di bawah tabel korelasi.
 
 ![Peta panas korelasi](images/corr_heatmap.png)
 
@@ -452,8 +473,11 @@ Pada **Test Design**, pilih:
 
 * **Independent Samples** — dua kelompok yang *berbeda* (misalnya Contact vs Control). Memerlukan **Dependent Variable** (numerik) dan **Grouping Variable** dengan tepat dua kategori.
 * **Paired Samples** — orang yang *sama* diukur dua kali (misalnya pra dan pasca). Pilih kedua pengukuran tersebut.
+* **One Sample** — *satu* kelompok dibandingkan dengan nilai tetap, misalnya titik tengah skala atau norma yang telah dipublikasikan. Pilih **Dependent Variable** dan masukkan **Test Value**. Anda memperoleh uji-*t* satu sampel dengan selisih rerata, CI 95%-nya, dan Cohen's *d*, atau uji Wilcoxon signed-rank pada opsi *Non-Parametric*.
 
 Pada **Assumption**, pilih **Parametric (T-Tests)** atau **Non-Parametric (U/W)** (Mann–Whitney *U* untuk kelompok independen, Wilcoxon signed-rank *W* untuk data berpasangan). Opsi **Use Welch's correction if Levene's test is significant** (sampel independen) membuat PsyStat memeriksa asumsi kesamaan varians dengan uji Levene dan beralih ke uji-*t* Welch, yang tidak mengasumsikan varians yang sama, apabila asumsi itu dilanggar; jika tidak, uji-*t* Student klasik yang dilaporkan. Keluaran menyebutkan uji mana yang digunakan. Selain ujinya, Anda mendapatkan **selisih rerata beserta CI 95%-nya** dan **Cohen's *d* dan Hedges' *g* dengan interval kepercayaan 95%** (metode *t* nonsentral; untuk data berpasangan *d*<sub>z</sub>), dan untuk uji nonparametrik **korelasi rank-biserial**. Nilai *p* Mann–Whitney dan Wilcoxon mengikuti `wilcox.test` di R: eksak untuk sampel di bawah 50 tanpa nilai kembar (ties), selain itu menggunakan pendekatan normal dengan koreksi ties dan kontinuitas.
+
+Untuk kelompok independen, selisihnya adalah *kelompok pertama dikurangi kelompok kedua*, dengan kelompok dalam urutan terurut (angka menaik, teks menurut abjad), seperti di R. Dengan demikian tandanya tidak bergantung pada kelompok mana yang muncul lebih dulu dalam berkas.
 
 Tekan **▶ Run Comparison**.
 
@@ -473,7 +497,7 @@ Jika asumsi sangat dilanggar (pencilan yang kuat, sampel yang sangat kecil), ber
 
 ### 10.4 Grafik: plot raincloud
 
-**Cara menjalankan.** Buka **Compare Means**, pilih **Independent samples**, uji parametrik atau nonparametrik, variabel terikat dan variabel pengelompokan, lalu jalankan. Tab **Raincloud** akan ditambahkan.
+**Cara menjalankan.** Buka **Compare Means**, pilih **Independent samples**, uji parametrik atau nonparametrik, variabel terikat dan variabel pengelompokan, lalu jalankan. Plot **Raincloud** muncul di bawah tabel.
 
 ![Plot raincloud](images/compare_raincloud.png)
 
@@ -500,10 +524,10 @@ Jika asumsi sangat dilanggar (pencilan yang kuat, sampel yang sangat kecil), ber
 
 * tabel **ANOVA** dengan ukuran efek (η², η² parsial), dan pemeriksaan asumsi seperti **uji Levene**;
 * **uji Levene** (berpusat median, yaitu Brown–Forsythe) pada semua sel rancangan dan, untuk rancangan satu arah, **ANOVA Welch** (robust terhadap varians yang tidak sama; R: `oneway.test`);
-* **perbandingan berpasangan** (post-hoc) dengan koreksi untuk pengujian berganda: Tukey, Games–Howell bila varians tidak sama (rancangan satu arah), Bonferroni; dan uji Dunn setelah Kruskal–Wallis. Dengan kovariat (ANCOVA) atau beberapa faktor, perbandingannya **berbasis model**: perbandingan ini membandingkan *rerata yang disesuaikan (estimated marginal means)* dengan suku galat model dan penyesuaian Tukey, persis seperti yang dilakukan `emmeans` di R;
+* **perbandingan berpasangan** (post-hoc) dengan koreksi untuk pengujian berganda: Tukey, Games–Howell bila varians tidak sama (rancangan satu arah), Bonferroni; dan **uji Dunn** (Dunn, 1964) setelah Kruskal–Wallis dengan tiga kelompok atau lebih. Uji Dunn membandingkan rerata peringkat dan melaporkan nilai *p* mentah serta nilai *p* terkoreksi Holm; gunakan yang terkoreksi. Dengan kovariat (ANCOVA) atau beberapa faktor, perbandingannya **berbasis model**: perbandingan ini membandingkan *rerata yang disesuaikan (estimated marginal means)* dengan suku galat model dan penyesuaian Tukey, persis seperti yang dilakukan `emmeans` di R;
 * untuk ANCOVA, **rerata kelompok yang disesuaikan** dan pemeriksaan asumsi **homogenitas kemiringan regresi**;
-* untuk beberapa variabel terikat, tab **MANOVA** (Wilks' λ, Pillai's trace) dengan Box's M untuk homogenitas kovarians;
-* plot **Raincloud** per kelompok dan tab **Syntax** dengan kode **R** (`ez`) dan **Python** (`pingouin`) yang dapat direproduksi.
+* untuk beberapa variabel terikat, tabel **MANOVA** (Wilks' λ, Pillai's trace) dengan Box's M untuk homogenitas kovarians;
+* plot **Raincloud** per kelompok dan bagian **Syntax** (terlipat) dengan kode **R** (`ez`) dan **Python** (`pingouin`) yang dapat direproduksi.
 
 **Interpretasi.** η² sekitar .01 kecil, .06 sedang, dan .14 besar (Cohen, 1988). *F* omnibus yang signifikan hanya menyatakan bahwa *sebagian* rerata berbeda; gunakan tabel perbandingan berpasangan untuk melihat yang mana. Jika **interaksi** signifikan, interpretasikan efek sederhana (simple effects), bukan hanya efek utama.
 
@@ -517,13 +541,13 @@ Gunakan ini bila **partisipan yang sama** diukur **tiga kali atau lebih**.
 
 **Hasil yang diperoleh:** uji *F* dalam subjek dengan **uji sfrisitas Mauchly** dan koreksi **Greenhouse–Geisser** (disertai rekomendasi kapan koreksi Huynh–Feldt yang kurang konservatif sesuai digunakan), statistik deskriptif per titik waktu, dan **perbandingan berpasangan terkoreksi Bonferroni** antartitik waktu. Uji **Friedman** disertai tindak lanjut berpasangan berbasis Wilcoxon. Untuk dua titik waktu, gunakan uji-*t* **Paired Samples** di Compare Means.
 
-> **Keterbatasan.** Uji pengukuran berulang menganalisis satu kelompok partisipan. Untuk menganalisis *rancangan campuran* (faktor antarsubjek × waktu), jalankan uji pengukuran berulang secara terpisah untuk setiap kelompok (gunakan **Remove Cases** di Data Management untuk menyisakan satu kelompok, lalu **Undo**), atau gunakan model pertumbuhan laten (Bab 16).
+> **Keterbatasan.** Uji pengukuran berulang menganalisis satu kelompok partisipan. Untuk menganalisis *rancangan campuran* (faktor antarsubjek × waktu), gunakan **Mixed Models** (Bab 23), yang juga mempertahankan partisipan yang melewatkan satu waktu pengukuran.
 
 ### 11.3 Grafik: plot raincloud untuk ANOVA
 
-**Antarsubjek (satu arah).** Jalankan ANOVA seperti pada Bagian 11.1 dengan satu variabel terikat dan satu faktor; tab **Raincloud** menampilkan distribusi variabel terikat pada setiap kelompok (lihat Gambar 10.1 untuk cara membacanya). ANOVA dua arah dan ANCOVA hanya menghasilkan tabel.
+**Antarsubjek (satu arah).** Jalankan ANOVA seperti pada Bagian 11.1 dengan satu variabel terikat dan satu faktor; plot **Raincloud** menampilkan distribusi variabel terikat pada setiap kelompok (lihat Gambar 10.1 untuk cara membacanya). ANOVA dua arah dan ANCOVA hanya menghasilkan tabel.
 
-**Pengukuran berulang.** Buka bagian pengukuran berulang, pilih waktu-waktu pengukuran (misalnya `prejudice_pre`, `prejudice_post`, `prejudice_followup`) dan jalankan. Tab **Raincloud** menampilkan satu awan per waktu pengukuran, hanya dengan partisipan yang datanya lengkap.
+**Pengukuran berulang.** Buka bagian pengukuran berulang, pilih waktu-waktu pengukuran (misalnya `prejudice_pre`, `prejudice_post`, `prejudice_followup`) dan jalankan. Plot **Raincloud** menampilkan satu awan per waktu pengukuran, hanya dengan partisipan yang datanya lengkap.
 
 ![Plot raincloud pengukuran berulang](images/rm_raincloud.png)
 
@@ -556,27 +580,27 @@ Gunakan ini bila **partisipan yang sama** diukur **tiga kali atau lebih**.
 
 ### 12.2 Hasil yang Diperoleh
 
-| Tab | Isi |
+| Bagian | Isi |
 |---|---|
-| **📋 Assumptions** | Normalitas residual (Shapiro–Wilk), heteroskedastisitas (Breusch–Pagan), independensi (Durbin–Watson), **multikolinearitas (VIF dan toleransi)**, serta kasus berpengaruh yang ditandai |
-| **📊 Results** | Statistik deskriptif, ringkasan model (*R*², *R*² yang disesuaikan, *F*), koefisien (*B*, *SE*, β, *t*, *p*, CI); untuk model logistik: rasio odds, tabel klasifikasi, pseudo-*R*² McFadden/Nagelkerke, dan uji Hosmer–Lemeshow; model ordinal menambahkan parameter ambang (cut-point); Ridge/Lasso menampilkan koefisien terpenalti untuk prediktor yang distandardisasi; **Reproducible Syntax** (R dan Python) di bagian akhir |
-| **Obs vs Pred, Residuals, Q-Q Plot, Cook's** | Grafik diagnostik |
-| **📈 Diagnostics — ROC** | (Model logistik) kurva ROC dan AUC |
+| **Assumptions** | Normalitas residual (Shapiro–Wilk), heteroskedastisitas (Breusch–Pagan), independensi (Durbin–Watson), **multikolinearitas (VIF dan toleransi)**, serta kasus berpengaruh yang ditandai |
+| **Results** | Statistik deskriptif, ringkasan model (*R*², *R*² yang disesuaikan, *F*), koefisien (*B*, *SE*, β, *t*, *p*, CI); untuk model logistik: rasio odds, tabel klasifikasi, pseudo-*R*² McFadden/Nagelkerke, dan uji Hosmer–Lemeshow; model ordinal menambahkan parameter ambang (cut-point); Ridge/Lasso menampilkan koefisien terpenalti untuk prediktor yang distandardisasi; **Reproducible Syntax** (R dan Python) di bagian akhir |
+| **Obs vs Pred, Residuals, Q-Q Plot, Cook's D** | Grafik diagnostik |
+| **ROC Curve** | (Model logistik) kurva ROC dan AUC |
 
 ### 12.3 Interpretasi
 
 * *B* adalah perubahan pada Y untuk setiap perubahan satu unit pada prediktor, dengan prediktor lain dipertahankan konstan; β adalah versi terstandardisasinya, yang dapat dibandingkan antarprediktor.
 * **VIF** di atas 5 (terlebih di atas 10) menandakan kolinearitas yang bermasalah.
 * Jika plot Q-Q atau uji Breusch–Pagan menunjukkan pelanggaran asumsi yang serius, pertimbangkan transformasi, pendekatan yang robust, atau model yang berbeda.
-* Laporkan *R*², koefisien beserta interval kepercayaan, dan ukuran sampel. Contoh: *"Prasangka pra-tes, kualitas kontak, dan kecemasan bersama-sama menjelaskan 56% varians prasangka pasca-tes, R² = .56."* (data eksperimen, lihat Bab 25).
+* Laporkan *R*², koefisien beserta interval kepercayaan, dan ukuran sampel. Contoh: *"Prasangka pra-tes, kualitas kontak, dan kecemasan bersama-sama menjelaskan 56% varians prasangka pasca-tes, R² = .56."* (data eksperimen, lihat Bab 27).
 
 ### 12.4 Grafik: diagnostik regresi dan kurva ROC
 
-![Modul Regression dengan tab diagnostik](images/ui_regression.png)
+![Modul Regression dengan satu halaman hasil](images/ui_regression.png)
 
-*Gambar 12.1. Modul Regression: tab hasil diikuti oleh satu tab untuk setiap plot diagnostik.*
+*Gambar 12.1. Modul Regression: satu kali analisis menghasilkan satu halaman. Tombol di bagian atas melompat ke tabel, pemeriksaan asumsi, dan setiap plot diagnostik.*
 
-**Cara menjalankan (regresi linear).** Buka **Regression**, pilih *Linear Regression (OLS)*, variabel terikat, dan prediktor (Block 1, dan jika perlu Block 2), lalu jalankan. Empat tab grafik ditambahkan setelah tab *Results*: **Obs vs Pred**, **Residuals**, **Q-Q Plot** dan **Cook's D**. Tab *Assumptions* menjelaskan pemeriksaan asumsi dengan kata-kata.
+**Cara menjalankan (regresi linear).** Buka **Regression**, pilih *Linear Regression (OLS)*, variabel terikat, dan prediktor (Block 1, dan jika perlu Block 2), lalu jalankan. Empat grafik muncul setelah tabel: **Obs vs Pred**, **Residuals**, **Q-Q Plot** dan **Cook's D**. Bagian *Assumptions* menjelaskan pemeriksaan asumsi dengan kata-kata.
 
 | Plot | Yang ditampilkan | Yang ingin Anda lihat |
 |---|---|---|
@@ -601,7 +625,7 @@ Gunakan ini bila **partisipan yang sama** diukur **tiga kali atau lebih**.
 
 *Gambar 12.5. Jarak Cook untuk setiap observasi.*
 
-**Regresi logistik: kurva ROC.** Pilih *Logistic Regression*, variabel terikat dengan dua nilai, dan prediktor, lalu jalankan. Tab **Diagnostics – ROC** menampilkan kurva sensitivitas terhadap 1 − spesifisitas beserta **AUC**. Diagonal putus-putus menunjukkan tingkat peluang (AUC = .50); semakin dekat kurva ke sudut kiri atas, semakin baik model membedakan kedua kelompok.
+**Regresi logistik: kurva ROC.** Pilih *Logistic Regression*, variabel terikat dengan dua nilai, dan prediktor, lalu jalankan. Bagian **ROC Curve** menampilkan kurva sensitivitas terhadap 1 − spesifisitas beserta **AUC**. Diagonal putus-putus menunjukkan tingkat peluang (AUC = .50); semakin dekat kurva ke sudut kiri atas, semakin baik model membedakan kedua kelompok.
 
 ![Kurva ROC](images/reg_roc.png)
 
@@ -627,7 +651,7 @@ Gunakan ini bila **partisipan yang sama** diukur **tiga kali atau lebih**.
 * **Koefisien jalur**: *a* (X→M), *b* (M→Y dengan X dikendalikan), *c′* (efek langsung) dan *c* (efek total), masing-masing dengan *SE*, *t*, *p*.
 * **Varians yang dijelaskan (R²)** untuk setiap persamaan regresi (persamaan M, persamaan Y lengkap, dan persamaan efek total), beserta *R*² yang disesuaikan, uji *F*, dan **ΔR²** yang menunjukkan apa yang ditambahkan mediator pada model hasil.
 * **Efek tidak langsung *a × b*** dengan **interval kepercayaan bootstrap persentil** (Preacher & Hayes, 2008) dan **uji Sobel** sebagai pembanding.
-* Tab **Path Diagram** dan tab **Bootstrap Distributions** (histogram *a × b*).
+* **Path Diagram** dan histogram **Bootstrap** dari *a × b*, berdampingan.
 * Satu kalimat **tulisan gaya APA** dan sintaks yang dapat direproduksi.
 
 ### 13.3 Interpretasi
@@ -636,7 +660,7 @@ Efek tidak langsung **signifikan apabila CI bootstrap-nya tidak mencakup nol**. 
 
 ### 13.4 Grafik: diagram jalur dan distribusi bootstrap
 
-**Cara menjalankan.** Buka **Mediation Analysis**, pilih prediktor (X), mediator (M) dan hasil (Y), atur jumlah resampel bootstrap, lalu jalankan. Dua tab grafik muncul: **Path Diagram** dan **Bootstrap**.
+**Cara menjalankan.** Buka **Mediation Analysis**, pilih prediktor (X), mediator (M) dan hasil (Y), atur jumlah resampel bootstrap, lalu jalankan. Dua grafik muncul di bawah tabel: **Path Diagram** dan **Bootstrap**.
 
 ![Diagram jalur mediasi](images/med_path.png)
 
@@ -666,7 +690,7 @@ Gunakan CATPCA untuk eksplorasi dan reduksi data. Jika tujuan Anda adalah mengid
 
 ### 14.1 Grafik: biplot
 
-**Cara menjalankan.** Buka **Categorical PCA (CATPCA)**, pilih variabel, tentukan jumlah dimensi, lalu jalankan. Tab **Biplot** menampilkan dua dimensi pertama.
+**Cara menjalankan.** Buka **Categorical PCA (CATPCA)**, pilih variabel, tentukan jumlah dimensi, lalu jalankan. **Biplot** menampilkan dua dimensi pertama.
 
 ![Biplot CATPCA](images/catpca_biplot.png)
 
@@ -695,7 +719,7 @@ Gunakan CATPCA untuk eksplorasi dan reduksi data. Jika tujuan Anda adalah mengid
 
 ### 15.1 Grafik: plot profil dan tampilan PCA
 
-**Cara menjalankan.** Buka **Cluster & Profile Analysis (LCA)**, pilih variabel indikator, pilih metode (*Latent Profile Analysis*, *K-Means* atau *Hierarchical*) dan jumlah kelas *k*, lalu jalankan. Dua tab grafik muncul: **Profile Plot** dan **PCA View**.
+**Cara menjalankan.** Buka **Cluster & Profile Analysis (LCA)**, pilih variabel indikator, pilih metode (*Latent Profile Analysis*, *K-Means* atau *Hierarchical*) dan jumlah kelas *k*, lalu jalankan. Dua grafik muncul di bawah tabel: **Profile Plot** dan **PCA View**.
 
 ![Plot profil](images/lpa_profile.png)
 
@@ -772,9 +796,9 @@ Gunakan fitur ini untuk memodelkan **perubahan individual** pada **tiga gelomban
 
 ### 17.3 Hasil yang Anda peroleh
 
-* Tab **Assumptions & Scree**: ukuran kecukupan sampling **KMO** dan **uji sferisitas Bartlett** (memeriksa apakah korelasi antarbutir cukup besar untuk difaktorkan), **plot scree**, dan **analisis paralel**.
-* Tab **Matrix & Corr**: *Total Variance Explained*, **muatan faktor dan komunalitas**, **konsistensi internal** (α Cronbach dan ω McDonald) per faktor, serta **matriks korelasi faktor** (untuk rotasi oblik).
-* Tab **Syntax**: kode R (`psych`, `GPArotation`) yang dapat direproduksi.
+* **Assumptions** dan **Scree Plot**: ukuran kecukupan sampling **KMO** dan **uji sferisitas Bartlett** (memeriksa apakah korelasi antarbutir cukup besar untuk difaktorkan), **plot scree**, dan **analisis paralel**.
+* **Factor Loadings**: *Total Variance Explained*, **muatan faktor dan komunalitas**, **konsistensi internal** (α Cronbach dan ω McDonald) per faktor, serta **matriks korelasi faktor** (untuk rotasi oblik).
+* **Syntax** (terlipat): kode R (`psych`, `GPArotation`) yang dapat direproduksi.
 
 ### 17.4 Menginterpretasi
 
@@ -785,7 +809,7 @@ Gunakan fitur ini untuk memodelkan **perubahan individual** pada **tiga gelomban
 
 ### 17.5 Grafik: plot scree dengan analisis paralel
 
-**Cara menjalankan.** Buka **Exploratory (EFA)**, pilih butir, tentukan jumlah faktor, metode ekstraksi, dan rotasi, lalu jalankan. Tab **Assumptions & Scree** memuat plot scree.
+**Cara menjalankan.** Buka **Exploratory (EFA)**, pilih butir, tentukan jumlah faktor, metode ekstraksi, dan rotasi, lalu jalankan. Bagian **Scree Plot** memuat plotnya.
 
 ![Plot scree dengan analisis paralel](images/efa_scree.png)
 
@@ -815,10 +839,10 @@ Setiap faktor laten membutuhkan sedikitnya tiga indikator agar solusinya unik (d
 
 | Option | Choices | Notes |
 |---|---|---|
-| **Estimator** | **ML** – Maximum Likelihood (SE teori normal) · **MLR** – ML dengan SE robust (sandwich) dan χ² terskala | Gunakan **MLR** ketika data jelas menyimpang dari normalitas multivariat (butir yang miring atau berekor berat). Estimasi titiknya sama dengan ML; galat bakunya adalah estimasi sandwich Huber–White (informasi teramati) dan statistik ujinya adalah **χ² terskala Yuan–Bentler** ("varian Mplus" yang digunakan lavaan), dengan CFI, TLI, dan RMSEA terskala serta **robust** (Brosseau-Liard & Savalei, 2014). MLR dapat dikombinasikan dengan FIML. |
+| **Estimator** | **ML** – Maximum Likelihood (SE teori normal) · **MLR** – ML dengan SE robust (sandwich) dan χ² terskala · **WLSMV** – untuk butir ordinal | Gunakan **WLSMV** untuk butir Likert dengan paling banyak lima pilihan jawaban dan untuk butir ya/tidak (Bagian 18.5). Gunakan **MLR** ketika data jelas menyimpang dari normalitas multivariat (butir yang miring atau berekor berat). Estimasi titiknya sama dengan ML; galat bakunya adalah estimasi sandwich Huber–White (informasi teramati) dan statistik ujinya adalah **χ² terskala Yuan–Bentler** ("varian Mplus" yang digunakan lavaan), dengan CFI, TLI, dan RMSEA terskala serta **robust** (Brosseau-Liard & Savalei, 2014). MLR dapat dikombinasikan dengan FIML. |
 | **Data metric** | **Standardised** – data berskor-z (tak terstandar = Std.all) · **Raw data** – estimasi dalam skala asli instrumen | Pilih *Raw* jika Anda menginginkan muatan tak terstandar dalam satuan butir Anda (muatan pertama setiap faktor ditetapkan 1). Std.lv dan Std.all selalu dilaporkan, dihitung dari matriks kovarians implikasi model. Statistik kecocokan model sama pada kedua metrik. |
 | **Missing data method** | **Listwise deletion** (bawaan) · **FIML** (memakai semua baris yang memiliki sedikitnya satu nilai teramati) | Keduanya menghasilkan kumpulan indeks kecocokan yang lengkap. FIML mengestimasi struktur rerata (intersep dihitung sebagai parameter, sehingga AIC/BIC dan jumlah parameter lebih besar) dan, bersama MLR, memakai indeks kecocokan robust terkoreksi-FIML dari Zhang & Savalei (2023). Setara dengan `lavaan::cfa(..., missing = "fiml")`; penghapusan listwise adalah bawaan lavaan. |
-| **My indicators are ordinal (Likert ≤ 5 pts) — show warning** | kotak centang | Menampilkan peringatan bahwa ML pada butir ordinal dengan sedikit kategori dapat mendistorsi muatan dan kecocokan model (lihat 18.4). |
+| **Grouping variable (optional)** | tidak ada, atau variabel dengan 2–10 kelompok | Menguji apakah kuesioner bekerja dengan cara yang sama pada setiap kelompok (Bagian 18.6). |
 
 Tekan **▶ Run CFA**.
 
@@ -828,15 +852,49 @@ Tekan **▶ Run CFA**.
 * **Model Fit Indices**: χ² (db, *p*), CFI, TLI, NFI, GFI, RMSEA, SRMR, AIC, dan BIC, masing-masing dengan pedoman (CFI/TLI ≥ .95 sangat baik, ≥ .90 dapat diterima; RMSEA ≤ .06 sangat baik, ≤ .08 dapat diterima; SRMR ≤ .08; Hu & Bentler, 1999). Tabel ini memiliki kolom **Standard** dan, dengan MLR, kolom **Scaled** dan **Robust**; log-likelihood (H0 dan tak terbatas), AIC, BIC, dan BIC yang disesuaikan ukuran sampel bersifat teori normal dan, pada struktur rerata, menghitung intersep sebagai parameter. SRMR adalah versi Bentler dan menyertakan residual rerata ketika struktur rerata dipasang, sebagaimana dilaporkan lavaan.
 * **Parameter Estimates**: muatan (tak terstandar, Std.lv, Std.all), varians, dan kovarians beserta SE, *z*, dan *p*; muatan pertama setiap faktor ditetapkan dan tidak memiliki SE.
 * **Construct Reliability and Validity**: α Cronbach, ω McDonald, **composite reliability (CR)** (reliabilitas komposit) dan **average variance extracted (AVE)** (rerata varians terekstraksi), beserta pemeriksaan **Fornell–Larcker** untuk validitas diskriminan (akar kuadrat AVE setiap konstruk seharusnya melebihi korelasinya dengan konstruk lain).
-* Tab **Modification Indices**: parameter tetap mana (misalnya kovarians residual) yang paling akan memperbaiki kecocokan model.
+* **Residual Correlations**: pasangan butir yang korelasinya paling buruk direproduksi oleh model. Bagian ini menunjukkan letak ketidakcocokan model.
 
 ### 18.4 Menginterpretasi dan melaporkan
 
 * Nilai kecocokan model dengan **beberapa indeks sekaligus**. χ² hampir selalu signifikan pada sampel besar dan tidak boleh menjadi satu-satunya kriteria.
 * Muatan terstandar .50–.70 atau lebih tinggi menunjukkan indikator yang memadai; AVE ≥ .50 dan CR ≥ .70 adalah patokan yang umum (Fornell & Larcker, 1981).
-* **Modification indices** bersifat digerakkan oleh data. Menambahkan jalur hanya karena indeksnya besar memanfaatkan kebetulan; lakukan hanya perubahan yang dapat Anda justifikasi secara teoretis, dan nyatakan hal itu dalam makalah.
-* **Data ordinal.** Butir Likert dengan lima kategori atau kurang, secara ketat, bersifat ordinal. ML (dan MLR) memperlakukannya sebagai kontinu, yang cukup dapat diterima dengan lima kategori atau lebih dan kemiringan sedang, tetapi menaksir muatan terlalu rendah pada kondisi lain. Estimator ordinal khusus (WLSMV dengan korelasi polikorik) tidak tersedia di PsyStat; gunakan `lavaan` di R untuk keperluan tersebut.
-* **Contoh pelaporan.** *"Model empat faktor cocok dengan data secara baik, χ²(84) = 84.0, p = .48, CFI = 1.00, TLI = 1.00, RMSEA = .002, SRMR = .04."* (data survei contoh; lihat Bab 25).
+* **Korelasi residual yang besar** adalah petunjuk yang digerakkan oleh data. Menambahkan jalur hanya karena residualnya besar memanfaatkan kebetulan; lakukan hanya perubahan yang dapat Anda justifikasi secara teoretis, dan nyatakan hal itu dalam makalah.
+* **Data ordinal.** Butir Likert dengan lima kategori atau kurang, secara ketat, bersifat ordinal. ML (dan MLR) memperlakukannya sebagai kontinu, yang cukup dapat diterima dengan lima kategori atau lebih dan kemiringan sedang, tetapi menaksir muatan terlalu rendah pada kondisi lain. Pilih **WLSMV** untuk butir seperti itu (Bagian 18.5).
+* **Contoh pelaporan.** *"Model empat faktor cocok dengan data secara baik, χ²(84) = 84.0, p = .48, CFI = 1.00, TLI = 1.00, RMSEA = .002, SRMR = .04."* (data survei contoh; lihat Bab 27).
+
+### 18.5 Butir ordinal (WLSMV)
+
+Jawaban pada skala 3 sampai 5 poin adalah kategori berurutan, bukan hasil pengukuran. **WLSMV** mengasumsikan bahwa di balik setiap butir terdapat respons kontinu yang berdistribusi normal. Metode ini mengestimasi **ambang** (titik ketika orang berpindah dari satu pilihan ke pilihan berikutnya) dan **korelasi polikorik**, lalu mencocokkan model dengan korelasi tersebut memakai galat baku robust (Flora & Curran, 2004).
+
+1. Masukkan model dan pilih **Estimator → WLSMV**. Semua butir diperlakukan sebagai ordinal. Opsi metrik data, data hilang, dan kelompok dinonaktifkan, karena WLSMV bekerja dengan kasus lengkap dalam satu kelompok.
+2. Tekan **▶ Run CFA**.
+
+**Yang Anda peroleh:** indeks kecocokan dengan kolom **Standard** dan **Scaled**, muatan (Std.all adalah muatan bergaya korelasi pada respons yang mendasarinya), reliabilitas, korelasi residual, serta ambang dan korelasi polikorik. **Laporkan kolom Scaled.** Estimasi, galat baku, dan kecocokan mengikuti `lavaan::cfa(..., ordered = TRUE)`.
+
+* Disarankan sekitar 200 kasus atau lebih. PsyStat memperingatkan jika suatu pilihan jawaban dipilih oleh kurang dari lima orang; menggabungkannya dengan kategori di sebelahnya dapat membantu.
+* Untuk ketidakcocokan yang sama, CFI dan RMSEA cenderung tampak lebih baik dengan WLSMV daripada dengan ML (Xia & Yang, 2019), jadi periksa juga SRMR dan korelasi residual.
+
+### 18.6 Membandingkan kelompok: invariansi pengukuran
+
+Apakah sebuah kuesioner mengukur hal yang sama dengan cara yang sama pada perempuan dan laki-laki, atau di dua negara? Tanpa itu, perbedaan skor rata-rata dapat berasal dari butirnya, bukan dari sifat yang diukur.
+
+1. Masukkan model, pilih **ML** atau **MLR**, dan pilih **Grouping variable** dengan 2 sampai 10 kelompok.
+2. Tekan **▶ Run CFA**. Empat model diestimasi, masing-masing lebih ketat daripada sebelumnya:
+
+| Tingkat | Sama di semua kelompok | Yang dimungkinkan |
+|---|---|---|
+| **Configural** | butir yang sama pada faktor yang sama | Strukturnya sama |
+| **Metric** | + muatan | Membandingkan hubungan faktor dengan variabel lain |
+| **Scalar** | + intersep | Membandingkan rata-rata faktor |
+| **Strict** | + varians residual | Membandingkan skor skala teramati |
+
+**Membaca hasil.** Tabel pertama memuat kecocokan setiap model. Tabel kedua memuat perubahan dari model sebelumnya. Suatu tingkat dianggap *supported* jika CFI turun paling banyak .010 dan RMSEA naik paling banyak .015 (Chen, 2007; Cheung & Rensvold, 2002). Uji selisih χ² juga ditampilkan (Satorra & Bentler, 2001, untuk MLR), tetapi uji ini menandai perbedaan kecil pada sampel besar. Di bawahnya terdapat **rata-rata faktor** dibandingkan dengan kelompok pertama (dari model scalar), **muatan per kelompok**, dan semua estimasi per tingkat dalam bagian terlipat.
+
+* Periksa model configural terlebih dahulu. Jika model itu tidak cocok, langkah berikutnya kurang bermakna.
+* Kelompok dengan kasus terlalu sedikit untuk modelnya dikeluarkan, dan halaman hasil menyebutkannya. Upayakan 100 sampai 200 orang per kelompok.
+* Dengan data skor-z, semua kelompok ditempatkan pada satu skala bersama sehingga tetap dapat dibandingkan.
+
+**Contoh pelaporan.** *"Invariansi metrik antarsekolah didukung (ΔCFI = −.002, ΔRMSEA = −.004), tetapi invariansi skalar tidak (ΔCFI = −.038, ΔRMSEA = .015); karena itu rata-rata faktor tidak dibandingkan."*
 
 ---
 
@@ -877,7 +935,7 @@ Tab **SEM Results** memiliki bagian yang sama dengan CFA (informasi model, indek
 
 ### 19.4 Praktik yang baik
 
-Tentukan model berdasarkan teori *sebelum* melihat data; periksa model pengukuran dengan CFA terlebih dahulu; hindari menambahkan banyak jalur demi memperbaiki kecocokan model; dan laporkan model lengkap dengan semua indeks kecocokan. Model yang cocok dengan baik *konsisten dengan* teori Anda tetapi tidak membuktikannya, karena model-model ekuivalen dapat cocok sama baiknya. Variabel diubah menjadi skor-z sebelum dipasang, sehingga estimasi tak terstandar sama dengan Std.all pada modul ini.
+Tentukan model berdasarkan teori *sebelum* melihat data; periksa model pengukuran dengan CFA terlebih dahulu; hindari menambahkan banyak jalur demi memperbaiki kecocokan model; dan laporkan model lengkap dengan semua indeks kecocokan. Model yang cocok dengan baik *konsisten dengan* teori Anda tetapi tidak membuktikannya, karena model-model ekuivalen dapat cocok sama baiknya.
 
 ---
 
@@ -930,7 +988,7 @@ Tentukan model berdasarkan teori *sebelum* melihat data; periksa model pengukura
 
 *Gambar 20.1. Modul Network Analysis.*
 
-**Cara menjalankan.** Buka **Network Analysis**, pilih variabel, pilih metode estimasi, atur opsi tampilan (Bagian 20.2), lalu jalankan. Tiga tab akan muncul: **Network Plot**, **Centrality Charts**, dan **Bridge Analysis**.
+**Cara menjalankan.** Buka **Network Analysis**, pilih variabel, pilih metode estimasi, atur opsi tampilan (Bagian 20.2), lalu jalankan. Tiga grafik muncul di bawah metrik: **Network Plot**, **Centrality Charts**, dan **Bridge Analysis**.
 
 ![Plot jaringan](images/sna_network.png)
 
@@ -969,7 +1027,7 @@ Pilih **Two-tailed** atau **One-tailed** (uji satu arah memerlukan alasan awal y
 
 ### 21.3 Keluaran
 
-Tab **Power Calculation** (ringkasan input dan hasil bergaya G*Power, ditambah konvensi Cohen 1988 untuk efek kecil/sedang/besar) dan tab **Power Curve** yang menampilkan daya sebagai fungsi dari ukuran sampel.
+Bagian **Results** (ringkasan input dan hasil bergaya G*Power, ditambah konvensi Cohen 1988 untuk efek kecil/sedang/besar) dan **Power Curve** yang menampilkan daya sebagai fungsi dari ukuran sampel.
 
 ### 21.4 Praktik yang baik
 
@@ -980,7 +1038,7 @@ Tab **Power Calculation** (ringkasan input dan hasil bergaya G*Power, ditambah k
 
 ### 21.5 Grafik: kurva daya dan penggaris ukuran efek
 
-**Cara menjalankan.** Buka **Power Analysis**, pilih uji, mode (misalnya *A priori* untuk menghitung ukuran sampel yang diperlukan), ukuran efek yang diharapkan, α, dan daya, lalu tekan tombol hitung. Tab **Power Curve** menampilkan dua grafik.
+**Cara menjalankan.** Buka **Power Analysis**, pilih uji, mode (misalnya *A priori* untuk menghitung ukuran sampel yang diperlukan), ukuran efek yang diharapkan, α, dan daya, lalu tekan tombol hitung. Bagian **Power Curve** menampilkan dua grafik.
 
 ![Kurva daya](images/power_curve.png)
 
@@ -1035,45 +1093,141 @@ Di bawah tabel, sebuah **catatan** memberikan prior, metode, pernyataan dalam ba
 
 ---
 
-## 23. Mengekspor, menyimpan, dan pengaturan
+## 23. Mixed Models
 
-### 23.1 Mengekspor hasil
+*Bilah modul: **Mixed Models (Multilevel)**.* Regresi linear untuk pengamatan yang saling berkaitan: pengukuran berulang pada orang yang sama, siswa dalam kelas, karyawan dalam tim. Regresi biasa memperlakukan pengamatan seperti itu sebagai independen dan menghasilkan galat baku yang terlalu kecil.
 
-Setiap panel hasil memiliki tombol **💾 Export to HTML/Word**. Tombol ini menyimpan **tab yang sedang ditampilkan** sebagai:
+### 23.1 Kapan menggunakannya
 
-* **.html** – dapat dibuka di peramban apa pun dan dapat ditempelkan ke Word atau Google Docs dengan format yang tetap utuh; atau
-* **.doc** – berkas yang kompatibel dengan Word (berbasis HTML), yang dapat langsung dibuka di Microsoft Word, LibreOffice, dan Pages.
+* **Data longitudinal**, juga dengan waktu pengukuran yang terlewat. ANOVA pengukuran berulang membuang semua orang yang melewatkan satu waktu; model campuran memakai setiap pengukuran yang ada.
+* **Rancangan kelompok × waktu**, misalnya kelompok intervensi dan kontrol yang diukur tiga kali. Interaksinya menunjukkan apakah kedua kelompok berubah secara berbeda.
+* **Data bersarang**, misalnya siswa dalam kelas, dengan prediktor tingkat siswa dan tingkat kelas.
 
-Tabel mempertahankan gaya APA. Grafik diekspor sebagai berkas gambar dengan **Save 300 DPI** (tombol di jendela grafik).
+Variabel hasil harus numerik. Tersedia satu variabel pengelompokan.
 
-### 23.2 APA Mode
+### 23.2 Pengaturan
+
+1. Pilih susunan data Anda di bawah **My data are**:
+   * **Long: one row per observation.** Pilih **Dependent Variable** dan **Grouping variable** (orang, kelas, …).
+   * **Wide: repeated measurements in columns.** Pilih kolomnya, misalnya `prejudice_pre`, `prejudice_post`, `prejudice_followup`. PsyStat menyusunnya kembali sendiri; data Anda tidak diubah. Urutan dalam dataset dianggap sebagai urutan waktu. Pilih **Time as** *Categories* untuk membandingkan waktu pengukuran, atau *Number* untuk mengestimasi garis lurus.
+2. Pilih **Predictors**. Variabel teks, dan variabel yang ditandai *Nominal* di Variable Info, diperlakukan sebagai kategori; sisanya sebagai angka.
+3. Opsional: **Random slopes** membiarkan pengaruh prediktor numerik berbeda antarkelompok. Pada data wide, centang **Random slope of time** (memerlukan sedikitnya tiga waktu pengukuran dan waktu sebagai angka).
+4. Opsional: **Interactions** (semua interaksi dua arah, atau juga tiga arah) dan **Centre numeric predictors at their mean**.
+5. **Estimation:** biarkan pada **REML**. Pilih **ML** hanya untuk membandingkan AIC atau BIC dari model dengan prediktor yang berbeda.
+6. Tekan **▶ Run Mixed Model**.
+
+### 23.3 Hasil yang diperoleh
+
+* **Fixed Effects**: estimasi, *SE*, *t*, *p*, dan CI 95%, dengan derajat kebebasan menurut metode Satterthwaite (seperti `lmerTest`; Kuznetsova et al., 2017).
+* **Tests of the Terms (Type III)**: satu uji *F* per prediktor dan interaksi, untuk model dengan kategori atau interaksi.
+* **Random Effects**: varians dan *SD* antarkelompok dan di dalam kelompok, serta uji untuk bagian acaknya.
+* **Model Fit**: *R*² marginal (hanya prediktor), *R*² kondisional (prediktor dan kelompok; Nakagawa & Schielzeth, 2013), **ICC**, log-likelihood, AIC, dan BIC.
+* Teks laporan bergaya APA, empat grafik, dan model yang sama sebagai kode R.
+
+![Hasil model campuran](images/ui_mixed.png)
+
+*Gambar 23.1. Rancangan kelompok × waktu dalam format wide.*
+
+### 23.4 Interpretasi
+
+* **ICC** = .70 berarti 70% varians yang tersisa setelah prediktor berada di antara orang (atau kelas). ICC mendekati 0 berarti pengelompokan hampir tidak berpengaruh.
+* **Interaksi waktu dan kelompok yang signifikan** menunjukkan bahwa kelompok-kelompok berubah secara berbeda. Tafsirkan efek utama dengan hati-hati: efek itu berlaku untuk kategori pertama dari variabel lainnya.
+* **Singular fit** berarti data tidak mendukung suatu efek acak. Hilangkan random slope.
+* Dengan kurang dari sekitar 20 kelompok, varians antarkelompok tidak pasti (Maas & Hox, 2005).
+
+![Garis estimasi per orang](images/mixed_lines.png)
+
+*Gambar 23.2. Garis estimasi per orang, dengan rata-rata teramati berwarna merah.*
+
+**Cara membaca grafik.** *Fitted Lines*: apakah orang berbeda dalam tingkat atau dalam perubahan? *Random Intercepts*: kelompok yang jauh dari yang lain perlu diperiksa. *Residuals* seharusnya membentuk pita merata di sekitar nol, dan titik-titik pada *Q-Q Plot* seharusnya mengikuti garis.
+
+### 23.5 Contoh pelaporan (data eksperimen)
+
+*"Model campuran linear dengan intersep acak per orang dicocokkan pada 879 pengamatan dari 300 partisipan. Prasangka berubah secara berbeda pada kedua kondisi, F(2, 577.6) = 13.84, p < .001. Pada kelompok kontak, prasangka turun dari pra-tes ke pasca-tes, b = −0.18, SE = 0.05, p < .001; penurunan ini tidak terdapat pada kelompok kontrol (interaksi b = 0.28, SE = 0.08, p < .001)."*
+
+---
+
+## 24. Multiple Imputation
+
+*Bilah modul: **Multiple Imputation**.* Menangani nilai hilang tanpa membuang kasus dan tanpa berpura-pura bahwa nilai yang hilang itu diketahui.
+
+### 24.1 Gagasannya
+
+1. Setiap nilai hilang diisi beberapa kali (bawaan: 20) dengan nilai yang masuk akal, yang diprediksi dari variabel lain.
+2. Analisis dijalankan pada setiap dataset yang telah lengkap.
+3. Hasilnya digabungkan dengan **aturan Rubin** (Rubin, 1987). Sebaran antardataset menunjukkan seberapa tidak pasti nilai yang hilang, dan ketidakpastian itu ditambahkan pada galat baku.
+
+Cara ini sahih jika hilangnya data hanya bergantung pada variabel dalam model imputasi (*missing at random*). Tidak ada metode yang dapat memeriksa hal ini dari data saja. **Jangan** mengisi nilai hilang satu kali dengan rata-rata: cara itu membuat pengaruh dan galat baku terlalu kecil.
+
+### 24.2 Pengaturan
+
+1. Di bawah **Variables in the imputation model**, pilih variabel analisis Anda **dan** variabel yang berkaitan dengannya atau dengan hilangnya data. Variabel hasil juga harus masuk ke dalam model; variabel yang Anda pilih untuk analisis ditambahkan secara otomatis.
+2. **Method for numbers:** *Predictive mean matching* mengisi dengan nilai yang ada dalam data, sehingga skala mempertahankan rentangnya dan bilangan bulat tetap bulat. Kategori selalu diimputasi dengan regresi logistik.
+3. **Number of imputations:** sedikitnya sebesar persentase kasus yang tidak lengkap (White et al., 2011). PsyStat memperingatkan jika jumlahnya terlalu kecil.
+4. **Random seed:** seed yang sama memberikan hasil yang sama. Sebutkan dalam makalah Anda.
+5. Pilih **Analysis**: *Linear regression*, *Logistic regression*, atau *None: only impute*. Kemudian pilih **Dependent Variable** dan **Predictors**.
+6. Tekan **▶ Run Multiple Imputation**.
+
+**Save Imputed Data…** menulis semua dataset lengkap secara berurutan ke bawah, dengan kolom `.imp` (0 = data asli) dan `.id`. Ini adalah format long dari paket R `mice` (dibaca dengan `as.mids()`). Di SPSS, ganti nama `.imp` menjadi `Imputation_` dan pisahkan berkas berdasarkan variabel itu.
+
+### 24.3 Hasil yang diperoleh
+
+* **Regresi gabungan**: estimasi, *SE*, *t*, *p*, dan CI 95%, rasio odds untuk regresi logistik, serta proporsi **informasi yang hilang** per koefisien.
+* **Uji bersama** untuk semua prediktor dan untuk setiap prediktor kategorik, serta *R*² gabungan untuk regresi linear.
+* Perbandingan dengan **hanya kasus lengkap**.
+* **Missing Values**: berapa banyak yang hilang per variabel, bagaimana diimputasi, dan pola mana yang muncul.
+
+![Trace plot imputasi](images/imp_trace.png)
+
+*Gambar 24.1. Trace plot. Setiap garis adalah satu imputasi.*
+
+**Cara membaca grafik.** Pada **Trace Plot**, garis-garis seharusnya bercampur tanpa kecenderungan naik atau turun. Jika di akhir masih naik atau turun, tambah **Iterations**. **Observed & Imputed** membandingkan distribusinya. Keduanya boleh berbeda jika nilai hilang secara *missing at random*; bentuk yang tidak masuk akal menjadi alasan untuk memeriksa model imputasi.
+
+### 24.4 Pelaporan
+
+Sebutkan berapa banyak data yang hilang, metodenya, jumlah imputasi dan iterasi, variabel dalam model imputasi, dan cara penggabungan hasilnya. Teks laporan bergaya APA memuat drafnya. Jika kesimpulannya berbeda dari kasus lengkap, laporkan keduanya.
+
+---
+
+## 25. Mengekspor, menyimpan, dan pengaturan
+
+### 25.1 Mengekspor hasil
+
+Setiap panel hasil memiliki tombol **💾 Export to Word/HTML**. Tombol ini menyimpan **semua tab hasil modul tersebut**, tabel dan grafik, dalam satu berkas. **File → Export All Results (Word/HTML)…** (Ctrl/Cmd + E) melakukan hal yang sama untuk semua modul sekaligus. Pilih:
+
+* **.docx** – dokumen Word dengan tabel asli bergaya APA yang dapat disunting (Times New Roman, hanya garis horizontal). Tabel yang lebar ditempatkan pada halaman lanskap; atau
+* **.html** – satu berkas mandiri yang dapat dibuka di peramban apa pun.
+
+Untuk menyimpan satu grafik sebagai berkas gambar, gunakan **Save 300 DPI** di jendela grafik.
+
+### 25.2 APA Mode
 
 Di kanan atas jendela, sakelar **Exploratory Mode / APA Mode** mengatur tampilan tabel hasil.
 
 * **Exploratory Mode** (bawaan): sorotan warna dan lencana membuat hasil mudah dipindai dengan cepat.
 * **APA Mode**: tabel hitam-putih bergaya jurnal (Times New Roman, hanya nilai *p* yang dicetak tebal, tanpa warna). Gunakan mode ini jika Anda ingin menempelkan tabel langsung ke naskah.
 
-### 23.3 Angka desimal
+### 25.3 Angka desimal
 
 **Settings → Decimal Formatting** mengatur 2, 3, atau 4 desimal untuk semua tabel. APA merekomendasikan dua desimal untuk sebagian besar statistik dan tiga desimal untuk nilai *p*; *p* ditampilkan tanpa nol di depan (*p* = .032, *p* < .001).
 
-### 23.4 Mode terang dan gelap
+### 25.4 Mode terang dan gelap
 
-**Settings → Toggle Light/Dark Mode**.
+**Settings → Toggle Light/Dark Mode**. Hasil tetap berada di halaman putih pada kedua mode (Bagian 4.5).
 
 ---
 
-## 24. Simpan otomatis dan pemulihan setelah crash
+## 26. Simpan otomatis dan pemulihan setelah crash
 
-PsyStat menyimpan salinan dataset Anda di latar belakang **setiap dua menit** ke dalam **folder privat di direktori sementara sistem operasi Anda**; tidak ada yang diunggah ke mana pun. Jika program tertutup secara tak terduga (crash, listrik padam), saat Anda menjalankan PsyStat berikutnya program akan menawarkan untuk **memulihkan sesi terakhir Anda**.
+PsyStat menyimpan salinan pekerjaan yang belum disimpan (data, label, hasil, dan sintaks model) di latar belakang **setiap dua menit** ke dalam **folder privat di direktori sementara sistem operasi Anda**; tidak ada yang diunggah ke mana pun. Jika program tertutup secara tak terduga (crash, listrik padam), saat Anda menjalankan PsyStat berikutnya program akan menawarkan untuk **memulihkan sesi terakhir Anda**. Jendela PsyStat yang masih terbuka tidak pernah ditawarkan. Sesi yang tidak dipulihkan dalam seminggu akan dihapus.
 
-* Simpan otomatis adalah jaring pengaman, **bukan pengganti penyimpanan manual**. Gunakan **File → Save Dataset As…** secara rutin.
+* Simpan otomatis adalah jaring pengaman, **bukan pengganti penyimpanan manual**. Gunakan **File → Save Project** secara rutin.
 * Jika simpan otomatis gagal (misalnya karena disk penuh), PsyStat menampilkan **dialog peringatan** dan pesan di bilah status. Kosongkan ruang disk dan simpan data Anda secara manual.
 * **Komputer bersama (laboratorium).** Setiap akun pengguna memiliki folder simpan otomatisnya sendiri. Berkas simpan otomatis dihapus saat Anda menutup program secara normal, tetapi **setelah crash berkas tersebut tetap ada** sampai Anda memulihkan atau membuangnya. Jika Anda menggunakan akun bersama atau akun generik untuk data yang sensitif, buang tawaran pemulihan pada saat program dijalankan berikutnya dan hapus berkas dataset Anda setelah selesai.
 
 ---
 
-## 25. Tutorial dengan dataset contoh
+## 27. Tutorial dengan dataset contoh
 
 PsyStat menyertakan **empat dataset simulasi** (File → Load Sample Data). Dataset ini tidak berisi partisipan nyata. Tutorial di bawah ini memandu Anda melalui setiap modul dan menjelaskan hasil yang dapat Anda harapkan. Deskripsi lengkap setiap variabel tersedia dalam **Examples Guide** (Help → Example Datasets Guide).
 
@@ -1112,6 +1266,10 @@ PsyStat menyertakan **empat dataset simulasi** (File → Load Sample Data). Data
 
 **A10. Profil laten dan pertumbuhan.** *Cluster & Profile Analysis* → pilih keempat variabel pasca-tes → **Latent Profile Analysis**, *k* = 2 → biarkan struktur kovarians pada **EEI**, centang *Also compare all six covariance structures* → **Run**: modul ini menghasilkan dua kelas (sekitar 56% / 44%), tetapi diagnostiknya mengingatkan Anda agar tidak menafsirkannya secara berlebihan: entropi rendah (≈ .67), BIC hampir tidak berubah dari *k* = 2 hingga 4, dan `mclust` pun lebih memilih satu kelas saja untuk keempat variabel ini. Data dibangkitkan dari tiga kondisi eksperimen, bukan dari kelas laten, sehingga ini menjadi pelajaran yang berguna untuk *tidak* membaca struktur dalam solusi campuran (coba **VVV** dan amati munculnya kelas pencilan yang sangat kecil). *Forecasting* → **Latent Growth Curve Modeling** → pilih `prejudice_pre`, `prejudice_post`, `prejudice_followup` → **Run Model** untuk melihat intersep dan kemiringan rata-rata, lintasan individual, serta indeks kecocokan model (χ², CFI, RMSEA, SRMR, AIC, BIC).
 
+**A11. Model campuran.** *Mixed Models (Multilevel)* → **Wide** → pilih `prejudice_pre`, `prejudice_post`, `prejudice_followup`; Predictors = `condition`; Interactions = **All two-way interactions** → **Run**. *Hasil yang diharapkan:* 879 pengamatan dari 300 orang; Time × condition *F*(2, 577.6) = 13.84, *p* < .001; ICC = .70.
+
+**A12. Imputasi ganda.** *Multiple Imputation* → pilih `prejudice_pre`, `contact_quality_post`, `intergroup_anxiety_post`, `cooperation_post`; Dependent = `prejudice_post`; Predictors = `prejudice_pre` dan `contact_quality_post` → **Run**. Bandingkan estimasi gabungan dengan kasus lengkap: data yang hilang di sini sedikit, sehingga hasilnya hampir sama.
+
 ### B. Dataset survei (File → Load Sample Data → Survey Example)
 
 **B1. Skor balik terlebih dahulu.** Butir `si5` bernada kebalikan. *Data Management* → **Reverse-Score Variables** → pilih `si5`, Min = 1, Max = 5 → **Reverse Selected** (biarkan *Create as new variable* tetap tercentang dan gunakan nama `si5` yang baru, atau timpa variabel lama).
@@ -1149,6 +1307,10 @@ WB ~ IC + PR
 
 **B7. Korelasi Bayesian dan CATPCA.** Pertama, hitung skor skala: *Data Management* → pilih `si1`–`si5` → beri nama `SI_mean` → **Mean** (demikian pula untuk `IC_mean`, `PR_mean`, `WB_mean`; ingat bahwa `si5` harus diskor balik terlebih dahulu). Kemudian *Bayesian Analysis* → **Pearson correlation**. Untuk `SI_mean` dan `WB_mean` (*r* sampel ≈ .05) Anda akan menemukan **bukti untuk hipotesis nol**: BF₀₁ ≈ 9.4 (BF₁₀ ≈ 0.11), bukti moderat bahwa keduanya tidak berhubungan. Untuk `IC_mean` dan `PR_mean` (*r* sampel ≈ −.33) bukti adanya hubungan sangat kuat (BF₁₀ di atas 100.000). Ubah lebar stretched-beta κ untuk melihat bagaimana faktor Bayes bereaksi terhadap prior. *Categorical PCA* → pilih ke-15 butir, 3 komponen, untuk melihat struktur komponen dan biplot.
 
+**B8. CFA ordinal.** Gunakan model dari B4 dengan **Estimator → WLSMV**. *Hasil yang diharapkan* (*N* = 207): muatannya sedikit lebih tinggi daripada dengan ML, dan halaman hasil menampilkan ambang setiap butir. Bandingkan indeks kecocokan terskala dengan hasil ML.
+
+**B9. Invariansi pengukuran.** Gunakan dua baris pertama model dari B4 (`SI` dan `IC`), **MLR**, dan `gender` sebagai **Grouping variable**. Enam partisipan non-biner terlalu sedikit untuk menjadi kelompok tersendiri; halaman hasil menyebutkan bahwa mereka dikeluarkan. Tentukan tingkat mana yang didukung sebelum membandingkan rata-rata faktor.
+
 ### C. Dataset tambahan
 
 **C1. Validitas isi.** *Item Analysis & CVI* → alat CVI → pilih `expert1`–`expert6`, atur ambang batas pada **2.5** → **Calculate I-CVI**. *Hasil yang diharapkan:* butir 1–6, 8, dan 9 mencapai I-CVI = 1.00 dan butir 7 mencapai .83 (semuanya dapat diterima untuk enam pakar, yang patokan umumnya I-CVI ≥ .78); butir 10, 11, dan 12 memiliki I-CVI sebesar .33, .50, dan .33 dan sebaiknya direvisi atau dibuang. S-CVI/Ave = .83 (di bawah patokan .90 karena ketiga butir tersebut); S-CVI/UA = .67.
@@ -1159,7 +1321,7 @@ WB ~ IC + PR
 
 ---
 
-## 26. Pemecahan masalah & FAQ
+## 28. Pemecahan masalah & FAQ
 
 **Aplikasi tidak mau dimulai / jendela tidak pernah muncul.**
 Tunggulah hingga 30 detik pada saat pertama kali dijalankan. Di Windows, pastikan Anda telah mengklik *More info → Run anyway* pada SmartScreen; di macOS, gunakan *klik kanan → Open* untuk pertama kali. Jika Anda menjalankannya dari kode sumber, periksa bahwa Python berversi 3.11 atau 3.12 dan bahwa `pip install -r requirements.txt` selesai tanpa galat.
@@ -1174,10 +1336,10 @@ File tersebut mungkin menggunakan titik koma atau pengodean (encoding) yang berb
 Kemungkinan variabel tersebut berisi isian non-numerik (misalnya "N/A" atau spasi). Buka tab Dataset, perbaiki atau kosongkan sel yang bermasalah, atau gunakan **Duplicate & Convert Variable → Force to Numeric**.
 
 **Analisis menampilkan pesan "not enough complete cases".**
-Penghapusan listwise membuang terlalu banyak baris. Periksa kolom *Missing Values* pada Variable Info, hapus variabel yang sebagian besar kosong, atau gunakan FIML pada CFA/SEM.
+Penghapusan listwise membuang terlalu banyak baris. Periksa kolom *Missing Values* pada Variable Info, hapus variabel yang sebagian besar kosong, gunakan FIML pada CFA/SEM, atau gunakan **Multiple Imputation** (Bab 24).
 
 **CFA/SEM menampilkan peringatan tentang data ordinal.**
-Butir Likert dengan lima kategori atau kurang bersifat ordinal. Hasil ML/MLR hanyalah pendekatan; lihat Bab 18.4.
+Butir Likert dengan lima kategori atau kurang bersifat ordinal. Hasil ML/MLR hanyalah pendekatan. Pada CFA, pilih estimator **WLSMV** (Bagian 18.5).
 
 **Analisis menyatakan bahwa suatu variabel "has no variation" atau "needs at least … complete cases".**
 Setiap nilai variabel tersebut identik pada baris-baris yang dianalisis (atau baris yang tersisa terlalu sedikit). Hapus variabel tersebut, atau periksa kolom *Missing Values* pada Variable Info. PsyStat menolak model semacam itu daripada menampilkan angka yang tidak bermakna.
@@ -1204,25 +1366,34 @@ Buka isu (issue) di <https://github.com/terysetn02-source/psystat/issues> dan se
 Tidak. PsyStat berjalan sepenuhnya di komputer Anda dan tidak mengunggah data maupun memerlukan koneksi internet.
 
 ---
-## 27. Catatan statistik, keterbatasan, dan referensi
+## 29. Catatan statistik, keterbatasan, dan referensi
 
-### 27.1 Prinsip
+### 29.1 Prinsip
 
 * **Tabel melaporkan apa yang dihitung.** Setiap hasil mencantumkan metode yang digunakan dan, bila relevan, cara penanganan data yang hilang (penghapusan listwise, FIML), sehingga analisis dapat direproduksi.
 * **Nilai *p* dan ukuran efek.** Laporkan ukuran efek beserta interval kepercayaan di samping nilai *p*. Nilai *p* yang signifikan tidak berarti efeknya besar atau penting.
 * **Pengujian berganda.** Ketika banyak uji dijalankan, gunakan opsi koreksi (Correlation, ANOVA post-hoc, Network) atau praregistrasikan analisis Anda.
 * **Asumsi.** Periksalah asumsi (tabel dan grafik membantu hal ini), tetapi ingatlah bahwa uji asumsi itu sendiri sensitif terhadap ukuran sampel.
 
-### 27.2 Keterbatasan yang diketahui pada versi ini
+### 29.2 Keterbatasan yang diketahui pada versi ini
 
-* Tidak ada model multilevel atau model efek campuran, tidak ada CFA/SEM multikelompok, tidak ada imputasi, dan tidak ada estimator ordinal/WLSMV.
+* **Mixed models** bersifat linear (variabel hasil numerik) dengan satu variabel pengelompokan: tidak ada efek acak bersilang atau tiga tingkat, tidak ada model campuran logistik, dan tidak ada pilihan struktur kovarians residual.
+* **WLSMV** dan **perbandingan kelompok** tersedia di CFA, tidak di SEM, dan tidak dapat digabungkan (tidak ada uji invariansi untuk estimasi ordinal). WLSMV menggunakan kasus lengkap. CFI, TLI, dan RMSEA robust yang dicetak versi baru `lavaan` untuk WLSMV tidak diberikan.
+* **Invariansi** diuji untuk satu tingkat secara utuh. Invariansi parsial (membebaskan muatan atau intersep tertentu) memerlukan R.
+* **Imputasi ganda** digabungkan dengan regresi linear dan logistik. Untuk analisis lain, simpan data hasil imputasi dan gabungkan hasilnya di program lain. Data berkelompok diimputasi seolah-olah semua kasus independen.
 * Model SEM dengan prediktor eksogen teramati memperlakukan prediktor tersebut sebagai acak (`fixed.x = FALSE`); analisis profil laten menawarkan enam struktur kovarians (EII, VII, EEI, VVI, EEE, VVV), tidak keempat belas struktur yang ada pada `mclust`.
 * Prakiraan menggunakan penghalusan eksponensial linear Holt tanpa komponen musiman.
 * CATPCA tidak memiliki rotasi dan tidak memiliki plot skor objek per kategori; penskalaan ordinal menggunakan regresi monoton tanpa opsi spline.
 * Bootstrap jaringan untuk EBICglasso menggunakan jendela parameter penyetelan yang dibatasi demi kecepatan.
 * Hasil divalidasi melalui pengujian terhadap implementasi acuan (R) dan simulasi (lihat `docs/VALIDATION.md`); modul Data Management dan modul pembuatan grafik tidak divalidasi secara numerik. Tidak ada perangkat lunak yang bebas dari galat: verifikasilah hasil yang krusial secara independen.
 
-### 27.3 Referensi
+### 29.3 Referensi
+
+Asparouhov, T., & Muthén, B. (2010). *Simple second order chi-square correction* (Mplus technical appendix). Muthén & Muthén.
+
+Barnard, J., & Rubin, D. B. (1999). Small-sample degrees of freedom with multiple imputation. *Biometrika, 86*, 948–955.
+
+Bates, D., Mächler, M., Bolker, B., & Walker, S. (2015). Fitting linear mixed-effects models using lme4. *Journal of Statistical Software, 67*(1), 1–48.
 
 Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate. *Journal of the Royal Statistical Society B, 57*, 289–300.
 
@@ -1230,11 +1401,19 @@ Bentler, P. M. (1990). Comparative fit indexes in structural models. *Psychologi
 
 Bernaards, C. A., & Jennrich, R. I. (2005). Gradient projection algorithms and software for arbitrary rotation criteria in factor analysis. *Educational and Psychological Measurement, 65*, 676–696.
 
+Bonett, D. G., & Wright, T. A. (2000). Sample size requirements for estimating Pearson, Kendall and Spearman correlations. *Psychometrika, 65*, 23–28.
+
 Brosseau-Liard, P. E., & Savalei, V. (2014). Adjusting incremental fit indices for nonnormality. *Multivariate Behavioral Research, 49*, 460–470.
+
+Chen, F. F. (2007). Sensitivity of goodness of fit indexes to lack of measurement invariance. *Structural Equation Modeling, 14*, 464–504.
+
+Cheung, G. W., & Rensvold, R. B. (2002). Evaluating goodness-of-fit indexes for testing measurement invariance. *Structural Equation Modeling, 9*, 233–255.
 
 Cohen, J. (1988). *Statistical power analysis for the behavioral sciences* (2nd ed.). Lawrence Erlbaum.
 
 Dallal, G. E., & Wilkinson, L. (1986). An analytic approximation to the distribution of Lilliefors's test statistic for normality. *The American Statistician, 40*, 294–296.
+
+Dunn, O. J. (1964). Multiple comparisons using rank sums. *Technometrics, 6*, 241–252.
 
 Epskamp, S., & Fried, E. I. (2018). A tutorial on regularized partial correlation networks. *Psychological Methods, 23*, 617–634.
 
@@ -1244,13 +1423,19 @@ Feldt, L. S. (1965). The approximate sampling distribution of Kuder–Richardson
 
 Field, A. (2013). *Discovering statistics using IBM SPSS Statistics* (4th ed.). Sage.
 
+Flora, D. B., & Curran, P. J. (2004). An empirical evaluation of alternative methods of estimation for confirmatory factor analysis with ordinal data. *Psychological Methods, 9*, 466–491.
+
 Fornell, C., & Larcker, D. F. (1981). Evaluating structural equation models with unobservable variables and measurement error. *Journal of Marketing Research, 18*, 39–50.
 
 Foygel, R., & Drton, M. (2010). Extended Bayesian information criteria for Gaussian graphical models. *Advances in Neural Information Processing Systems, 23*, 604–612.
 
 Friedman, J., Hastie, T., & Tibshirani, R. (2008). Sparse inverse covariance estimation with the graphical lasso. *Biostatistics, 9*, 432–441.
 
+Harel, O. (2009). The estimation of R² and adjusted R² in incomplete data sets using multiple imputation. *Journal of Applied Statistics, 36*, 1109–1118.
+
 Hipp, J. R., & Bauer, D. J. (2006). Local solutions in the estimation of growth mixture models. *Psychological Methods, 11*, 36–53.
+
+Holm, S. (1979). A simple sequentially rejective multiple test procedure. *Scandinavian Journal of Statistics, 6*, 65–70.
 
 Hu, L., & Bentler, P. M. (1999). Cutoff criteria for fit indexes in covariance structure analysis. *Structural Equation Modeling, 6*, 1–55.
 
@@ -1258,11 +1443,19 @@ Hyndman, R. J., Koehler, A. B., Ord, J. K., & Snyder, R. D. (2008). *Forecasting
 
 Jeffreys, H. (1961). *Theory of probability* (3rd ed.). Oxford University Press.
 
+Johnson, P. C. D. (2014). Extension of Nakagawa & Schielzeth's R²GLMM to random slopes models. *Methods in Ecology and Evolution, 5*, 944–946.
+
 Kass, R. E., & Raftery, A. E. (1995). Bayes factors. *Journal of the American Statistical Association, 90*, 773–795.
 
 Kerby, D. S. (2014). The simple difference formula: An approach to teaching nonparametric correlation. *Comprehensive Psychology, 3*, Article 11.IT.3.1.
 
+Kim, S. (2015). ppcor: An R package for a fast calculation to semi-partial correlation coefficients. *Communications for Statistical Applications and Methods, 22*, 665–674.
+
 Kline, R. B. (2016). *Principles and practice of structural equation modeling* (4th ed.). Guilford Press.
+
+Kuznetsova, A., Brockhoff, P. B., & Christensen, R. H. B. (2017). lmerTest package: Tests in linear mixed effects models. *Journal of Statistical Software, 82*(13), 1–26.
+
+Li, K. H., Raghunathan, T. E., & Rubin, D. B. (1991). Large-sample significance levels from multiply imputed data using moment-based statistics and an F reference distribution. *Journal of the American Statistical Association, 86*, 1065–1073.
 
 Liang, F., Paulo, R., Molina, G., Clyde, M. A., & Berger, J. O. (2008). Mixtures of *g* priors for Bayesian variable selection. *Journal of the American Statistical Association, 103*, 410–423.
 
@@ -1270,7 +1463,11 @@ Ly, A., Verhagen, J., & Wagenmakers, E.-J. (2016). Harold Jeffreys's default Bay
 
 Lynn, M. R. (1986). Determination and quantification of content validity. *Nursing Research, 35*, 382–385.
 
+Maas, C. J. M., & Hox, J. J. (2005). Sufficient sample sizes for multilevel modeling. *Methodology, 1*, 86–92.
+
 Meulman, J. J., Van der Kooij, A. J., & Heiser, W. J. (2004). Principal components analysis with nonlinear optimal scaling transformations for ordinal and nominal data. In D. Kaplan (Ed.), *The Sage handbook of quantitative methodology for the social sciences* (pp. 49–70). Sage.
+
+Nakagawa, S., & Schielzeth, H. (2013). A general and simple method for obtaining R² from generalized linear mixed-effects models. *Methods in Ecology and Evolution, 4*, 133–142.
 
 Polit, D. F., & Beck, C. T. (2006). The content validity index: Are you sure you know what's being reported? *Research in Nursing & Health, 29*, 489–497.
 
@@ -1280,6 +1477,8 @@ Preacher, K. J., & Hayes, A. F. (2008). Asymptotic and resampling strategies for
 
 Raftery, A. E. (1995). Bayesian model selection in social research. *Sociological Methodology, 25*, 111–163.
 
+Reiter, J. P. (2007). Small-sample degrees of freedom for multi-component significance tests with multiple imputation for missing data. *Biometrika, 94*, 502–508.
+
 Rosenberg, J. M., Beymer, P. N., Anderson, D. J., van Lissa, C. J., & Schmidt, J. A. (2018). tidyLPA: An R package to easily carry out latent profile analysis (LPA) using open-source or commercial software. *Journal of Open Source Software, 3*(30), 978.
 
 Rouder, J. N., Morey, R. D., Speckman, P. L., & Province, J. M. (2012). Default Bayes factors for ANOVA designs. *Journal of Mathematical Psychology, 56*, 356–374.
@@ -1288,7 +1487,13 @@ Rouder, J. N., Speckman, P. L., Sun, D., Morey, R. D., & Iverson, G. (2009). Bay
 
 Rubin, D. B. (1981). The Bayesian bootstrap. *The Annals of Statistics, 9*, 130–134.
 
+Rubin, D. B. (1987). *Multiple imputation for nonresponse in surveys*. Wiley.
+
 Satorra, A., & Bentler, P. M. (1994). Corrections to test statistics and standard errors in covariance structure analysis. In A. von Eye & C. C. Clogg (Eds.), *Latent variables analysis* (pp. 399–419). Sage.
+
+Satorra, A., & Bentler, P. M. (2001). A scaled difference chi-square test statistic for moment structure analysis. *Psychometrika, 66*, 507–514.
+
+van Buuren, S., & Groothuis-Oudshoorn, K. (2011). mice: Multivariate imputation by chained equations in R. *Journal of Statistical Software, 45*(3), 1–67.
 
 van Doorn, J., van den Bergh, D., Böhm, U., et al. (2021). The JASP guidelines for conducting and reporting a Bayesian analysis. *Psychonomic Bulletin & Review, 28*, 813–826.
 
@@ -1296,6 +1501,9 @@ Wagenmakers, E.-J. (2007). A practical solution to the pervasive problems of *p*
 
 West, S. G., Finch, J. F., & Curran, P. J. (1995). Structural equation models with nonnormal variables. In R. H. Hoyle (Ed.), *Structural equation modeling* (pp. 56–75). Sage.
 
+White, I. R., Royston, P., & Wood, A. M. (2011). Multiple imputation using chained equations: Issues and guidance for practice. *Statistics in Medicine, 30*, 377–399.
+
+Xia, Y., & Yang, Y. (2019). RMSEA, CFI, and TLI in structural equation modeling with ordered categorical data: The story they tell depends on the estimation methods. *Behavior Research Methods, 51*, 409–428.
 
 Yuan, K.-H., & Bentler, P. M. (2000). Three likelihood-based methods for mean and covariance structure analysis with nonnormal missing data. *Sociological Methodology, 30*, 165–200.
 
@@ -1303,12 +1511,16 @@ Zhang, X., & Savalei, V. (2023). Examining the effect of missing data on RMSEA a
 
 ---
 
-## 28. Cara mengutip PsyStat
+## 30. Cara mengutip PsyStat
 
 Jika Anda menggunakan PsyStat dalam karya yang dipublikasikan, kutiplah PsyStat, dan kutip pula metode statistik yang Anda gunakan.
 
-> Setiawan, T. (2026). *PsyStat: A statistical analysis application for psychology and the social sciences* (Version 2.0.0) [Computer software]. https://github.com/terysetn02-source/psystat
+> Setiawan, T. (2026). *PsyStat: A statistical analysis application for psychology and the social sciences* (Version 2.0.0) [Computer software]. Zenodo. https://doi.org/10.5281/zenodo.24784926
 
 Berkas sitasi yang dapat dibaca mesin (`CITATION.cff`) disertakan dalam repositori; GitHub menampilkan tombol **"Cite this repository"** berdasarkan berkas tersebut.
+
+### Penggunaan AI
+
+PsyStat digagas, dirancang, dan dikembangkan oleh Tery Setiawan. Asisten AI (Claude, Anthropic) digunakan untuk peninjauan kode, perbaikan bug, fitur tambahan, pengujian, dan dokumentasi. Penulis telah meninjau semua perubahan dan bertanggung jawab penuh atas perangkat lunak ini.
 
 PsyStat dirilis di bawah **MIT License**. Aplikasi ini dibangun di atas proyek sumber terbuka NumPy, pandas, SciPy, statsmodels, scikit-learn, matplotlib, pingouin, semopy, networkx, dan Qt (PyQt6), masing-masing dengan lisensinya sendiri.

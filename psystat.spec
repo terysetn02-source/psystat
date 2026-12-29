@@ -11,7 +11,7 @@ Output:  dist/PsyStat/          (Windows: folder with PsyStat.exe)
 Verify a build with:  <built executable> --selftest selftest.log      (exit code 0 = all checks passed)
 
 PsyStat imports most of its scientific libraries lazily, on first use, which PyInstaller cannot detect by itself.
-Every such package is therefore listed in HIDDEN below. When you add a lazily imported package to psystat.py,
+Every such package is therefore listed in HIDDEN below. When you add a lazily imported package to psystat_lib,
 add it here too, and run the self-test.
 """
 import os
@@ -26,7 +26,7 @@ IS_WIN = sys.platform.startswith("win")
 
 
 def _version():
-    with open(os.path.join(ROOT, "psystat.py"), encoding="utf-8") as fh:
+    with open(os.path.join(ROOT, "psystat_lib", "__init__.py"), encoding="utf-8") as fh:
         return re.search(r'APP_VERSION\s*=\s*"([^"]+)"', fh.read()).group(1)
 
 
@@ -38,12 +38,12 @@ def _no_tests(name):
 
 
 # ── Hidden imports (lazily imported packages) ────────────────────────────────────────────────
-HIDDEN = ["resources", "mistune", "openpyxl", "xlrd", "pyreadstat",
+HIDDEN = ["resources", "mistune", "openpyxl", "xlrd", "pyreadstat", "docx",
           "matplotlib.backends.backend_qtagg", "matplotlib.backends.backend_agg",
           "scipy.special._cdflib", "scipy.special.cython_special"]
-for pkg in ("statsmodels", "pingouin", "semopy", "altair", "seaborn",
+for pkg in ("statsmodels", "patsy", "pingouin", "semopy", "altair", "seaborn",
             "pandas_flavor", "networkx.algorithms.community", "sklearn.covariance", "sklearn.mixture",
-            "sklearn.cluster", "sklearn.decomposition", "sklearn.utils", "sklearn.neighbors"):
+            "sklearn.cluster", "sklearn.decomposition", "sklearn.linear_model", "sklearn.utils", "sklearn.neighbors"):
     try:
         HIDDEN += collect_submodules(pkg, filter=_no_tests)
     except Exception as exc:                                   # an optional package that is not installed
@@ -51,7 +51,7 @@ for pkg in ("statsmodels", "pingouin", "semopy", "altair", "seaborn",
 
 # ── Data files ───────────────────────────────────────────────────────────────────────────────
 DATAS = []
-for pkg in ("pingouin", "semopy", "altair", "statsmodels"):
+for pkg in ("pingouin", "semopy", "altair", "statsmodels", "docx"):
     try:
         DATAS += collect_data_files(pkg, excludes=["**/tests/**"])
     except Exception as exc:
@@ -64,7 +64,9 @@ for rel, dest in [("README.md", "."), ("LICENSE", "."), ("NOTICE.md", "."), ("CI
                   ("docs/USER_MANUAL.id.md", "docs"), ("docs/USER_MANUAL.id.html", "docs"), ("docs/USER_MANUAL.id.pdf", "docs"),
                   ("examples/EXAMPLES_GUIDE.md", "examples"), ("examples/experiment_example.csv", "examples"),
                   ("examples/survey_example.csv", "examples"), ("examples/cvi_expert_ratings_example.csv", "examples"),
-                  ("examples/timeseries_example.csv", "examples")]:
+                  ("examples/timeseries_example.csv", "examples"),
+                  ("assets/ui/arrow_up.png", "assets/ui"), ("assets/ui/arrow_down.png", "assets/ui"),
+                  ("assets/ui/check.png", "assets/ui")]:
     path = os.path.join(ROOT, rel)
     if os.path.exists(path):
         DATAS.append((path, dest))

@@ -32,7 +32,10 @@ Python 3.11 or 3.12 is recommended. Tests run headless (`QT_QPA_PLATFORM=offscre
 
 | Path | Contents |
 |---|---|
-| `psystat.py` | The application (GUI and analyses) |
+| `psystat.py` | Starts the program |
+| `psystat_lib/engines/` | The statistics. Numbers in, numbers out; nothing here touches the interface |
+| `psystat_lib/ui/` | The main window, one file per module (`correlation.py`, `anova.py`, …); `window.py` combines them |
+| `psystat_lib/` | Shared parts: `files.py` (SPSS, pasting, `.psystat` projects), `report.py` (Word and HTML export), `libs.py` (libraries loaded on first use), `background.py` (slow computations and Cancel), widgets and the data grid |
 | `resources.py` | Locating bundled files; example data; opening documents (works in frozen builds) |
 | `docs/` | User manual (Markdown source, HTML and PDF built from it) |
 | `examples/` | Simulated example datasets and the guide |

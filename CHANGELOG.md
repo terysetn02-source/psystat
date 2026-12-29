@@ -3,6 +3,53 @@
 All notable changes to PsyStat are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Items marked ⚠ can change a number, a sign or a dataset compared with 2.0.0.
+
+### Added
+* **Mixed Models** module: random intercepts and slopes for longitudinal and nested data, from long or wide data, with
+  Satterthwaite degrees of freedom, Type III tests, *R*² and ICC.
+* **Multiple Imputation** module: chained equations, pooled linear and logistic regression, and export of the imputed data.
+* **CFA for ordinal items** (WLSMV): thresholds, polychoric correlations and scaled fit indices.
+* **Measurement invariance** in CFA: configural, metric, scalar and strict models across groups, with factor means.
+* **Project files** (`.psystat`): data, labels, scales, results and model syntax in one file, and a question before
+  unsaved work is closed.
+* **Export of whole modules or all results** to Word (`.docx` with real, editable APA-style tables) or HTML, charts included.
+* **One-sample *t*-test** and one-sample Wilcoxon signed-rank test against a chosen value.
+* **Answer keys per item** and text answers in Item Analysis.
+* **Analyze menu**, keyboard shortcuts, keyboard access to every module, and names for screen readers.
+* Insert a row above or below; undo for typed cells, pastes and labels.
+* **Cancel button** and elapsed time for slow analyses, which no longer freeze the window.
+* **Kendall's tau-b** and **partial correlations** (Pearson, Spearman).
+* **Dunn's test** after Kruskal-Wallis, with Holm-adjusted *p*-values. The 2.0.0 manual described it, but it was missing.
+
+### Changed
+* **One page per run:** the tables and charts of an analysis are sections of one page instead of separate tabs. *p*-values
+  of correlations stand in the matrix.
+* Clearer module icons. The first nine modules keep their shortcuts.
+* ⚠ Confidence intervals for **Spearman** correlations use the standard error of Bonett and Wright (2000) and are slightly
+  wider.
+* Latent profile analysis is faster, with identical results.
+* The data grid shows every row, not only the first 10,000.
+* Autosave also keeps results and model syntax, and no longer offers windows that are still open.
+* The source code is split into the package `psystat_lib`; `psystat.py` only starts the program.
+
+### Fixed
+* ⚠ **Median and mean splits and dummy codes** turned missing values into 0. They stay missing.
+* ⚠ **Remove Matching Rows** could also remove cases whose value was missing.
+* ⚠ **Independent-samples tests:** the sign of *t*, *d* and the mean difference depended on which group came first in the
+  file. Groups are now taken in sorted order, as in R.
+* ⚠ **Item analysis:** split-half reliability ignored the scoring key.
+* ⚠ **SPSS files:** value labels replaced the numeric codes, which made Likert items unusable. Codes are kept, and labels
+  and measurement levels appear under Variable Info.
+* **Inserting a row** misaligned the table; **pasting** shifted columns when cells were empty; **recoding** text to numbers failed.
+* **CVI:** items were renumbered when one had no ratings. Row numbers are kept and unrated items are reported.
+* The ANOVA write-up called ANCOVA and factorial designs "one-way".
+* Exports left out charts.
+* **Labels containing `<`**, such as the group `<18`, disappeared from the results.
+* **Dark mode:** result tables were hard to read. Results now stay on a white page.
+
 ## [2.0.0] - 2026-11-19
 
 A **statistical-accuracy release.** Includes an Indonesian translation of the User Manual (`docs/USER_MANUAL.id.*`, *Panduan Pengguna*). Every inferential module was re-run on real datasets and compared with R

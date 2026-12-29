@@ -19,7 +19,7 @@ for welch in (False, True):
     check(m,'|t|',abs(rx(t,r't\(([\d.]+)\) = (-?[\d.]+)',2)),abs(r['stud_t'])); chkp(m,'p',rxp(t,r't\([\d.]+\) = -?[\d.]+,'),r['stud_p'])
     check(m,'Levene W (median)',rx(t,r"Levene's Test[^:]*: W = ([\d.]+)"),r['lev_F']); break
 load('mtcars.csv'); w.r_indep.setChecked(True); w.r_nonparam.setChecked(True); combo(w.t_dv,'mpg'); combo(w.t_iv,'am'); t = run(w.run_compare, w.t_tabs)
-check('Mann-Whitney mtcars','U (app: group 1; R: group 0 -> n1*n2-W)',rx(t,r'U = ([\d.]+)'),13*19-R['mw_mtcars']['W']); chkp('Mann-Whitney mtcars','p',rxp(t,r'U = [\d.]+,'),R['mw_mtcars']['p'])
+check('Mann-Whitney mtcars','U (first group in sorted order = R W)',rx(t,r'U = ([\d.]+)'),R['mw_mtcars']['W']); chkp('Mann-Whitney mtcars','p',rxp(t,r'U = [\d.]+,'),R['mw_mtcars']['p'])
 load('sleep_wide.csv'); w.r_paired.setChecked(True); w.r_param.setChecked(True); combo(w.t_dv,'g1'); combo(w.t_iv,'g2'); t = run(w.run_compare, w.t_tabs); r = R['paired_sleep']
 check('paired t sleep','|t|',abs(rx(t,r't\((\d+)\) = (-?[\d.]+)',2)),abs(r['t'])); chkp('paired t sleep','p',rxp(t,r't\(\d+\) = -?[\d.]+,'),r['p']); check('paired t sleep','|dz|',abs(rx(t,r'dz = (-?[\d.]+)')),abs(r['dz']))
 w.r_nonparam.setChecked(True); t = run(w.run_compare, w.t_tabs); check('Wilcoxon sleep','V/W',rx(t,r'W = ([\d.]+)'),r['V']); chkp('Wilcoxon sleep','p',rxp(t,r'W = [\d.]+,'),r['wp'])

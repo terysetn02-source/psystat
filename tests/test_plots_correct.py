@@ -8,6 +8,8 @@ import pytest
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from PyQt6.QtWidgets import QComboBox, QListWidget
 
+from psystat_lib.engines import network
+
 
 def setv(w, v):
     if isinstance(w, QComboBox):
@@ -32,12 +34,12 @@ def load(win, df):
 def figs(tabs, start):
     out = {}
     for i in range(start, tabs.count()):
-        w = tabs.widget(i)
         assert "Error" not in tabs.tabText(i), tabs.tabText(i)
-        cs = ([w] if isinstance(w, FigureCanvasQTAgg) else []) + w.findChildren(FigureCanvasQTAgg)
-        for c in cs:
-            c.draw()
-            out[re.sub(r"\s*\(\d\d:\d\d:\d\d\)", "", tabs.tabText(i))] = c.figure
+        for title, section in tabs.widget(i).sections:
+            assert "Error" not in title, title
+            for c in section.findChildren(FigureCanvasQTAgg):
+                c.draw()
+                out[title] = c.figure
     return out
 
 
@@ -180,9 +182,9 @@ def test_mediation_diagram_and_bootstrap(window, exp):
     d = exp[["contact_quality_post", "intergroup_anxiety_post", "prejudice_post"]].dropna()
     a = smf.ols("intergroup_anxiety_post ~ contact_quality_post", d).fit().params.iloc[1]
     mod = smf.ols("prejudice_post ~ contact_quality_post + intergroup_anxiety_post", d).fit()
-    txt = " ".join(t.get_text() for t in f["🔍 Path Diagram"].axes[0].texts)
+    txt = " ".join(t.get_text() for t in f["Path Diagram"].axes[0].texts)
     assert f"a = {a:.3f}" in txt and f"b = {mod.params.iloc[2]:.3f}" in txt and f"c' = {mod.params.iloc[1]:.3f}" in txt
-    ax = f["📊 Bootstrap"].axes[0]
+    ax = f["Bootstrap"].axes[0]
     assert sum(p.get_height() for p in ax.patches) == pytest.approx(window.med_n_boot.value())       # histogram holds exactly the bootstrap draws
     assert f"{a * mod.params.iloc[2]:.3f}" in ax.lines[0].get_label()
 
@@ -291,7 +293,7 @@ def test_network_edges_and_centrality_values(ps, window, examples, midx, method)
     setv(window.sna_vars, items); setv(window.sna_method, method)
     f = run(window, window.sna_tabs, "run_sna")
     X = s[items].dropna().values
-    W, _ = ps._sna_estimate(X, midx, window.sna_corr_type.currentIndex(), window.sna_gamma.value(), window.sna_alpha.value(), window.sna_adjust.currentIndex())
+    W, _ = network._sna_estimate(X, midx, window.sna_corr_type.currentIndex(), window.sna_gamma.value(), window.sna_alpha.value(), window.sna_adjust.currentIndex())
     iu = np.triu_indices(len(items), 1)
     wts = W[iu]
     net = [fg for k, fg in f.items() if k.startswith("Network")][0].axes[0]
@@ -310,7 +312,7 @@ def test_network_edges_and_centrality_values(ps, window, examples, midx, method)
     assert len(cols) == (2 if 0 < n_neg < expected else 1)
     cent = f["Centrality Charts"]
     Wt = np.where(np.abs(W) > max(thr, 0) + 1e-12, W, 0.0)                    # edges below the display threshold are dropped from the graph (as qgraph)
-    ref = ps._sna_centrality_arrays(Wt)
+    ref = network._sna_centrality_arrays(Wt)
     for ax, key in zip(cent.axes, ("Strength", "Betweenness", "Closeness")):
         got = {t.get_text(): p.get_width() for t, p in zip(ax.get_yticklabels(), ax.patches)}
         for i, name in enumerate(items):

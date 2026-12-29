@@ -74,8 +74,7 @@ def test_network_ebicglasso_and_communities(window, examples):
     window.run_sna()
     t = _flat(window.sna_tabs, n)
     assert "EBICglasso" in t and "Communities detected: 4" in t
-    plot = [i for i in range(n, window.sna_tabs.count()) if window.sna_tabs.tabText(i).startswith("Network Plot")]
-    assert plot and hasattr(window.sna_tabs.widget(plot[0]), "canvas")
+    assert window.sna_tabs.count() == n + 1 and hasattr(dict(window.sna_tabs.widget(n).sections)["Network Plot"], "canvas")
 
 
 def test_mediation_reports_r_squared(window, examples):

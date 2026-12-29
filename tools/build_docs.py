@@ -43,7 +43,7 @@ def gh_slug(value, separator="-"):
 
 def version():
     try:
-        with open(os.path.join(ROOT, "psystat.py"), encoding="utf-8") as fh:
+        with open(os.path.join(ROOT, "psystat_lib", "__init__.py"), encoding="utf-8") as fh:
             m = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', fh.read())
         return m.group(1) if m else "?"
     except OSError:

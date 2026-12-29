@@ -138,6 +138,8 @@ The series has an upward trend and a yearly seasonal cycle. In **Forecasting**, 
 7. **Reporting.** Write the Results paragraph for A8 (mediation) in APA style, using the output of PsyStat.
 8. **Covariance structure.** Run the latent profile analysis of A10 with *k* = 2, 3 and 4 and tick *Also compare all six covariance structures*. Which structure has the best BIC? Does a free-covariance structure (VVV) produce a very small class? Why does PsyStat reject such solutions, and what does the *starts reproduced* column tell you?
 9. **Growth model fit.** Fit the growth curve (A10) and read the robust CFI/RMSEA. The linear model fits only three waves with one degree of freedom, so RMSEA is large even though CFI is high. Report both, and explain why a single-df model makes RMSEA unstable.
+10. **Ordinal items.** Fit the CFA with **WLSMV** and compare the loadings with those of ML. Why are they higher?
+11. **Dropout.** Analyse the three prejudice measurements with the repeated-measures ANOVA and with **Mixed Models**. How many participants does each analysis use?
 
 ---
 
