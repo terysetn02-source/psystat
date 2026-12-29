@@ -3,6 +3,33 @@
 All notable changes to PsyStat are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Items marked ⚠ can change a number, a sign or a dataset compared with 2.0.0.
+
+### Added
+* **Project files** (`.psystat`): data, labels, scales, results and model syntax in one file, and a question before
+  unsaved work is closed.
+* **Export of whole modules or all results** to Word (`.docx` with real, editable APA-style tables) or HTML, charts included.
+* **One-sample *t*-test** and one-sample Wilcoxon signed-rank test against a chosen value.
+* **Answer keys per item** and text answers in Item Analysis.
+* **Analyze menu**, keyboard shortcuts, keyboard access to every module, and names for screen readers.
+* Insert a row above or below; undo for typed cells, pastes and labels.
+
+### Fixed
+* ⚠ **Median and mean splits and dummy codes** turned missing values into 0. They stay missing.
+* ⚠ **Remove Matching Rows** could also remove cases whose value was missing.
+* ⚠ **Independent-samples tests:** the sign of *t*, *d* and the mean difference depended on which group came first in the
+  file. Groups are now taken in sorted order, as in R.
+* ⚠ **Item analysis:** split-half reliability ignored the scoring key.
+* ⚠ **SPSS files:** value labels replaced the numeric codes, which made Likert items unusable. Codes are kept, and labels
+  and measurement levels appear under Variable Info.
+* **Inserting a row** misaligned the table; **pasting** shifted columns when cells were empty; **recoding** text to numbers failed.
+* **CVI:** items were renumbered when one had no ratings. Row numbers are kept and unrated items are reported.
+* The ANOVA write-up called ANCOVA and factorial designs "one-way".
+* Exports left out charts.
+* **Dark mode:** result tables were hard to read. Results now stay on a white page.
+
 ## [2.0.0] - 2026-11-19
 
 A **statistical-accuracy release.** Includes an Indonesian translation of the User Manual (`docs/USER_MANUAL.id.*`, *Panduan Pengguna*). Every inferential module was re-run on real datasets and compared with R

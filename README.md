@@ -45,7 +45,7 @@ Every release lists a **SHA-256 checksum** for each file (`SHA256SUMS.txt`) so y
 | **Latent-variable models** | Confirmatory Factor Analysis (ML or **robust MLR**, raw or standardised metric, FIML) · Structural Equation Modeling (graphical builder + syntax) · Latent Growth Curves |
 | **Networks** | Psychometric Network Analysis: **EBICglasso**, significance-tested partial correlations, rank-based correlations, centrality, bridge analysis, bootstrap accuracy & stability (CS-coefficients), publication-ready plots |
 | **Planning & inference** | Power Analysis (a priori, post-hoc, sensitivity; 10 designs) · **Bayesian analysis** (JZS Bayes factors, credible intervals, stated priors) · Forecasting (ETS with prediction intervals) |
-| **Output** | APA 7-style tables, an **APA mode** for black-and-white journal formatting, 300 DPI figures, export to HTML/Word |
+| **Output** | APA 7-style tables, an **APA mode** for black-and-white journal formatting, 300 DPI figures, export of tables and charts to Word (editable tables) or HTML, project files that keep data and results together |
 
 <p align="center">
   <img src="assets/screenshots/02_compare_means.png" width="48%" alt="Compare means with raincloud plot">
@@ -80,7 +80,7 @@ Every release lists a **SHA-256 checksum** for each file (`SHA256SUMS.txt`) so y
 1. Install PsyStat (see *Download*).
 2. **File → Load Sample Data → Experiment Example (N=300)**.
 3. Open **Compare Means**, choose *Independent Samples*, set the dependent variable to `contact_quality_post` and the grouping variable to `condition`, and press **Run Comparison**.
-4. Click **Export to HTML/Word** to save the results.
+4. Click **Export to Word/HTML** to save the results, or **File → Save Project** to keep data and results together.
 
 The [manual's Quick Start and tutorials](docs/USER_MANUAL.md#3-quick-start-10-minutes) take you through the other modules.
 

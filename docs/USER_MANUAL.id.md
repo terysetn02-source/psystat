@@ -134,7 +134,7 @@ Panduan singkat ini memuat data contoh, menjalankan tiga analisis, dan mengekspo
 
 **Langkah 5 – Sebuah grafik.** Buka **Data Visualization**, pilih **Plot Type = Bar Chart**, X = `condition` (diagram batang menghitung jumlah kasus di setiap kategori, sehingga variabel Y tidak diperlukan), lalu tekan **▶ Generate Graph**. Gunakan **↗ Pop Out Chart** untuk membukanya di jendela tersendiri.
 
-**Langkah 6 – Ekspor.** Pada panel hasil mana pun, klik **💾 Export to HTML/Word**, pilih nama file, lalu buka file tersebut di peramban atau di Word.
+**Langkah 6 – Ekspor.** Pada panel hasil mana pun, klik **💾 Export to Word/HTML**, pilih nama file, lalu buka file tersebut di Word atau di peramban. Untuk menyimpan data dan hasil bersama-sama, gunakan **File → Save Project**.
 
 Itulah seluruh alur kerjanya: **muat → pilih variabel → jalankan → baca → ekspor**. Bab-bab selanjutnya menjelaskan setiap modul.
 
@@ -146,7 +146,7 @@ Itulah seluruh alur kerjanya: **muat → pilih variabel → jalankan → baca �
 
 Jendela aplikasi memiliki empat area:
 
-1. **Menu bar** (atas): File, Edit, Settings, Help.
+1. **Menu bar** (atas): File, Edit, Analyze, Settings, Help.
 2. **Module bar** (di bawah menu): dua baris tombol, satu tombol untuk setiap modul. Klik sebuah tombol untuk berpindah modul.
 3. **Settings panel** (di sebelah kiri setiap modul): daftar variabel, opsi, dan tombol **▶ Run**. Anda dapat menyeret pembatas antara panel kiri dan hasil untuk mengubah ukurannya, atau menyeretnya sampai ke kiri untuk menyembunyikan panel.
 4. **Results panel** (kanan): setiap kali dijalankan, sebuah **tab baru** dibuka dengan cap waktu (misalnya *T-Test (14:32:07)*), sehingga hasil sebelumnya tidak pernah tertimpa. Tutup tab dengan ✕. Grafik juga dibuka sebagai tab dan dapat dikeluarkan ke jendela tersendiri.
@@ -155,10 +155,13 @@ Jendela aplikasi memiliki empat area:
 
 | Menu | Item |
 |---|---|
-| **File** | *New Window (Work on 2nd Dataset)*; *Open Dataset (CSV, Excel, SPSS)*; **Load Sample Data** (empat dataset contoh dan Examples Guide); *Save Dataset As…* |
-| **Edit** | *Undo* (Ctrl/Cmd + Z), *Redo* (Ctrl/Cmd + Y) |
+| **File** | *New Window (Work on 2nd Dataset)*; *Open Project…* (Ctrl/Cmd + Shift + O); *Save Project* (Ctrl/Cmd + S); *Save Project As…* (Ctrl/Cmd + Shift + S); *Open Dataset (CSV, Excel, SPSS)* (Ctrl/Cmd + O); **Load Sample Data** (empat dataset contoh dan Examples Guide); *Save Dataset As…*; *Export All Results (Word/HTML)…* (Ctrl/Cmd + E); *Close Window* (Ctrl/Cmd + W) |
+| **Edit** | *Undo* (Ctrl/Cmd + Z), *Redo* (Ctrl/Cmd + Y atau Ctrl/Cmd + Shift + Z) |
+| **Analyze** | *Run Current Module* (Ctrl/Cmd + Enter); semua modul menurut namanya (Ctrl/Cmd + 1 sampai 9 untuk sembilan modul pertama) |
 | **Settings** | *Toggle Light/Dark Mode*; *Decimal Formatting* (2, 3, atau 4 desimal pada semua tabel) |
 | **Help** | *User Manual* (terbuka di peramban sebagai HTML atau PDF); *README / About PsyStat*; *Example Datasets Guide*; *About* |
+
+**Bekerja tanpa mouse.** *Tab* berpindah antara tombol modul, pengaturan, dan hasil; *Spasi* menekan tombol yang sedang difokuskan (bergaris tepi). Setiap pengaturan memiliki nama yang dapat dibaca oleh pembaca layar.
 
 ### 4.3 Memilih variabel
 
@@ -174,7 +177,7 @@ Tabel mengikuti **gaya APA 7**: *M*, *SD*, *t*, *F*, *p* dicetak miring, nilai *
 
 ### 4.5 Mode terang dan gelap
 
-**Settings → Toggle Light/Dark Mode** mengubah seluruh antarmuka. Grafik digambar ulang dengan warna yang sesuai.
+**Settings → Toggle Light/Dark Mode** mengubah antarmuka. Tabel hasil selalu berada di halaman putih, seperti tampilannya saat diekspor atau dicetak. Jalankan ulang analisis untuk menggambar grafiknya dengan warna yang sesuai.
 
 ### 4.6 Beberapa dataset sekaligus
 
@@ -191,6 +194,7 @@ Tabel mengikuti **gaya APA 7**: *M*, *SD*, *t*, *F*, *p* dicetak miring, nilai *
 * **File → Open Dataset (CSV, Excel, SPSS)**, atau tombol **📂 Load CSV/Excel/SPSS** di Data Management.
 * Format yang didukung: **.csv**, **.xlsx / .xls** (Excel), dan **.sav** (SPSS).
 * Tuliskan **nama variabel pada baris pertama** dan satu partisipan per baris. Sebisa mungkin hindari spasi dan karakter khusus pada nama variabel (gunakan `life_satisfaction_post`, bukan `Life satisfaction (post)`), dan kodekan data yang hilang sebagai sel kosong.
+* **Berkas SPSS** mempertahankan kode numeriknya. Label variabel, label nilai, dan tingkat pengukuran dibaca dari berkas dan muncul di **Variable Info**. Jika Anda menginginkan label itu sendiri sebagai data, misalnya sebagai nama kelompok dalam tabel, pilih variabelnya di sana lalu tekan **Create Text Copy from Value Labels**.
 * Untuk berlatih, gunakan **File → Load Sample Data** (lihat Bab 25).
 
 ### 5.2 Tab Dataset (spreadsheet)
@@ -208,9 +212,11 @@ Klik ganda sebuah sel untuk mengeditnya. Tombol pada toolbar:
 | 📋 Paste from Clipboard | Menempelkan blok data yang disalin dari Excel atau tabel lain |
 | 📄 Copy Selection | Menyalin sel yang dipilih |
 | 💾 Save Dataset | Menyimpan ke CSV atau Excel |
-| ↩ Undo / ↪ Redo | Mundur/maju melalui riwayat suntingan Anda (juga Ctrl/Cmd + Z / Y) |
+| ↩ Undo / ↪ Redo | Mundur/maju melalui riwayat suntingan Anda (juga Ctrl/Cmd + Z / Y). Pengetikan di sel, penempelan, recode, dan perubahan label semuanya dapat dibatalkan; 50 langkah terakhir disimpan |
 
 **Keamanan entri data.** Saat Anda mengetik pada kolom *numerik*, PsyStat hanya menerima angka yang valid (koma desimal seperti `1,5` dipahami sebagai 1.5). Jika Anda mengetik teks seperti `5.a2`, entri tersebut **ditolak**, nilai sebelumnya dikembalikan, dan sebuah pesan menjelaskan alasannya. Hal ini mencegah satu kesalahan ketik mengubah seluruh kolom numerik menjadi teks. Variabel baru yang masih kosong, atau kolom yang sudah berisi teks, menerima teks.
+
+Klik kanan pada tabel untuk menyisipkan baris di atas atau di bawah baris yang dipilih.
 
 Daftar **History** menampilkan operasi yang telah dilakukan pada dataset dalam sesi ini.
 
@@ -238,11 +244,17 @@ Semua alat di bawah ini berada di panel kiri Data Management. Sebagian besar mem
 | **Reverse-Score Variables** | Membalik skor butir Likert yang berbunyi negatif | Pilih butir-butirnya, masukkan **Min** dan **Max** skala (untuk butir 1–5: 1 dan 5), tekan **Reverse Selected**. Skor *x* menjadi *Min + Max − x* |
 | **Remove Cases (Rows)** | Mengeluarkan partisipan | Pilih variabel, sebuah kondisi (`==`, `!=`, `>`, `>=`, `<`, `<=`, `contains`, `is missing`) dan sebuah nilai, lalu **Remove Matching Rows**; atau daftarkan nomor baris dan tekan **Remove by Row Number** |
 
+**Data yang hilang tetap hilang.** Kasus dengan sel kosong memperoleh sel kosong, bukan 0, pada hasil split, kode dummy, dan variabel hasil recode. *Remove Matching Rows* mempertahankan kasus yang nilainya hilang kecuali Anda memilih `is missing`. Pada **Subtract**, V1 dan V2 adalah variabel terpilih sesuai urutan daftar.
+
 > **Tips.** Menghapus kasus mengubah data Anda. Tekan **↩ Undo** jika Anda salah menghapus baris, dan simpan dataset terlebih dahulu (**💾 Save Dataset**) jika Anda menginginkan salinan data yang lengkap.
 
 ### 5.5 Menyimpan
 
-**File → Save Dataset As…** atau **💾 Save Dataset** menuliskan data saat ini ke CSV atau Excel. PsyStat juga menyimpan otomatis pekerjaan Anda di latar belakang (Bab 24), tetapi **selalu simpan data Anda sendiri** sebelum menutup aplikasi.
+**File → Save Project** (Ctrl/Cmd + S) menyimpan data, label variabel dan label nilai, skala pengukuran, semua hasil, dan sintaks model CFA/SEM dalam satu berkas **.psystat**. **File → Open Project…** memunculkan semuanya kembali sehingga Anda dapat melanjutkan di lain hari. Grafik dalam hasil kembali sebagai gambar; riwayat undo tidak disimpan.
+
+**File → Save Dataset As…** atau **💾 Save Dataset** hanya menuliskan datanya ke CSV atau Excel untuk digunakan di program lain. Berkas CSV dan Excel tidak menyimpan label maupun hasil.
+
+Jika Anda menutup jendela atau membuka berkas lain saat ada pekerjaan yang belum disimpan, PsyStat menanyakan apakah pekerjaan itu akan disimpan. Data juga disimpan otomatis di latar belakang (Bab 24), tetapi **tetap simpan pekerjaan Anda sendiri**.
 
 ---
 
@@ -343,7 +355,7 @@ Semua grafik memiliki kontrol yang sama (Bagian 6.6) dan mengikuti pengaturan te
 * **Toolbar di atas grafik:** home, mundur/maju, geser (pan), zoom-ke-persegi-panjang, konfigurasi subplot, editor sumbu, dan *Save* (toolbar matplotlib yang lazim).
 * **Open in Window / Pop Out Chart:** memperbesar grafik di jendelanya sendiri.
 * **Save 300 DPI:** menyimpan grafik untuk publikasi sebagai **PNG**, **TIFF** (300 dpi, raster) atau **SVG**, **PDF** (vektor, dapat diskalakan). Pilih jenis berkas pada kotak dialog penyimpanan. Gunakan PDF atau SVG jika jurnal menerima grafik vektor, dan TIFF atau PNG jika tidak.
-* **Export to HTML/Word** menyimpan *teks dan tabel hasil* pada tab yang sedang aktif; grafik disimpan terpisah dengan Save 300 DPI.
+* **Export to Word/HTML** menyertakan grafik modul di samping tabelnya (Bagian 23.1). Gunakan Save 300 DPI jika jurnal meminta setiap gambar sebagai berkas terpisah.
 * Mode terang atau gelap hanya mengubah warna di layar; beralihlah ke mode terang sebelum menyimpan gambar untuk naskah.
 
 ### 6.7 Pemecahan masalah grafik
@@ -391,7 +403,8 @@ Semua grafik memiliki kontrol yang sama (Bagian 6.6) dan mengikuti pengaturan te
 
 1. **Balikkan skor butir yang berbunyi negatif terlebih dahulu** (Bab 5.4). Jika tidak, α akan sangat terunderestimasi.
 2. Pada **Select Items to Analyze** (pilih butir yang dianalisis), pilih butir-butir dari **satu skala**.
-3. Tekan **▶ Run Item Analysis**.
+3. Untuk tes dengan jawaban benar dan salah, isi **Scoring Key** (kunci jawaban): satu jawaban benar untuk semua butir (`1`), atau satu per butir sesuai urutan daftar, dipisahkan koma (`A, C, B, D`). Butir boleh berisi jawaban teks. Setiap jawaban diberi skor 1 (benar) atau 0 (salah) dan semua statistik menggunakan skor ini. Kosongkan kunci untuk skala penilaian.
+4. Tekan **▶ Run Item Analysis**.
 
 **Hasil yang diperoleh:** **Cronbach's α** keseluruhan, **McDonald's ω** (diestimasi dari model satu faktor; tidak mengasumsikan muatan yang sama dan sering kali merupakan estimasi yang lebih akurat), dan **reliabilitas belah dua** (split-half; Spearman–Brown); kemudian, untuk setiap butir, *Mean (Difficulty)*, *SD*, *Item-Rest Correlation (Discrimination)*, *Cronbach's α if Deleted* dan *Factor Loading (λ)*. Sebuah kalimat siap pakai dalam format APA merangkum reliabilitas tersebut. Sebuah catatan melaporkan berapa banyak baris yang hilang akibat penghapusan listwise.
 
@@ -407,7 +420,7 @@ Semua grafik memiliki kontrol yang sama (Bagian 6.6) dan mengikuti pengaturan te
 2. Atur **Rating counts as 'Relevant' if greater than**: untuk skala relevansi 4 poin (1 = tidak relevan … 4 = sangat relevan) masukkan **2.5** agar penilaian 3 dan 4 dihitung sebagai relevan. Untuk pengodean 0/1 masukkan **0.5**.
 3. Tekan **▶ Calculate I-CVI**.
 
-**Hasil yang diperoleh:** untuk setiap butir, jumlah pakar yang menilainya relevan dan **I-CVI** (penilaian relevan ÷ jumlah pakar), beserta status, ditambah **S-CVI/Ave** tingkat skala (rerata I-CVI) dan **S-CVI/UA** (proporsi butir yang disepakati oleh semua pakar).
+**Hasil yang diperoleh:** untuk setiap butir, jumlah pakar yang menilainya relevan dan **I-CVI** (penilaian relevan ÷ jumlah pakar), beserta status, ditambah **S-CVI/Ave** tingkat skala (rerata I-CVI) dan **S-CVI/UA** (proporsi butir yang disepakati oleh semua pakar). Butir mempertahankan nomor barisnya dari dataset. Butir yang tidak dinilai oleh satu pakar pun ditandai sebagai belum dinilai dan tidak disertakan dalam indeks tingkat skala.
 
 **Pedoman (Lynn, 1986; Polit & Beck, 2006):** dengan 3–5 pakar, setiap butir harus mencapai I-CVI = 1.00; dengan 6 pakar atau lebih, I-CVI ≥ .78 dapat diterima. S-CVI/Ave ≥ .90 direkomendasikan untuk skala secara keseluruhan. Butir yang ditandai *Revise/Reject* sebaiknya diubah redaksinya atau dibuang.
 
@@ -452,8 +465,11 @@ Pada **Test Design**, pilih:
 
 * **Independent Samples** — dua kelompok yang *berbeda* (misalnya Contact vs Control). Memerlukan **Dependent Variable** (numerik) dan **Grouping Variable** dengan tepat dua kategori.
 * **Paired Samples** — orang yang *sama* diukur dua kali (misalnya pra dan pasca). Pilih kedua pengukuran tersebut.
+* **One Sample** — *satu* kelompok dibandingkan dengan nilai tetap, misalnya titik tengah skala atau norma yang telah dipublikasikan. Pilih **Dependent Variable** dan masukkan **Test Value**. Anda memperoleh uji-*t* satu sampel dengan selisih rerata, CI 95%-nya, dan Cohen's *d*, atau uji Wilcoxon signed-rank pada opsi *Non-Parametric*.
 
 Pada **Assumption**, pilih **Parametric (T-Tests)** atau **Non-Parametric (U/W)** (Mann–Whitney *U* untuk kelompok independen, Wilcoxon signed-rank *W* untuk data berpasangan). Opsi **Use Welch's correction if Levene's test is significant** (sampel independen) membuat PsyStat memeriksa asumsi kesamaan varians dengan uji Levene dan beralih ke uji-*t* Welch, yang tidak mengasumsikan varians yang sama, apabila asumsi itu dilanggar; jika tidak, uji-*t* Student klasik yang dilaporkan. Keluaran menyebutkan uji mana yang digunakan. Selain ujinya, Anda mendapatkan **selisih rerata beserta CI 95%-nya** dan **Cohen's *d* dan Hedges' *g* dengan interval kepercayaan 95%** (metode *t* nonsentral; untuk data berpasangan *d*<sub>z</sub>), dan untuk uji nonparametrik **korelasi rank-biserial**. Nilai *p* Mann–Whitney dan Wilcoxon mengikuti `wilcox.test` di R: eksak untuk sampel di bawah 50 tanpa nilai kembar (ties), selain itu menggunakan pendekatan normal dengan koreksi ties dan kontinuitas.
+
+Untuk kelompok independen, selisihnya adalah *kelompok pertama dikurangi kelompok kedua*, dengan kelompok dalam urutan terurut (angka menaik, teks menurut abjad), seperti di R. Dengan demikian tandanya tidak bergantung pada kelompok mana yang muncul lebih dulu dalam berkas.
 
 Tekan **▶ Run Comparison**.
 
@@ -1039,12 +1055,12 @@ Di bawah tabel, sebuah **catatan** memberikan prior, metode, pernyataan dalam ba
 
 ### 23.1 Mengekspor hasil
 
-Setiap panel hasil memiliki tombol **💾 Export to HTML/Word**. Tombol ini menyimpan **tab yang sedang ditampilkan** sebagai:
+Setiap panel hasil memiliki tombol **💾 Export to Word/HTML**. Tombol ini menyimpan **semua tab hasil modul tersebut**, tabel dan grafik, dalam satu berkas. **File → Export All Results (Word/HTML)…** (Ctrl/Cmd + E) melakukan hal yang sama untuk semua modul sekaligus. Pilih:
 
-* **.html** – dapat dibuka di peramban apa pun dan dapat ditempelkan ke Word atau Google Docs dengan format yang tetap utuh; atau
-* **.doc** – berkas yang kompatibel dengan Word (berbasis HTML), yang dapat langsung dibuka di Microsoft Word, LibreOffice, dan Pages.
+* **.docx** – dokumen Word dengan tabel asli bergaya APA yang dapat disunting (Times New Roman, hanya garis horizontal). Tabel yang lebar ditempatkan pada halaman lanskap; atau
+* **.html** – satu berkas mandiri yang dapat dibuka di peramban apa pun.
 
-Tabel mempertahankan gaya APA. Grafik diekspor sebagai berkas gambar dengan **Save 300 DPI** (tombol di jendela grafik).
+Untuk menyimpan satu grafik sebagai berkas gambar, gunakan **Save 300 DPI** di jendela grafik.
 
 ### 23.2 APA Mode
 
@@ -1059,15 +1075,15 @@ Di kanan atas jendela, sakelar **Exploratory Mode / APA Mode** mengatur tampilan
 
 ### 23.4 Mode terang dan gelap
 
-**Settings → Toggle Light/Dark Mode**.
+**Settings → Toggle Light/Dark Mode**. Hasil tetap berada di halaman putih pada kedua mode (Bagian 4.5).
 
 ---
 
 ## 24. Simpan otomatis dan pemulihan setelah crash
 
-PsyStat menyimpan salinan dataset Anda di latar belakang **setiap dua menit** ke dalam **folder privat di direktori sementara sistem operasi Anda**; tidak ada yang diunggah ke mana pun. Jika program tertutup secara tak terduga (crash, listrik padam), saat Anda menjalankan PsyStat berikutnya program akan menawarkan untuk **memulihkan sesi terakhir Anda**.
+PsyStat menyimpan salinan dataset Anda (bukan hasilnya) di latar belakang **setiap dua menit** ke dalam **folder privat di direktori sementara sistem operasi Anda**; tidak ada yang diunggah ke mana pun. Jika program tertutup secara tak terduga (crash, listrik padam), saat Anda menjalankan PsyStat berikutnya program akan menawarkan untuk **memulihkan sesi terakhir Anda**.
 
-* Simpan otomatis adalah jaring pengaman, **bukan pengganti penyimpanan manual**. Gunakan **File → Save Dataset As…** secara rutin.
+* Simpan otomatis adalah jaring pengaman, **bukan pengganti penyimpanan manual**. Gunakan **File → Save Project** secara rutin.
 * Jika simpan otomatis gagal (misalnya karena disk penuh), PsyStat menampilkan **dialog peringatan** dan pesan di bilah status. Kosongkan ruang disk dan simpan data Anda secara manual.
 * **Komputer bersama (laboratorium).** Setiap akun pengguna memiliki folder simpan otomatisnya sendiri. Berkas simpan otomatis dihapus saat Anda menutup program secara normal, tetapi **setelah crash berkas tersebut tetap ada** sampai Anda memulihkan atau membuangnya. Jika Anda menggunakan akun bersama atau akun generik untuk data yang sensitif, buang tawaran pemulihan pada saat program dijalankan berikutnya dan hapus berkas dataset Anda setelah selesai.
 

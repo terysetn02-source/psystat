@@ -134,7 +134,7 @@ This walk-through loads sample data, runs three analyses and exports the results
 
 **Step 5 – A chart.** Open **Data Visualization**, choose **Plot Type = Bar Chart**, X = `condition` (a bar chart counts the cases in each category, so no Y variable is needed), and press **▶ Generate Graph**. Use **↗ Pop Out Chart** to open it in its own window.
 
-**Step 6 – Export.** On any results panel click **💾 Export to HTML/Word**, choose a file name and open the file in a browser or in Word.
+**Step 6 – Export.** On any results panel click **💾 Export to Word/HTML**, choose a file name and open the file in Word or in a browser. To keep the data and the results together, use **File → Save Project**.
 
 That is the whole workflow: **load → choose variables → run → read → export**. The remaining chapters explain each module.
 
@@ -146,7 +146,7 @@ That is the whole workflow: **load → choose variables → run → read → exp
 
 The window has four areas:
 
-1. **Menu bar** (top): File, Edit, Settings, Help.
+1. **Menu bar** (top): File, Edit, Analyze, Settings, Help.
 2. **Module bar** (below the menu): two rows of buttons, one per module. Click a button to switch module.
 3. **Settings panel** (left of each module): variable lists, options and the **▶ Run** button. You can drag the divider between the left panel and the results to resize it, or drag it all the way left to hide the panel.
 4. **Results panel** (right): every run opens a **new tab** stamped with the time (for example *T-Test (14:32:07)*), so earlier results are never overwritten. Close a tab with its ✕. Charts open as tabs too and can be popped out.
@@ -155,10 +155,13 @@ The window has four areas:
 
 | Menu | Items |
 |---|---|
-| **File** | *New Window (Work on 2nd Dataset)*; *Open Dataset (CSV, Excel, SPSS)*; **Load Sample Data** (the four example datasets and the Examples Guide); *Save Dataset As…* |
-| **Edit** | *Undo* (Ctrl/Cmd + Z), *Redo* (Ctrl/Cmd + Y) |
+| **File** | *New Window (Work on 2nd Dataset)*; *Open Project…* (Ctrl/Cmd + Shift + O); *Save Project* (Ctrl/Cmd + S); *Save Project As…* (Ctrl/Cmd + Shift + S); *Open Dataset (CSV, Excel, SPSS)* (Ctrl/Cmd + O); **Load Sample Data** (the four example datasets and the Examples Guide); *Save Dataset As…*; *Export All Results (Word/HTML)…* (Ctrl/Cmd + E); *Close Window* (Ctrl/Cmd + W) |
+| **Edit** | *Undo* (Ctrl/Cmd + Z), *Redo* (Ctrl/Cmd + Y or Ctrl/Cmd + Shift + Z) |
+| **Analyze** | *Run Current Module* (Ctrl/Cmd + Enter); every module by name (Ctrl/Cmd + 1 to 9 for the first nine) |
 | **Settings** | *Toggle Light/Dark Mode*; *Decimal Formatting* (2, 3 or 4 decimals in all tables) |
 | **Help** | *User Manual* (opens in the browser as HTML or as PDF); *README / About PsyStat*; *Example Datasets Guide*; *About* |
+
+**Working without a mouse.** *Tab* moves between the module buttons, the settings and the results; *Space* presses the button that has the focus ring. The settings carry names that screen readers can read.
 
 ### 4.3 Choosing variables
 
@@ -174,7 +177,7 @@ Tables follow **APA 7 style**: *M*, *SD*, *t*, *F*, *p* are italicised, *p* valu
 
 ### 4.5 Light and dark mode
 
-**Settings → Toggle Light/Dark Mode** switches the whole interface. Charts redraw in the matching colours.
+**Settings → Toggle Light/Dark Mode** switches the interface. Result tables always stay on a white page, as they will look when exported or printed. Run an analysis again to redraw its charts in the matching colours.
 
 ### 4.6 Several datasets at once
 
@@ -191,6 +194,7 @@ Tables follow **APA 7 style**: *M*, *SD*, *t*, *F*, *p* are italicised, *p* valu
 * **File → Open Dataset (CSV, Excel, SPSS)**, or the **📂 Load CSV/Excel/SPSS** button in Data Management.
 * Supported formats: **.csv**, **.xlsx / .xls** (Excel) and **.sav** (SPSS).
 * Put **variable names in the first row** and one participant per row. Avoid spaces and special characters in variable names where you can (`life_satisfaction_post` rather than `Life satisfaction (post)`), and code missing values as empty cells.
+* **SPSS files** keep their numeric codes. Variable labels, value labels and measurement levels are read from the file and appear under **Variable Info**. If you want the labels themselves as data, for example as group names in a table, select the variable there and press **Create Text Copy from Value Labels**.
 * To practise, use **File → Load Sample Data** (see Chapter 25).
 
 ### 5.2 The Dataset tab (spreadsheet)
@@ -208,9 +212,11 @@ Double-click a cell to edit it. Toolbar buttons:
 | 📋 Paste from Clipboard | Paste a block copied from Excel or another table |
 | 📄 Copy Selection | Copy the selected cells |
 | 💾 Save Dataset | Save to CSV or Excel |
-| ↩ Undo / ↪ Redo | Step backwards/forwards through your edits (also Ctrl/Cmd + Z / Y) |
+| ↩ Undo / ↪ Redo | Step backwards/forwards through your edits (also Ctrl/Cmd + Z / Y). Typing in a cell, pasting, recoding and label changes can all be undone; the last 50 steps are kept |
 
 **Data-entry safety.** When you type into a *numeric* column, PsyStat only accepts a valid number (a decimal comma such as `1,5` is understood as 1.5). If you type text such as `5.a2`, the entry is **rejected**, the previous value is restored and a message explains why. This prevents a single typo from turning a whole numeric column into text. A brand-new empty variable, or a column that already holds text, accepts text.
+
+Right-click the table to insert a row above or below the selected one.
 
 A **History** list shows the operations performed on the dataset in this session.
 
@@ -238,11 +244,17 @@ All tools below sit in the left panel of Data Management. Most have a **Create a
 | **Reverse-Score Variables** | Reverse negatively worded Likert items | Select the items, enter the scale **Min** and **Max** (for a 1–5 item: 1 and 5), press **Reverse Selected**. A score *x* becomes *Min + Max − x* |
 | **Remove Cases (Rows)** | Exclude participants | Choose a variable, a condition (`==`, `!=`, `>`, `>=`, `<`, `<=`, `contains`, `is missing`) and a value, then **Remove Matching Rows**; or list row numbers and press **Remove by Row Number** |
 
+**Missing values stay missing.** A case with an empty cell gets an empty cell, not 0, in splits, dummy codes and recoded variables. *Remove Matching Rows* keeps cases whose value is missing unless you choose `is missing`. In **Subtract**, V1 and V2 are the selected variables in list order.
+
 > **Tip.** Removing cases changes your data. Press **↩ Undo** if you remove the wrong rows, and save the dataset first (**💾 Save Dataset**) if you want a copy of the full data.
 
 ### 5.5 Saving
 
-**File → Save Dataset As…** or **💾 Save Dataset** writes the current data to CSV or Excel. PsyStat also autosaves your work in the background (Chapter 24), but **always save your data yourself** before closing.
+**File → Save Project** (Ctrl/Cmd + S) stores the data, variable and value labels, measurement scales, all results, and CFA/SEM model syntax in one **.psystat** file. **File → Open Project…** brings everything back, so you can continue another day. Charts in the results come back as pictures; the undo history is not stored.
+
+**File → Save Dataset As…** or **💾 Save Dataset** writes only the data to CSV or Excel, for use in other programs. CSV and Excel files do not keep labels or results.
+
+If you close a window or open another file with unsaved work, PsyStat asks whether to save it. It also autosaves the data in the background (Chapter 24), but **save your work yourself** as well.
 
 ---
 
@@ -343,7 +355,7 @@ All graphs share the same controls (Section 6.6) and follow the light/dark setti
 * **Toolbar above the chart:** home, back/forward, pan, zoom-to-rectangle, subplot configuration, axes editor and *Save* (the usual matplotlib toolbar).
 * **Open in Window / Pop Out Chart:** enlarges the chart in its own window.
 * **Save 300 DPI:** saves the chart for publication as **PNG**, **TIFF** (300 dpi, raster) or **SVG**, **PDF** (vector, scalable). Choose the file type in the save dialog. Use PDF or SVG when the journal accepts vector graphics, TIFF or PNG otherwise.
-* **Export to HTML/Word** saves the *results text and tables* of the current tab; charts are saved separately with Save 300 DPI.
+* **Export to Word/HTML** includes the charts of the module next to its tables (Section 23.1). Use Save 300 DPI when a journal wants each figure as a separate file.
 * Light or dark mode only changes the screen colours; switch to light mode before saving figures for a manuscript.
 
 ### 6.7 Troubleshooting graphs
@@ -391,7 +403,8 @@ All graphs share the same controls (Section 6.6) and follow the light/dark setti
 
 1. **Reverse-score negatively worded items first** (Chapter 5.4). Otherwise α is badly underestimated.
 2. Under **Select Items to Analyze** choose the items of **one scale**.
-3. Press **▶ Run Item Analysis**.
+3. For a test with right and wrong answers, fill in the **Scoring Key**: one correct answer for all items (`1`), or one per item in list order, separated by commas (`A, C, B, D`). Items may contain text answers. Each answer is scored 1 (correct) or 0 (incorrect) and all statistics use these scores. Leave the key empty for rating scales.
+4. Press **▶ Run Item Analysis**.
 
 **You get:** the overall **Cronbach's α**, **McDonald's ω** (estimated from a one-factor model; it does not assume equal loadings and is often the more accurate estimate), and **split-half reliability** (Spearman–Brown); then, per item, *Mean (Difficulty)*, *SD*, *Item-Rest Correlation (Discrimination)*, *Cronbach's α if Deleted* and *Factor Loading (λ)*. A ready-made APA sentence summarises the reliability. A note reports how many rows were lost to listwise deletion.
 
@@ -407,7 +420,7 @@ All graphs share the same controls (Section 6.6) and follow the light/dark setti
 2. Set **Rating counts as 'Relevant' if greater than**: for a 4-point relevance scale (1 = not relevant … 4 = highly relevant) enter **2.5** so that ratings of 3 and 4 count as relevant. For 0/1 coding enter **0.5**.
 3. Press **▶ Calculate I-CVI**.
 
-**You get:** for every item the number of experts rating it relevant and the **I-CVI** (relevant ratings ÷ number of experts), with a status, plus the scale-level **S-CVI/Ave** (mean I-CVI) and **S-CVI/UA** (proportion of items on which all experts agree).
+**You get:** for every item the number of experts rating it relevant and the **I-CVI** (relevant ratings ÷ number of experts), with a status, plus the scale-level **S-CVI/Ave** (mean I-CVI) and **S-CVI/UA** (proportion of items on which all experts agree). Items keep their row numbers from the dataset. An item that no expert rated is listed as not rated and is left out of the scale-level indices.
 
 **Guidelines (Lynn, 1986; Polit & Beck, 2006):** with 3–5 experts every item should reach I-CVI = 1.00; with 6 or more experts I-CVI ≥ .78 is acceptable. S-CVI/Ave ≥ .90 is recommended for the scale as a whole. Items marked *Revise/Reject* should be reworded or dropped.
 
@@ -452,8 +465,11 @@ Under **Test Design** choose:
 
 * **Independent Samples** — two *different* groups (for example Contact vs Control). Needs a **Dependent Variable** (numeric) and a **Grouping Variable** with exactly two categories.
 * **Paired Samples** — the *same* people measured twice (for example pre and post). Select the two measurements.
+* **One Sample** — *one* group compared with a fixed value, for example the midpoint of a scale or a published norm. Select the **Dependent Variable** and enter the **Test Value**. You get a one-sample *t*-test with the mean difference, its 95% CI and Cohen's *d*, or the Wilcoxon signed-rank test under *Non-Parametric*.
 
 Under **Assumption** choose **Parametric (T-Tests)** or **Non-Parametric (U/W)** (Mann–Whitney *U* for independent groups, Wilcoxon signed-rank *W* for paired data). The option **Use Welch's correction if Levene's test is significant** (independent samples) makes PsyStat check the equal-variance assumption with Levene's test and switch to Welch's *t*-test, which does not assume equal variances, when the assumption is violated; otherwise the classic Student *t*-test is reported. The output states which test was used. Besides the test, you get the **mean difference with its 95% CI** and **Cohen's *d* and Hedges' *g* with 95% confidence intervals** (noncentral-*t* method; for paired data *d*<sub>z</sub>), and for the non-parametric tests the **rank-biserial correlation**. The Mann–Whitney and Wilcoxon *p*-values follow R's `wilcox.test`: exact for samples under 50 without ties, otherwise a normal approximation with tie and continuity corrections.
+
+For independent groups the difference is *first group minus second group*, with groups in sorted order (numbers ascending, text alphabetical), as in R. The sign therefore does not depend on which group comes first in the file.
 
 Press **▶ Run Comparison**.
 
@@ -1039,12 +1055,12 @@ Beneath the table a **note** gives the prior, the method, a plain-language state
 
 ### 23.1 Exporting results
 
-Every results panel has a **💾 Export to HTML/Word** button. It saves the **currently displayed tab** as:
+Every results panel has a **💾 Export to Word/HTML** button. It saves **all result tabs of the module**, tables and charts, in one file. **File → Export All Results (Word/HTML)…** (Ctrl/Cmd + E) does the same for every module at once. Choose:
 
-* **.html** – opens in any browser and can be pasted into Word or Google Docs with the formatting intact; or
-* **.doc** – a Word-compatible file (HTML-based), which opens directly in Microsoft Word, LibreOffice and Pages.
+* **.docx** – a Word document with real, editable tables in APA style (Times New Roman, horizontal rules only). Wide tables are placed on landscape pages; or
+* **.html** – one self-contained file that opens in any browser.
 
-Tables keep their APA styling. Charts are exported as image files with **Save 300 DPI** (a button in the chart window).
+To save a single chart as an image file, use **Save 300 DPI** in the chart window.
 
 ### 23.2 APA Mode
 
@@ -1059,15 +1075,15 @@ At the top right of the window the **Exploratory Mode / APA Mode** switch contro
 
 ### 23.4 Light and dark mode
 
-**Settings → Toggle Light/Dark Mode**.
+**Settings → Toggle Light/Dark Mode**. Results keep a white page in both modes (Section 4.5).
 
 ---
 
 ## 24. Autosave and crash recovery
 
-PsyStat saves a copy of your dataset in the background **every two minutes** into a **private folder in your operating system's temporary directory**; nothing is uploaded anywhere. If the program closes unexpectedly (a crash, a power cut), the next time you start PsyStat it offers to **recover your last session**.
+PsyStat saves a copy of your dataset (not the results) in the background **every two minutes** into a **private folder in your operating system's temporary directory**; nothing is uploaded anywhere. If the program closes unexpectedly (a crash, a power cut), the next time you start PsyStat it offers to **recover your last session**.
 
-* Autosave is a safety net, **not a substitute for saving**. Use **File → Save Dataset As…** regularly.
+* Autosave is a safety net, **not a substitute for saving**. Use **File → Save Project** regularly.
 * If autosave fails (for example because the disk is full), PsyStat shows a **warning dialog** and a status-bar message. Free up disk space and save your data manually.
 * **Shared computers (labs).** Each user account has its own autosave folder. Autosave files are removed when you close the program normally, but **after a crash they remain** until you recover or discard them. If you used a shared or generic account for sensitive data, discard the recovery offer on the next start and delete your dataset files when you are finished.
 

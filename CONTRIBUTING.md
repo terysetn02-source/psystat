@@ -33,6 +33,8 @@ Python 3.11 or 3.12 is recommended. Tests run headless (`QT_QPA_PLATFORM=offscre
 | Path | Contents |
 |---|---|
 | `psystat.py` | The application (GUI and analyses) |
+| `psystat_io.py` | Reading SPSS files, parsing and pasting cells, project files (`.psystat`) |
+| `psystat_report.py` | Exporting results to Word and HTML |
 | `resources.py` | Locating bundled files; example data; opening documents (works in frozen builds) |
 | `docs/` | User manual (Markdown source, HTML and PDF built from it) |
 | `examples/` | Simulated example datasets and the guide |

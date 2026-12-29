@@ -187,14 +187,14 @@ python psystat.py
 <p><strong>Langkah 3 – Statistik deskriptif.</strong> Klik <strong>Descriptives &amp; Crosstabs</strong> pada bilah navigasi atas. Pada <em>Variables to Analyze</em>, pilih <code>prejudice_post</code> dan <code>contact_quality_post</code> (Ctrl/Cmd-klik untuk memilih beberapa), centang <strong>Generate Descriptives</strong>, lalu tekan <strong>▶ Run Selected Analysis</strong>. Sebuah tabel berisi N, rerata, SD, skewness, dan kurtosis akan muncul di sebelah kanan.</p>
 <p><strong>Langkah 4 – Uji-t sampel independen.</strong> Buka <strong>Compare Means</strong>. Pilih <em>Independent Samples</em>, atur <strong>Dependent Variable</strong> = <code>contact_quality_post</code> dan <strong>Grouping Variable</strong> = <code>condition</code>, lalu tekan <strong>▶ Run Comparison</strong>. Anda akan melihat bahwa kelompok Contact memperoleh skor jauh lebih tinggi daripada kelompok Control (t ≈ 10.9, efek besar, <em>d</em> Cohen ≈ 1.3). Sebuah plot raincloud digambar pada tab kedua.</p>
 <p><strong>Langkah 5 – Sebuah grafik.</strong> Buka <strong>Data Visualization</strong>, pilih <strong>Plot Type = Bar Chart</strong>, X = <code>condition</code> (diagram batang menghitung jumlah kasus di setiap kategori, sehingga variabel Y tidak diperlukan), lalu tekan <strong>▶ Generate Graph</strong>. Gunakan <strong>↗ Pop Out Chart</strong> untuk membukanya di jendela tersendiri.</p>
-<p><strong>Langkah 6 – Ekspor.</strong> Pada panel hasil mana pun, klik <strong>💾 Export to HTML/Word</strong>, pilih nama file, lalu buka file tersebut di peramban atau di Word.</p>
+<p><strong>Langkah 6 – Ekspor.</strong> Pada panel hasil mana pun, klik <strong>💾 Export to Word/HTML</strong>, pilih nama file, lalu buka file tersebut di Word atau di peramban. Untuk menyimpan data dan hasil bersama-sama, gunakan <strong>File → Save Project</strong>.</p>
 <p>Itulah seluruh alur kerjanya: <strong>muat → pilih variabel → jalankan → baca → ekspor</strong>. Bab-bab selanjutnya menjelaskan setiap modul.</p>
 <hr />
 <h2 id="4-antarmuka-psystat">4. Antarmuka PsyStat</h2>
 <h3 id="41-gambaran-umum">4.1 Gambaran umum</h3>
 <p>Jendela aplikasi memiliki empat area:</p>
 <ol>
-<li><strong>Menu bar</strong> (atas): File, Edit, Settings, Help.</li>
+<li><strong>Menu bar</strong> (atas): File, Edit, Analyze, Settings, Help.</li>
 <li><strong>Module bar</strong> (di bawah menu): dua baris tombol, satu tombol untuk setiap modul. Klik sebuah tombol untuk berpindah modul.</li>
 <li><strong>Settings panel</strong> (di sebelah kiri setiap modul): daftar variabel, opsi, dan tombol <strong>▶ Run</strong>. Anda dapat menyeret pembatas antara panel kiri dan hasil untuk mengubah ukurannya, atau menyeretnya sampai ke kiri untuk menyembunyikan panel.</li>
 <li><strong>Results panel</strong> (kanan): setiap kali dijalankan, sebuah <strong>tab baru</strong> dibuka dengan cap waktu (misalnya <em>T-Test (14:32:07)</em>), sehingga hasil sebelumnya tidak pernah tertimpa. Tutup tab dengan ✕. Grafik juga dibuka sebagai tab dan dapat dikeluarkan ke jendela tersendiri.</li>
@@ -210,11 +210,15 @@ python psystat.py
 <tbody>
 <tr>
 <td><strong>File</strong></td>
-<td><em>New Window (Work on 2nd Dataset)</em>; <em>Open Dataset (CSV, Excel, SPSS)</em>; <strong>Load Sample Data</strong> (empat dataset contoh dan Examples Guide); <em>Save Dataset As…</em></td>
+<td><em>New Window (Work on 2nd Dataset)</em>; <em>Open Project…</em> (Ctrl/Cmd + Shift + O); <em>Save Project</em> (Ctrl/Cmd + S); <em>Save Project As…</em> (Ctrl/Cmd + Shift + S); <em>Open Dataset (CSV, Excel, SPSS)</em> (Ctrl/Cmd + O); <strong>Load Sample Data</strong> (empat dataset contoh dan Examples Guide); <em>Save Dataset As…</em>; <em>Export All Results (Word/HTML)…</em> (Ctrl/Cmd + E); <em>Close Window</em> (Ctrl/Cmd + W)</td>
 </tr>
 <tr>
 <td><strong>Edit</strong></td>
-<td><em>Undo</em> (Ctrl/Cmd + Z), <em>Redo</em> (Ctrl/Cmd + Y)</td>
+<td><em>Undo</em> (Ctrl/Cmd + Z), <em>Redo</em> (Ctrl/Cmd + Y atau Ctrl/Cmd + Shift + Z)</td>
+</tr>
+<tr>
+<td><strong>Analyze</strong></td>
+<td><em>Run Current Module</em> (Ctrl/Cmd + Enter); semua modul menurut namanya (Ctrl/Cmd + 1 sampai 9 untuk sembilan modul pertama)</td>
 </tr>
 <tr>
 <td><strong>Settings</strong></td>
@@ -226,6 +230,7 @@ python psystat.py
 </tr>
 </tbody>
 </table>
+<p><strong>Bekerja tanpa mouse.</strong> <em>Tab</em> berpindah antara tombol modul, pengaturan, dan hasil; <em>Spasi</em> menekan tombol yang sedang difokuskan (bergaris tepi). Setiap pengaturan memiliki nama yang dapat dibaca oleh pembaca layar.</p>
 <h3 id="43-memilih-variabel">4.3 Memilih variabel</h3>
 <p>Sebagian besar modul menggunakan kotak daftar yang diberi label sesuai fungsinya (misalnya <em>Dependent Variables</em>, <em>Fixed Factors</em>, <em>Covariates</em>). Anda dapat</p>
 <ul>
@@ -236,7 +241,7 @@ python psystat.py
 <h3 id="44-membaca-hasil">4.4 Membaca hasil</h3>
 <p>Tabel mengikuti <strong>gaya APA 7</strong>: <em>M</em>, <em>SD</em>, <em>t</em>, <em>F</em>, <em>p</em> dicetak miring, nilai <em>p</em> dilaporkan tanpa nol di depan (<em>p</em> = .032; <em>p</em> &lt; .001), dan hasil yang signifikan disorot. Di bawah sebagian besar tabel, sebuah <strong>Note</strong> berwarna abu-abu menjelaskan statistik tersebut, menyatakan asumsi, dan mencantumkan referensinya. Banyak analisis diakhiri dengan <strong>kalimat hasil APA</strong> yang siap disunting dan, bila relevan, <strong>Reproducible Syntax</strong> dalam R dan Python.</p>
 <h3 id="45-mode-terang-dan-gelap">4.5 Mode terang dan gelap</h3>
-<p><strong>Settings → Toggle Light/Dark Mode</strong> mengubah seluruh antarmuka. Grafik digambar ulang dengan warna yang sesuai.</p>
+<p><strong>Settings → Toggle Light/Dark Mode</strong> mengubah antarmuka. Tabel hasil selalu berada di halaman putih, seperti tampilannya saat diekspor atau dicetak. Jalankan ulang analisis untuk menggambar grafiknya dengan warna yang sesuai.</p>
 <h3 id="46-beberapa-dataset-sekaligus">4.6 Beberapa dataset sekaligus</h3>
 <p><strong>File → New Window (Work on 2nd Dataset)</strong> membuka jendela PsyStat kedua yang independen, misalnya untuk membandingkan dua file data secara berdampingan.</p>
 <hr />
@@ -247,6 +252,7 @@ python psystat.py
 <li><strong>File → Open Dataset (CSV, Excel, SPSS)</strong>, atau tombol <strong>📂 Load CSV/Excel/SPSS</strong> di Data Management.</li>
 <li>Format yang didukung: <strong>.csv</strong>, <strong>.xlsx / .xls</strong> (Excel), dan <strong>.sav</strong> (SPSS).</li>
 <li>Tuliskan <strong>nama variabel pada baris pertama</strong> dan satu partisipan per baris. Sebisa mungkin hindari spasi dan karakter khusus pada nama variabel (gunakan <code>life_satisfaction_post</code>, bukan <code>Life satisfaction (post)</code>), dan kodekan data yang hilang sebagai sel kosong.</li>
+<li><strong>Berkas SPSS</strong> mempertahankan kode numeriknya. Label variabel, label nilai, dan tingkat pengukuran dibaca dari berkas dan muncul di <strong>Variable Info</strong>. Jika Anda menginginkan label itu sendiri sebagai data, misalnya sebagai nama kelompok dalam tabel, pilih variabelnya di sana lalu tekan <strong>Create Text Copy from Value Labels</strong>.</li>
 <li>Untuk berlatih, gunakan <strong>File → Load Sample Data</strong> (lihat Bab 25).</li>
 </ul>
 <h3 id="52-tab-dataset-spreadsheet">5.2 Tab Dataset (spreadsheet)</h3>
@@ -297,11 +303,12 @@ python psystat.py
 </tr>
 <tr>
 <td>↩ Undo / ↪ Redo</td>
-<td>Mundur/maju melalui riwayat suntingan Anda (juga Ctrl/Cmd + Z / Y)</td>
+<td>Mundur/maju melalui riwayat suntingan Anda (juga Ctrl/Cmd + Z / Y). Pengetikan di sel, penempelan, recode, dan perubahan label semuanya dapat dibatalkan; 50 langkah terakhir disimpan</td>
 </tr>
 </tbody>
 </table>
 <p><strong>Keamanan entri data.</strong> Saat Anda mengetik pada kolom <em>numerik</em>, PsyStat hanya menerima angka yang valid (koma desimal seperti <code>1,5</code> dipahami sebagai 1.5). Jika Anda mengetik teks seperti <code>5.a2</code>, entri tersebut <strong>ditolak</strong>, nilai sebelumnya dikembalikan, dan sebuah pesan menjelaskan alasannya. Hal ini mencegah satu kesalahan ketik mengubah seluruh kolom numerik menjadi teks. Variabel baru yang masih kosong, atau kolom yang sudah berisi teks, menerima teks.</p>
+<p>Klik kanan pada tabel untuk menyisipkan baris di atas atau di bawah baris yang dipilih.</p>
 <p>Daftar <strong>History</strong> menampilkan operasi yang telah dilakukan pada dataset dalam sesi ini.</p>
 <h3 id="53-tab-variable-info">5.3 Tab Variable Info</h3>
 <p>Satu baris untuk setiap variabel, dengan kolom yang dapat diedit:</p>
@@ -355,11 +362,14 @@ python psystat.py
 </tr>
 </tbody>
 </table>
+<p><strong>Data yang hilang tetap hilang.</strong> Kasus dengan sel kosong memperoleh sel kosong, bukan 0, pada hasil split, kode dummy, dan variabel hasil recode. <em>Remove Matching Rows</em> mempertahankan kasus yang nilainya hilang kecuali Anda memilih <code>is missing</code>. Pada <strong>Subtract</strong>, V1 dan V2 adalah variabel terpilih sesuai urutan daftar.</p>
 <blockquote>
 <p><strong>Tips.</strong> Menghapus kasus mengubah data Anda. Tekan <strong>↩ Undo</strong> jika Anda salah menghapus baris, dan simpan dataset terlebih dahulu (<strong>💾 Save Dataset</strong>) jika Anda menginginkan salinan data yang lengkap.</p>
 </blockquote>
 <h3 id="55-menyimpan">5.5 Menyimpan</h3>
-<p><strong>File → Save Dataset As…</strong> atau <strong>💾 Save Dataset</strong> menuliskan data saat ini ke CSV atau Excel. PsyStat juga menyimpan otomatis pekerjaan Anda di latar belakang (Bab 24), tetapi <strong>selalu simpan data Anda sendiri</strong> sebelum menutup aplikasi.</p>
+<p><strong>File → Save Project</strong> (Ctrl/Cmd + S) menyimpan data, label variabel dan label nilai, skala pengukuran, semua hasil, dan sintaks model CFA/SEM dalam satu berkas <strong>.psystat</strong>. <strong>File → Open Project…</strong> memunculkan semuanya kembali sehingga Anda dapat melanjutkan di lain hari. Grafik dalam hasil kembali sebagai gambar; riwayat undo tidak disimpan.</p>
+<p><strong>File → Save Dataset As…</strong> atau <strong>💾 Save Dataset</strong> hanya menuliskan datanya ke CSV atau Excel untuk digunakan di program lain. Berkas CSV dan Excel tidak menyimpan label maupun hasil.</p>
+<p>Jika Anda menutup jendela atau membuka berkas lain saat ada pekerjaan yang belum disimpan, PsyStat menanyakan apakah pekerjaan itu akan disimpan. Data juga disimpan otomatis di latar belakang (Bab 24), tetapi <strong>tetap simpan pekerjaan Anda sendiri</strong>.</p>
 <hr />
 <h2 id="6-visualisasi-data">6. Visualisasi Data</h2>
 <p><em>Bilah modul: <strong>Data Visualization</strong>.</em> Buat grafik berkualitas publikasi.</p>
@@ -511,7 +521,7 @@ python psystat.py
 <li><strong>Toolbar di atas grafik:</strong> home, mundur/maju, geser (pan), zoom-ke-persegi-panjang, konfigurasi subplot, editor sumbu, dan <em>Save</em> (toolbar matplotlib yang lazim).</li>
 <li><strong>Open in Window / Pop Out Chart:</strong> memperbesar grafik di jendelanya sendiri.</li>
 <li><strong>Save 300 DPI:</strong> menyimpan grafik untuk publikasi sebagai <strong>PNG</strong>, <strong>TIFF</strong> (300 dpi, raster) atau <strong>SVG</strong>, <strong>PDF</strong> (vektor, dapat diskalakan). Pilih jenis berkas pada kotak dialog penyimpanan. Gunakan PDF atau SVG jika jurnal menerima grafik vektor, dan TIFF atau PNG jika tidak.</li>
-<li><strong>Export to HTML/Word</strong> menyimpan <em>teks dan tabel hasil</em> pada tab yang sedang aktif; grafik disimpan terpisah dengan Save 300 DPI.</li>
+<li><strong>Export to Word/HTML</strong> menyertakan grafik modul di samping tabelnya (Bagian 23.1). Gunakan Save 300 DPI jika jurnal meminta setiap gambar sebagai berkas terpisah.</li>
 <li>Mode terang atau gelap hanya mengubah warna di layar; beralihlah ke mode terang sebelum menyimpan gambar untuk naskah.</li>
 </ul>
 <h3 id="67-pemecahan-masalah-grafik">6.7 Pemecahan masalah grafik</h3>
@@ -567,6 +577,7 @@ python psystat.py
 <ol>
 <li><strong>Balikkan skor butir yang berbunyi negatif terlebih dahulu</strong> (Bab 5.4). Jika tidak, α akan sangat terunderestimasi.</li>
 <li>Pada <strong>Select Items to Analyze</strong> (pilih butir yang dianalisis), pilih butir-butir dari <strong>satu skala</strong>.</li>
+<li>Untuk tes dengan jawaban benar dan salah, isi <strong>Scoring Key</strong> (kunci jawaban): satu jawaban benar untuk semua butir (<code>1</code>), atau satu per butir sesuai urutan daftar, dipisahkan koma (<code>A, C, B, D</code>). Butir boleh berisi jawaban teks. Setiap jawaban diberi skor 1 (benar) atau 0 (salah) dan semua statistik menggunakan skor ini. Kosongkan kunci untuk skala penilaian.</li>
 <li>Tekan <strong>▶ Run Item Analysis</strong>.</li>
 </ol>
 <p><strong>Hasil yang diperoleh:</strong> <strong>Cronbach's α</strong> keseluruhan, <strong>McDonald's ω</strong> (diestimasi dari model satu faktor; tidak mengasumsikan muatan yang sama dan sering kali merupakan estimasi yang lebih akurat), dan <strong>reliabilitas belah dua</strong> (split-half; Spearman–Brown); kemudian, untuk setiap butir, <em>Mean (Difficulty)</em>, <em>SD</em>, <em>Item-Rest Correlation (Discrimination)</em>, <em>Cronbach's α if Deleted</em> dan <em>Factor Loading (λ)</em>. Sebuah kalimat siap pakai dalam format APA merangkum reliabilitas tersebut. Sebuah catatan melaporkan berapa banyak baris yang hilang akibat penghapusan listwise.</p>
@@ -579,7 +590,7 @@ python psystat.py
 <li>Atur <strong>Rating counts as 'Relevant' if greater than</strong>: untuk skala relevansi 4 poin (1 = tidak relevan … 4 = sangat relevan) masukkan <strong>2.5</strong> agar penilaian 3 dan 4 dihitung sebagai relevan. Untuk pengodean 0/1 masukkan <strong>0.5</strong>.</li>
 <li>Tekan <strong>▶ Calculate I-CVI</strong>.</li>
 </ol>
-<p><strong>Hasil yang diperoleh:</strong> untuk setiap butir, jumlah pakar yang menilainya relevan dan <strong>I-CVI</strong> (penilaian relevan ÷ jumlah pakar), beserta status, ditambah <strong>S-CVI/Ave</strong> tingkat skala (rerata I-CVI) dan <strong>S-CVI/UA</strong> (proporsi butir yang disepakati oleh semua pakar).</p>
+<p><strong>Hasil yang diperoleh:</strong> untuk setiap butir, jumlah pakar yang menilainya relevan dan <strong>I-CVI</strong> (penilaian relevan ÷ jumlah pakar), beserta status, ditambah <strong>S-CVI/Ave</strong> tingkat skala (rerata I-CVI) dan <strong>S-CVI/UA</strong> (proporsi butir yang disepakati oleh semua pakar). Butir mempertahankan nomor barisnya dari dataset. Butir yang tidak dinilai oleh satu pakar pun ditandai sebagai belum dinilai dan tidak disertakan dalam indeks tingkat skala.</p>
 <p><strong>Pedoman (Lynn, 1986; Polit &amp; Beck, 2006):</strong> dengan 3–5 pakar, setiap butir harus mencapai I-CVI = 1.00; dengan 6 pakar atau lebih, I-CVI ≥ .78 dapat diterima. S-CVI/Ave ≥ .90 direkomendasikan untuk skala secara keseluruhan. Butir yang ditandai <em>Revise/Reject</em> sebaiknya diubah redaksinya atau dibuang.</p>
 <hr />
 <h2 id="9-correlation">9. Correlation</h2>
@@ -607,8 +618,10 @@ python psystat.py
 <ul>
 <li><strong>Independent Samples</strong> — dua kelompok yang <em>berbeda</em> (misalnya Contact vs Control). Memerlukan <strong>Dependent Variable</strong> (numerik) dan <strong>Grouping Variable</strong> dengan tepat dua kategori.</li>
 <li><strong>Paired Samples</strong> — orang yang <em>sama</em> diukur dua kali (misalnya pra dan pasca). Pilih kedua pengukuran tersebut.</li>
+<li><strong>One Sample</strong> — <em>satu</em> kelompok dibandingkan dengan nilai tetap, misalnya titik tengah skala atau norma yang telah dipublikasikan. Pilih <strong>Dependent Variable</strong> dan masukkan <strong>Test Value</strong>. Anda memperoleh uji-<em>t</em> satu sampel dengan selisih rerata, CI 95%-nya, dan Cohen's <em>d</em>, atau uji Wilcoxon signed-rank pada opsi <em>Non-Parametric</em>.</li>
 </ul>
 <p>Pada <strong>Assumption</strong>, pilih <strong>Parametric (T-Tests)</strong> atau <strong>Non-Parametric (U/W)</strong> (Mann–Whitney <em>U</em> untuk kelompok independen, Wilcoxon signed-rank <em>W</em> untuk data berpasangan). Opsi <strong>Use Welch's correction if Levene's test is significant</strong> (sampel independen) membuat PsyStat memeriksa asumsi kesamaan varians dengan uji Levene dan beralih ke uji-<em>t</em> Welch, yang tidak mengasumsikan varians yang sama, apabila asumsi itu dilanggar; jika tidak, uji-<em>t</em> Student klasik yang dilaporkan. Keluaran menyebutkan uji mana yang digunakan. Selain ujinya, Anda mendapatkan <strong>selisih rerata beserta CI 95%-nya</strong> dan <strong>Cohen's <em>d</em> dan Hedges' <em>g</em> dengan interval kepercayaan 95%</strong> (metode <em>t</em> nonsentral; untuk data berpasangan <em>d</em><sub>z</sub>), dan untuk uji nonparametrik <strong>korelasi rank-biserial</strong>. Nilai <em>p</em> Mann–Whitney dan Wilcoxon mengikuti <code>wilcox.test</code> di R: eksak untuk sampel di bawah 50 tanpa nilai kembar (ties), selain itu menggunakan pendekatan normal dengan koreksi ties dan kontinuitas.</p>
+<p>Untuk kelompok independen, selisihnya adalah <em>kelompok pertama dikurangi kelompok kedua</em>, dengan kelompok dalam urutan terurut (angka menaik, teks menurut abjad), seperti di R. Dengan demikian tandanya tidak bergantung pada kelompok mana yang muncul lebih dulu dalam berkas.</p>
 <p>Tekan <strong>▶ Run Comparison</strong>.</p>
 <h3 id="102-hasil-yang-diperoleh">10.2 Hasil yang diperoleh</h3>
 <ul>
@@ -1178,12 +1191,12 @@ PR ~ IC + SI
 <hr />
 <h2 id="23-mengekspor-menyimpan-dan-pengaturan">23. Mengekspor, menyimpan, dan pengaturan</h2>
 <h3 id="231-mengekspor-hasil">23.1 Mengekspor hasil</h3>
-<p>Setiap panel hasil memiliki tombol <strong>💾 Export to HTML/Word</strong>. Tombol ini menyimpan <strong>tab yang sedang ditampilkan</strong> sebagai:</p>
+<p>Setiap panel hasil memiliki tombol <strong>💾 Export to Word/HTML</strong>. Tombol ini menyimpan <strong>semua tab hasil modul tersebut</strong>, tabel dan grafik, dalam satu berkas. <strong>File → Export All Results (Word/HTML)…</strong> (Ctrl/Cmd + E) melakukan hal yang sama untuk semua modul sekaligus. Pilih:</p>
 <ul>
-<li><strong>.html</strong> – dapat dibuka di peramban apa pun dan dapat ditempelkan ke Word atau Google Docs dengan format yang tetap utuh; atau</li>
-<li><strong>.doc</strong> – berkas yang kompatibel dengan Word (berbasis HTML), yang dapat langsung dibuka di Microsoft Word, LibreOffice, dan Pages.</li>
+<li><strong>.docx</strong> – dokumen Word dengan tabel asli bergaya APA yang dapat disunting (Times New Roman, hanya garis horizontal). Tabel yang lebar ditempatkan pada halaman lanskap; atau</li>
+<li><strong>.html</strong> – satu berkas mandiri yang dapat dibuka di peramban apa pun.</li>
 </ul>
-<p>Tabel mempertahankan gaya APA. Grafik diekspor sebagai berkas gambar dengan <strong>Save 300 DPI</strong> (tombol di jendela grafik).</p>
+<p>Untuk menyimpan satu grafik sebagai berkas gambar, gunakan <strong>Save 300 DPI</strong> di jendela grafik.</p>
 <h3 id="232-apa-mode">23.2 APA Mode</h3>
 <p>Di kanan atas jendela, sakelar <strong>Exploratory Mode / APA Mode</strong> mengatur tampilan tabel hasil.</p>
 <ul>
@@ -1193,12 +1206,12 @@ PR ~ IC + SI
 <h3 id="233-angka-desimal">23.3 Angka desimal</h3>
 <p><strong>Settings → Decimal Formatting</strong> mengatur 2, 3, atau 4 desimal untuk semua tabel. APA merekomendasikan dua desimal untuk sebagian besar statistik dan tiga desimal untuk nilai <em>p</em>; <em>p</em> ditampilkan tanpa nol di depan (<em>p</em> = .032, <em>p</em> &lt; .001).</p>
 <h3 id="234-mode-terang-dan-gelap">23.4 Mode terang dan gelap</h3>
-<p><strong>Settings → Toggle Light/Dark Mode</strong>.</p>
+<p><strong>Settings → Toggle Light/Dark Mode</strong>. Hasil tetap berada di halaman putih pada kedua mode (Bagian 4.5).</p>
 <hr />
 <h2 id="24-simpan-otomatis-dan-pemulihan-setelah-crash">24. Simpan otomatis dan pemulihan setelah crash</h2>
-<p>PsyStat menyimpan salinan dataset Anda di latar belakang <strong>setiap dua menit</strong> ke dalam <strong>folder privat di direktori sementara sistem operasi Anda</strong>; tidak ada yang diunggah ke mana pun. Jika program tertutup secara tak terduga (crash, listrik padam), saat Anda menjalankan PsyStat berikutnya program akan menawarkan untuk <strong>memulihkan sesi terakhir Anda</strong>.</p>
+<p>PsyStat menyimpan salinan dataset Anda (bukan hasilnya) di latar belakang <strong>setiap dua menit</strong> ke dalam <strong>folder privat di direktori sementara sistem operasi Anda</strong>; tidak ada yang diunggah ke mana pun. Jika program tertutup secara tak terduga (crash, listrik padam), saat Anda menjalankan PsyStat berikutnya program akan menawarkan untuk <strong>memulihkan sesi terakhir Anda</strong>.</p>
 <ul>
-<li>Simpan otomatis adalah jaring pengaman, <strong>bukan pengganti penyimpanan manual</strong>. Gunakan <strong>File → Save Dataset As…</strong> secara rutin.</li>
+<li>Simpan otomatis adalah jaring pengaman, <strong>bukan pengganti penyimpanan manual</strong>. Gunakan <strong>File → Save Project</strong> secara rutin.</li>
 <li>Jika simpan otomatis gagal (misalnya karena disk penuh), PsyStat menampilkan <strong>dialog peringatan</strong> dan pesan di bilah status. Kosongkan ruang disk dan simpan data Anda secara manual.</li>
 <li><strong>Komputer bersama (laboratorium).</strong> Setiap akun pengguna memiliki folder simpan otomatisnya sendiri. Berkas simpan otomatis dihapus saat Anda menutup program secara normal, tetapi <strong>setelah crash berkas tersebut tetap ada</strong> sampai Anda memulihkan atau membuangnya. Jika Anda menggunakan akun bersama atau akun generik untuk data yang sensitif, buang tawaran pemulihan pada saat program dijalankan berikutnya dan hapus berkas dataset Anda setelah selesai.</li>
 </ul>
